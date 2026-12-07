@@ -1,0 +1,207 @@
+import { useMemo, useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
+import { ArrowDownUp, Download, Search } from 'lucide-react'
+import { useLoadedTree } from '../state/TreeContext'
+import { Badge, Button, Meter, PageHeader, PersonChip, cx } from '../components/ui'
+import { ancestorsOf, birthDate, birthOf, deathDate, deathOf, isLikelyLiving, relationship, searchPeople } from '../lib/tree'
+import { century, countBy } from '../lib/stats'
+
+type SortKey = 'name' | 'birth' | 'complete'
+
+export function PeoplePage() {
+  const { tree, homeId, completenessById, issues, reviewed, isHidden } = useLoadedTree()
+  const [params, setParams] = useSearchParams()
+  const [q, setQ] = useState('')
+  const [sort, setSort] = useState<SortKey>('birth')
+  const [limit, setLimit] = useState(100)
+  const surname = params.get('surname') ?? ''
+  const centuryFilter = params.get('century') ?? ''
+  const scope = params.get('scope') ?? 'all'
+
+  const setParam = (k: string, v: string) => {
+    const next = new URLSearchParams(params)
+    if (v) next.set(k, v)
+    else next.delete(k)
+    setParams(next, { replace: true })
+    setLimit(100)
+  }
+
+  const ancestors = useMemo(() => (homeId ? ancestorsOf(tree, homeId) : new Map<number, number>()), [tree, homeId])
+  const issueCount = useMemo(() => {
+    const m = new Map<number, number>()
+    for (const i of issues) if (i.severity !== 'info' && !reviewed.has(i.id)) m.set(i.personId, (m.get(i.personId) ?? 0) + 1)
+    return m
+  }, [issues, reviewed])
+  const surnames = useMemo(() => countBy(Object.values(tree.people), (p) => p.surname || undefined).sort((a, b) => a.name.localeCompare(b.name)), [tree])
+
+  const rows = useMemo(() => {
+    let list = q ? searchPeople(tree, q, 5000) : Object.values(tree.people)
+    if (surname) list = list.filter((p) => p.surname === surname)
+    if (centuryFilter) list = list.filter((p) => {
+      const y = birthDate(tree, p)?.year
+      return y !== undefined && String(century(y)) === centuryFilter
+    })
+    if (scope === 'ancestors') list = list.filter((p) => ancestors.has(p.id))
+    if (scope === 'issues') list = list.filter((p) => issueCount.has(p.id))
+    if (scope === 'living') list = list.filter((p) => isLikelyLiving(tree, p))
+    const sorted = [...list]
+    if (!q || sort !== 'name')
+      sorted.sort((a, b) => {
+        if (sort === 'name') return `${a.surname} ${a.given}`.localeCompare(`${b.surname} ${b.given}`)
+        if (sort === 'complete') return (completenessById[a.id] ?? 0) - (completenessById[b.id] ?? 0)
+        return (birthDate(tree, a)?.sort ?? 9999) - (birthDate(tree, b)?.sort ?? 9999)
+      })
+    return sorted
+  }, [tree, q, surname, centuryFilter, scope, sort, ancestors, issueCount, completenessById])
+
+  const visible = rows.slice(0, limit)
+  const rels = useMemo(() => {
+    const m = new Map<number, string | undefined>()
+    if (homeId) for (const p of visible) m.set(p.id, relationship(tree, homeId, p.id))
+    return m
+  }, [tree, homeId, visible])
+
+  const exportCsv = () => {
+    const esc = (s: unknown) => `"${String(s ?? '').replace(/"/g, '""')}"`
+    const lines = [['ID', 'Name', 'Sex', 'Birth', 'Birth place', 'Death', 'Death place', 'Completeness'].join(',')]
+    for (const p of rows) {
+      if (isHidden(p)) continue
+      const b = birthOf(tree, p)
+      const d = deathOf(tree, p)
+      lines.push(
+        [p.id, p.fullName, p.sex, b?.date.display, tree.places[b?.placeId ?? -1]?.name, d?.date.display, tree.places[d?.placeId ?? -1]?.name, completenessById[p.id]]
+          .map(esc)
+          .join(','),
+      )
+    }
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }))
+    a.download = 'people.csv'
+    a.click()
+  }
+
+  const centuries = [1500, 1600, 1700, 1800, 1900, 2000]
+
+  return (
+    <>
+      <PageHeader
+        title="People"
+        subtitle={`${rows.length.toLocaleString()} of ${Object.keys(tree.people).length.toLocaleString()} people`}
+        actions={
+          <Button onClick={exportCsv}>
+            <Download size={15} /> Export CSV
+          </Button>
+        }
+      />
+      <div className="card mb-4 flex flex-wrap items-center gap-3 p-3">
+        <div className="flex min-w-[220px] flex-1 items-center gap-2 rounded-xl border border-line bg-surface-2 px-3">
+          <Search size={15} className="text-muted" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter by name or year" className="h-9 flex-1 bg-transparent text-sm outline-none placeholder:text-faint" />
+        </div>
+        <select value={surname} onChange={(e) => setParam('surname', e.target.value)} className="h-9 rounded-xl border border-line bg-surface-2 px-3 text-sm">
+          <option value="">All surnames</option>
+          {surnames.map((s) => (
+            <option key={s.name} value={s.name}>
+              {s.name} ({s.value})
+            </option>
+          ))}
+        </select>
+        <select value={centuryFilter} onChange={(e) => setParam('century', e.target.value)} className="h-9 rounded-xl border border-line bg-surface-2 px-3 text-sm">
+          <option value="">Any century</option>
+          {centuries.map((c) => (
+            <option key={c} value={c}>
+              Born {c}s
+            </option>
+          ))}
+        </select>
+        <div className="flex gap-1">
+          {[
+            ['all', 'Everyone'],
+            ['ancestors', 'Direct ancestors'],
+            ['issues', 'Has issues'],
+            ['living', 'Possibly living'],
+          ].map(([v, l]) => (
+            <button key={v} onClick={() => setParam('scope', v === 'all' ? '' : v)} className={cx('rounded-lg px-3 py-1.5 text-sm', scope === v ? 'bg-accent-soft text-accent-strong' : 'text-muted hover:bg-surface-2')}>
+              {l}
+            </button>
+          ))}
+        </div>
+        <label className="ml-auto flex items-center gap-2 text-sm text-muted">
+          <ArrowDownUp size={14} />
+          <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} className="h-9 rounded-xl border border-line bg-surface-2 px-2 text-ink">
+            <option value="birth">Birth date</option>
+            <option value="name">Surname</option>
+            <option value="complete">Least complete</option>
+          </select>
+        </label>
+      </div>
+
+      <div className="card overflow-x-auto">
+        <table className="w-full min-w-[900px] text-sm">
+          <thead>
+            <tr className="border-b border-line text-left text-xs uppercase tracking-wider text-muted">
+              <th className="px-4 py-3 font-medium">Person</th>
+              <th className="px-4 py-3 font-medium">Born</th>
+              <th className="px-4 py-3 font-medium">Died</th>
+              <th className="px-4 py-3 font-medium">Relationship</th>
+              <th className="px-4 py-3 font-medium">Profile</th>
+            </tr>
+          </thead>
+          <tbody>
+            {visible.map((p) => {
+              const hidden = isHidden(p)
+              const b = birthOf(tree, p)
+              const d = deathOf(tree, p)
+              const bd = birthDate(tree, p)
+              const dd = deathDate(tree, p)
+              return (
+                <tr key={p.id} className="border-b border-line/60 last:border-0 hover:bg-surface-2/50">
+                  <td className="px-3 py-1.5">
+                    <PersonChip person={p} sub={hidden ? '' : p.altNames[0] ? `aka ${p.altNames[0]}` : `#${p.id}`} size={34} />
+                  </td>
+                  <td className="px-4 py-2">
+                    {!hidden && (
+                      <>
+                        <div>{bd?.display || <span className="text-faint">—</span>}</div>
+                        <div className="max-w-[16rem] truncate text-xs text-muted">{tree.places[b?.placeId ?? -1]?.name}</div>
+                      </>
+                    )}
+                  </td>
+                  <td className="px-4 py-2">
+                    {!hidden && (
+                      <>
+                        <div>{dd?.display || <span className="text-faint">{isLikelyLiving(tree, p) ? 'Living' : '—'}</span>}</div>
+                        <div className="max-w-[16rem] truncate text-xs text-muted">{tree.places[d?.placeId ?? -1]?.name}</div>
+                      </>
+                    )}
+                  </td>
+                  <td className="px-4 py-2 text-muted">
+                    {rels.get(p.id) ?? '—'}
+                    {ancestors.has(p.id) && <span className="ml-2"><Badge tone="accent">Direct</Badge></span>}
+                  </td>
+                  <td className="px-4 py-2">
+                    <div className="flex items-center gap-3">
+                      <Meter value={completenessById[p.id] ?? 0} />
+                      {issueCount.get(p.id) ? (
+                        <Link to={`/person/${p.id}#issues`}>
+                          <Badge tone="rose">{issueCount.get(p.id)} issue{issueCount.get(p.id)! > 1 ? 's' : ''}</Badge>
+                        </Link>
+                      ) : null}
+                    </div>
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+        {rows.length > limit && (
+          <div className="border-t border-line p-3 text-center">
+            <Button variant="ghost" onClick={() => setLimit((l) => l + 200)}>
+              Show more ({(rows.length - limit).toLocaleString()} remaining)
+            </Button>
+          </div>
+        )}
+      </div>
+    </>
+  )
+}

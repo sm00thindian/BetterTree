@@ -1,0 +1,186 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/fraunces';
+@import 'leaflet/dist/leaflet.css';
+
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+/* Theme tokens. Dark ("Midnight") is the default; light ("Daylight") is selected, not auto-inverted. */
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #0a0e1a;
+  --surface: #121829;
+  --surface-2: #19213a;
+  --surface-3: #222c4a;
+  --border: #263152;
+  --text: #e8ebf5;
+  --muted: #8d97b5;
+  --faint: #5d6788;
+  --accent: #8b7cf6;
+  --accent-strong: #a79bff;
+  --accent-soft: rgb(139 124 246 / 0.16);
+  --teal: #2dd4bf;
+  --amber: #f5b14c;
+  --rose: #f0718a;
+  --male: #5aa9f6;
+  --female: #f07fb4;
+  --unknown-sex: #9aa3bd;
+  --good: #0aac23;
+  --warning: #fbb315;
+  --serious: #f18a59;
+  --critical: #dc3c3d;
+  /* Validated categorical chart palette (dark steps) */
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --series-4: #d28e05;
+  --series-5: #e24d8b;
+  --series-6: #0aac23;
+  --series-7: #9887ef;
+  --series-8: #eb6263;
+  --grid: #222b45;
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+  --bg: #f5f6fb;
+  --surface: #ffffff;
+  --surface-2: #f0f2f9;
+  --surface-3: #e4e8f4;
+  --border: #dde2ef;
+  --text: #161b2e;
+  --muted: #5b6482;
+  --faint: #8d95ae;
+  --accent: #6a4ce2;
+  --accent-strong: #5636d4;
+  --accent-soft: rgb(106 76 226 / 0.1);
+  --teal: #0d9488;
+  --amber: #c47f0a;
+  --rose: #d6435f;
+  --male: #257de0;
+  --female: #d9468a;
+  --unknown-sex: #8d95ae;
+  --good: #0aac23;
+  --warning: #fbb315;
+  --serious: #f18a59;
+  --critical: #dc3c3d;
+  /* Validated categorical chart palette (light steps) */
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --series-5: #ee7fac;
+  --series-6: #008a17;
+  --series-7: #6a4ce2;
+  --series-8: #ec4647;
+  --grid: #e8ebf4;
+}
+
+@theme inline {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Fraunces Variable', ui-serif, Georgia, serif;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-line: var(--border);
+  --color-ink: var(--text);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-soft: var(--accent-soft);
+  --color-teal: var(--teal);
+  --color-amber: var(--amber);
+  --color-rose: var(--rose);
+  --color-male: var(--male);
+  --color-female: var(--female);
+  --color-good: var(--good);
+  --color-warning: var(--warning);
+  --color-serious: var(--serious);
+  --color-critical: var(--critical);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Soft aurora behind the app chrome */
+.aurora {
+  background:
+    radial-gradient(60rem 30rem at 0% -10%, rgb(139 124 246 / 0.14), transparent 60%),
+    radial-gradient(50rem 30rem at 100% 0%, rgb(45 212 191 / 0.08), transparent 60%),
+    var(--bg);
+}
+
+.text-gradient {
+  background: linear-gradient(100deg, var(--accent-strong), var(--teal));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+}
+
+.scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--surface-3) transparent;
+}
+
+/* Leaflet theming */
+.bt-dark-tiles {
+  filter: invert(1) hue-rotate(200deg) brightness(0.85) contrast(0.9) saturate(0.35);
+}
+.bt-light-tiles {
+  filter: saturate(0.55) contrast(0.95);
+}
+.leaflet-container {
+  background: var(--surface-2);
+  font-family: var(--font-sans);
+}
+.leaflet-popup-content-wrapper,
+.leaflet-popup-tip {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+.leaflet-control-attribution {
+  background: color-mix(in srgb, var(--surface) 80%, transparent) !important;
+  color: var(--muted) !important;
+}
+.leaflet-control-attribution a {
+  color: var(--accent) !important;
+}
+.leaflet-bar a {
+  background: var(--surface) !important;
+  color: var(--text) !important;
+  border-color: var(--border) !important;
+}
+
+/* Recharts text inherits our tokens */
+.recharts-text {
+  fill: var(--muted);
+  font-size: 12px;
+}
+.recharts-cartesian-grid line {
+  stroke: var(--grid);
+}
+.recharts-default-tooltip {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 0.6rem;
+}

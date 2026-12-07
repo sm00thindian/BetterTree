@@ -1,0 +1,411 @@
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Link, useParams } from 'react-router'
+import { BookOpen, CheckCircle2, Circle, ExternalLink, GitFork, Globe2, Home, Landmark, Loader2, MapPin, ScrollText, Sparkles } from 'lucide-react'
+import { useLoadedTree, useMediaUrl } from '../state/TreeContext'
+import type { Person, TreeEvent } from '../lib/model'
+import {
+  birthDate,
+  childrenOf,
+  deathDate,
+  isLikelyLiving,
+  lifespanLabel,
+  parentsOf,
+  relationship,
+  siblingsOf,
+  spousesOf,
+} from '../lib/tree'
+import { CATEGORY_LABEL, historyFor } from '../data/history'
+import { researchLinks } from '../lib/external'
+import { RULES } from '../lib/quality'
+import { surnameSummary, type WikiSummary } from '../lib/wiki'
+import { parseDetailPairs } from '../lib/text'
+import { Avatar, Badge, Button, Card, Empty, Meter, PersonChip, SeverityBadge, cx } from '../components/ui'
+import { LifeMap } from '../components/LifeMap'
+
+interface TimelineItem {
+  key: string
+  sort: number
+  year: number
+  /** Label shown instead of the year, e.g. "1955–1975" */
+  yearLabel?: string
+  title: string
+  detail?: ReactNode
+  place?: string
+  kind: 'self' | 'family' | 'history'
+  icon?: ReactNode
+  age?: number
+}
+
+export function PersonPage() {
+  const { id } = useParams()
+  const { tree, homeId, setHomeId, completenessById, issues, reviewed, toggleReviewed, isHidden, displayName, countryOf } = useLoadedTree()
+  const p = tree.people[Number(id)]
+  const [showHistory, setShowHistory] = useState(true)
+
+  useEffect(() => {
+    if (location.hash === '#issues') document.getElementById('issues')?.scrollIntoView({ behavior: 'smooth' })
+  }, [id])
+
+  const timeline = useMemo(() => (p ? buildTimeline(p) : []), [p, tree, countryOf]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!p) return <Empty>Person not found.</Empty>
+  if (isHidden(p))
+    return (
+      <Empty>
+        This person may be living and is hidden. Turn off “Living people hidden” in the sidebar to view.
+      </Empty>
+    )
+
+  function buildTimeline(person: Person): TimelineItem[] {
+    const items: TimelineItem[] = []
+    const b = birthDate(tree, person)
+    const d = deathDate(tree, person)
+    const age = (s?: number) => (s !== undefined && b?.sort !== undefined ? Math.floor(s - b.sort) : undefined)
+    const push = (e: TreeEvent, kind: TimelineItem['kind'], title: string, detail?: ReactNode) => {
+      if (e.date.sort === undefined || e.date.year === undefined) return
+      items.push({
+        key: `e${e.id}-${title}`,
+        sort: e.date.sort,
+        year: e.date.year,
+        title,
+        detail: detail ?? [e.date.display, e.details].filter(Boolean).join(' · '),
+        place: [e.site, tree.places[e.placeId ?? -1]?.name].filter(Boolean).join(', '),
+        kind,
+        age: age(e.date.sort),
+      })
+    }
+    for (const eid of person.eventIds) push(tree.events[eid], 'self', tree.events[eid].type)
+    for (const { spouse, familyId } of spousesOf(tree, person.id)) {
+      for (const eid of tree.families[familyId].eventIds) {
+        const e = tree.events[eid]
+        push(e, 'self', spouse ? `${e.type}: ${displayName(spouse)}` : e.type)
+      }
+      if (spouse) {
+        const sd = deathDate(tree, spouse)
+        if (sd?.sort !== undefined && (!d?.sort || sd.sort <= d.sort + 0.01))
+          items.push({ key: `sd${spouse.id}`, sort: sd.sort, year: sd.year!, title: `Spouse ${displayName(spouse)} died`, detail: sd.display, kind: 'family', age: age(sd.sort) })
+      }
+    }
+    for (const c of childrenOf(tree, person.id)) {
+      const cb = birthDate(tree, c)
+      if (cb?.sort !== undefined && !isHidden(c))
+        items.push({ key: `c${c.id}`, sort: cb.sort, year: cb.year!, title: `${c.sex === 'F' ? 'Daughter' : c.sex === 'M' ? 'Son' : 'Child'} ${displayName(c)} born`, detail: cb.display, kind: 'family', age: age(cb.sort) })
+    }
+    for (const par of parentsOf(tree, person.id)) {
+      const pd = deathDate(tree, par)
+      if (pd?.sort !== undefined && b?.sort !== undefined && pd.sort >= b.sort && (!d?.sort || pd.sort <= d.sort))
+        items.push({ key: `pd${par.id}`, sort: pd.sort, year: pd.year!, title: `${par.sex === 'F' ? 'Mother' : 'Father'} ${displayName(par)} died`, detail: pd.display, kind: 'family', age: age(pd.sort) })
+    }
+    if (b?.year !== undefined) {
+      const end = d?.year ?? (isLikelyLiving(tree, person) ? new Date().getFullYear() : b.year + 80)
+      const countries = new Set<string>()
+      for (const eid of person.eventIds) {
+        const c = countryOf(tree.events[eid].placeId)
+        if (c) countries.add(c)
+      }
+      for (const h of historyFor(b.year, end, countries))
+        items.push({
+          key: `h${h.year}${h.title}`,
+          // Ongoing events that began before birth are placed just after it
+          sort: Math.max(h.year + 0.5, (b.sort ?? b.year) + 0.01),
+          year: h.year,
+          yearLabel: h.endYear ? `${h.year}–${h.endYear}` : undefined,
+          title: h.title,
+          detail: h.blurb,
+          kind: 'history',
+          icon: <Landmark size={14} />,
+          age: Math.max(0, h.year - b.year),
+          place: CATEGORY_LABEL[h.category],
+        })
+    }
+    return items.sort((a, z) => a.sort - z.sort)
+  }
+
+  const parents = parentsOf(tree, p.id)
+  const siblings = siblingsOf(tree, p.id)
+  const spouses = spousesOf(tree, p.id)
+  const rel = homeId ? relationship(tree, homeId, p.id) : undefined
+  const myIssues = issues.filter((i) => i.personId === p.id)
+  const citations = [...new Set([...p.citationIds, ...p.eventIds.flatMap((e) => tree.events[e].citationIds)])].map((c) => tree.citations[c]).filter(Boolean)
+  const facts = new Map<string, string>()
+  for (const eid of p.eventIds) for (const [k, v] of Object.entries(parseDetailPairs(tree.events[eid].details))) if (['Religion', 'Occupation', 'Marital Status'].includes(k) && !facts.has(k)) facts.set(k, v)
+  const occupation = p.eventIds.map((e) => tree.events[e]).find((e) => e.type === 'Occupation')?.details
+  if (occupation && !facts.has('Occupation')) facts.set('Occupation', occupation)
+  const media = p.mediaIds.map((m) => tree.media[m]).filter((m) => m?.blobKey)
+  const visibleTimeline = timeline.filter((t) => showHistory || t.kind !== 'history')
+
+  return (
+    <>
+      <div className="card relative mb-6 overflow-hidden p-6 md:p-8">
+        <div className="pointer-events-none absolute inset-0 opacity-60" style={{ background: 'radial-gradient(40rem 16rem at 0% 0%, var(--accent-soft), transparent 70%)' }} />
+        <div className="relative flex flex-wrap items-center gap-6">
+          <Avatar person={p} size={104} />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              {rel && <Badge tone="accent">{rel}</Badge>}
+              {isLikelyLiving(tree, p) && <Badge tone="teal">Possibly living</Badge>}
+              <Badge>#{p.id}</Badge>
+            </div>
+            <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight md:text-4xl">{p.fullName}</h1>
+            <div className="mt-1 text-muted">
+              {lifespanLabel(tree, p)}
+              {p.altNames.length > 0 && <span> · also known as {p.altNames.join(', ')}</span>}
+              {p.nickname && <span> · “{p.nickname}”</span>}
+            </div>
+            <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+              {[...facts.entries()].map(([k, v]) => (
+                <span key={k}>
+                  <span className="text-muted">{k}:</span> {v}
+                </span>
+              ))}
+            </div>
+          </div>
+          <div className="flex flex-col items-end gap-3">
+            <Meter value={completenessById[p.id] ?? 0} />
+            <div className="flex flex-wrap gap-2">
+              <Link to={`/tree/${p.id}`} className="inline-flex items-center gap-2 rounded-xl border border-line bg-surface-2 px-3.5 py-2 text-sm font-medium hover:bg-surface-3">
+                <GitFork size={15} /> Tree
+              </Link>
+              {homeId !== p.id && (
+                <Button onClick={() => setHomeId(p.id)} title="Make this person the home person for relationships and heritage">
+                  <Home size={15} /> Set as home
+                </Button>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid gap-4 xl:grid-cols-[1fr_400px]">
+        <div className="space-y-4">
+          <Card
+            title="Life story"
+            subtitle="Personal and family events alongside the history they lived through"
+            actions={
+              <label className="flex items-center gap-2 text-sm text-muted">
+                <input type="checkbox" checked={showHistory} onChange={(e) => setShowHistory(e.target.checked)} className="accent-[var(--accent)]" />
+                Historical context
+              </label>
+            }
+          >
+            {visibleTimeline.length ? (
+              <ol className="relative ml-3 border-l border-line">
+                {visibleTimeline.map((t) => (
+                  <li key={t.key} className="relative pb-5 pl-6 last:pb-0">
+                    <span
+                      className={cx(
+                        'absolute -left-[7px] top-1 flex h-3.5 w-3.5 items-center justify-center rounded-full ring-4 ring-[var(--surface)]',
+                        t.kind === 'self' ? 'bg-accent' : t.kind === 'family' ? 'bg-teal' : 'bg-amber',
+                      )}
+                    />
+                    <div className="flex flex-wrap items-baseline gap-x-2">
+                      <span className="font-display text-lg font-semibold tabular-nums">{t.yearLabel ?? t.year}</span>
+                      <span className={cx('font-medium', t.kind === 'history' && 'text-amber')}>{t.title}</span>
+                      {t.age !== undefined && t.age >= 0 && <span className="text-xs text-muted">{t.kind === 'history' && t.yearLabel && t.age === 0 ? 'during childhood' : `age ${t.age}`}</span>}
+                    </div>
+                    {t.detail && <div className={cx('mt-0.5 text-sm', t.kind === 'history' ? 'text-muted italic' : 'text-muted')}>{t.detail}</div>}
+                    {t.place && (
+                      <div className="mt-0.5 flex items-center gap-1 text-xs text-faint">
+                        {t.kind === 'history' ? <Landmark size={12} /> : <MapPin size={12} />}
+                        {t.place}
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <Empty>No dated events recorded.</Empty>
+            )}
+            <div className="mt-4 flex gap-4 border-t border-line pt-3 text-xs text-muted">
+              <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-accent" /> Own life events</span>
+              <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-teal" /> Family events</span>
+              <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-amber" /> Historical context</span>
+            </div>
+          </Card>
+
+          <Card title="Places in this life" subtitle="Where recorded events happened">
+            <LifeMap person={p} />
+          </Card>
+
+          {p.note && (
+            <Card title="Notes" actions={<ScrollText size={16} className="text-muted" />}>
+              <p className="whitespace-pre-line text-sm leading-relaxed">{p.note}</p>
+            </Card>
+          )}
+
+          {media.length > 0 && (
+            <Card title="Photos & documents" subtitle={`${media.length} items`}>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                {media.map((m) => (
+                  <MediaThumb key={m.id} blobKey={m.blobKey!} caption={m.caption || m.file} kind={m.kind} />
+                ))}
+              </div>
+            </Card>
+          )}
+        </div>
+
+        <div className="space-y-4">
+          <Card title="Family">
+            <FamilyGroup label="Parents" people={parents} />
+            <FamilyGroup label={`Siblings (${siblings.length})`} people={siblings} />
+            {spouses.map(({ spouse, familyId }) => {
+              const fam = tree.families[familyId]
+              const marriage = fam.eventIds.map((e) => tree.events[e]).find((e) => e.type === 'Marriage')
+              return (
+                <div key={familyId} className="mt-3 rounded-xl border border-line p-2">
+                  <div className="px-1.5 text-xs font-medium uppercase tracking-wider text-muted">
+                    Spouse{marriage?.date.display ? ` · married ${marriage.date.display}` : ''}
+                  </div>
+                  {spouse ? <PersonChip person={spouse} /> : <div className="p-2 text-sm text-muted">Unknown spouse</div>}
+                  {fam.childIds.length > 0 && (
+                    <div className="ml-4 border-l border-line pl-2">
+                      {fam.childIds.map((c) => (
+                        <PersonChip key={c} person={tree.people[c]} size={28} />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </Card>
+
+          <div id="issues">
+            <Card title="Review findings" subtitle={myIssues.length ? `${myIssues.length} for this person` : undefined}>
+              {myIssues.length ? (
+                <ul className="space-y-2">
+                  {myIssues.map((i) => (
+                    <li key={i.id} className={cx('flex items-start gap-3 rounded-xl border border-line p-3', reviewed.has(i.id) && 'opacity-50')}>
+                      <button onClick={() => toggleReviewed(i.id)} className="mt-0.5 text-muted hover:text-teal" title={reviewed.has(i.id) ? 'Mark as open' : 'Mark as reviewed'}>
+                        {reviewed.has(i.id) ? <CheckCircle2 size={18} className="text-teal" /> : <Circle size={18} />}
+                      </button>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-medium">{RULES[i.rule].label}</span>
+                          <SeverityBadge severity={i.severity} />
+                        </div>
+                        <div className="text-sm text-muted">{i.message}</div>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="flex items-center gap-2 text-sm text-teal">
+                  <CheckCircle2 size={16} /> No problems found.
+                </p>
+              )}
+            </Card>
+          </div>
+
+          <SurnameCard surname={p.surname} />
+
+          <Card title="Keep researching" subtitle="Free sites, searched for this person" actions={<Sparkles size={16} className="text-muted" />}>
+            <ul className="space-y-1">
+              {researchLinks(tree, p).map((l) => (
+                <li key={l.name}>
+                  <a href={l.url} target="_blank" rel="noreferrer" className="flex items-start gap-3 rounded-xl p-2 hover:bg-surface-2">
+                    <ExternalLink size={15} className="mt-0.5 text-accent-strong" />
+                    <div>
+                      <div className="text-sm font-medium">{l.name}</div>
+                      <div className="text-xs text-muted">{l.description}</div>
+                    </div>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </Card>
+
+          <Card title="Sources" subtitle={`${citations.length} citations`} actions={<BookOpen size={16} className="text-muted" />}>
+            {citations.length ? (
+              <ul className="space-y-3 text-sm">
+                {citations.map((c) => (
+                  <li key={c.id}>
+                    <div className="font-medium">{tree.sources[c.sourceId]?.name ?? 'Unknown source'}</div>
+                    {c.page && <div className="line-clamp-2 text-xs text-muted">{c.page}</div>}
+                    {c.urls.slice(0, 2).map((u) => (
+                      <a key={u.url} href={u.url} target="_blank" rel="noreferrer" className="mt-0.5 flex items-center gap-1 text-xs text-accent-strong hover:underline">
+                        <ExternalLink size={11} /> {u.name || 'Record link'}
+                      </a>
+                    ))}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <Empty>No sources cited. A good research target.</Empty>
+            )}
+          </Card>
+        </div>
+      </div>
+    </>
+  )
+}
+
+function FamilyGroup({ label, people }: { label: string; people: Person[] }) {
+  if (!people.length) return null
+  return (
+    <div className="mb-2">
+      <div className="px-1.5 text-xs font-medium uppercase tracking-wider text-muted">{label}</div>
+      {people.map((x) => (
+        <PersonChip key={x.id} person={x} />
+      ))}
+    </div>
+  )
+}
+
+function SurnameCard({ surname }: { surname: string }) {
+  const [state, setState] = useState<'idle' | 'loading' | 'done'>('idle')
+  const [data, setData] = useState<WikiSummary | null>(null)
+  useEffect(() => {
+    setState('idle')
+    setData(null)
+  }, [surname])
+  if (!surname) return null
+  return (
+    <Card title={`The ${surname} name`} subtitle="Origin and meaning from Wikipedia" actions={<Globe2 size={16} className="text-muted" />}>
+      {state === 'idle' && (
+        <Button
+          onClick={async () => {
+            setState('loading')
+            setData(await surnameSummary(surname))
+            setState('done')
+          }}
+        >
+          Look up surname origin
+        </Button>
+      )}
+      {state === 'loading' && <Loader2 size={18} className="animate-spin text-muted" />}
+      {state === 'done' &&
+        (data ? (
+          <div className="flex gap-3">
+            {data.thumbnail && <img src={data.thumbnail} alt="" className="h-16 w-16 shrink-0 rounded-lg object-cover" />}
+            <div>
+              <p className="line-clamp-6 text-sm leading-relaxed">{data.extract}</p>
+              <a href={data.url} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-xs text-accent-strong hover:underline">
+                Read on Wikipedia <ExternalLink size={11} />
+              </a>
+            </div>
+          </div>
+        ) : (
+          <p className="text-sm text-muted">Wikipedia has no surname article for {surname}.</p>
+        ))}
+      <p className="mt-3 text-[11px] text-faint">Only the surname is sent to wikipedia.org.</p>
+    </Card>
+  )
+}
+
+export function MediaThumb({ blobKey, caption, kind }: { blobKey: string; caption: string; kind: string }) {
+  const url = useMediaUrl(blobKey)
+  return (
+    <a href={url} target="_blank" rel="noreferrer" className="group block overflow-hidden rounded-xl border border-line bg-surface-2">
+      <div className="aspect-square overflow-hidden">
+        {kind === 'image' && url ? (
+          <img src={url} alt={caption} className="h-full w-full object-cover transition group-hover:scale-105" loading="lazy" />
+        ) : (
+          <div className="flex h-full items-center justify-center text-muted">
+            <ScrollText size={28} />
+          </div>
+        )}
+      </div>
+      <div className="truncate px-2 py-1.5 text-xs text-muted">{caption}</div>
+    </a>
+  )
+}
