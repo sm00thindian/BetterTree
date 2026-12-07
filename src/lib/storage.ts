@@ -1,23 +1,74 @@
-import { clear, createStore, del, get, getMany, keys, set, setMany } from 'idb-keyval'
+import { createStore, del, delMany, get, getMany, keys, set, setMany } from 'idb-keyval'
 import type { TreeData } from './model'
 
-// Everything stays in the browser: the parsed tree, extracted media, and
-// caches for the free web services we call (geocoding, Wikipedia).
+// Everything stays in the browser: one or more parsed trees, their media, keys
+// for unlocked published trees, and caches for free web services.
 
-const treeStore = () => createStore('bettertree', 'tree')
-const mediaStore = () => createStore('bettertree-media', 'blobs')
-const cacheStore = () => createStore('bettertree-cache', 'responses')
-
-export const loadTree = () => get<TreeData>('current', treeStore())
-export const saveTree = (t: TreeData) => set('current', t, treeStore())
-export const deleteTree = async () => {
-  await del('current', treeStore())
-  await clear(mediaStore())
+export interface TreeMeta {
+  id: string
+  name: string
+  people: number
+  importedAt: string
+  /** local = imported from a file on this device; published = unlocked from this site */
+  source: 'local' | 'published'
 }
 
-export const clearMedia = () => clear(mediaStore())
-export const saveMediaBatch = (entries: [string, Blob][]) => setMany(entries, mediaStore())
-export const loadMedia = (key: string) => get<Blob>(key, mediaStore())
+const treeStore = () => createStore('bettertree-trees', 'trees')
+const mediaStore = () => createStore('bettertree-media-v2', 'blobs')
+const keyStore = () => createStore('bettertree-keys', 'keys')
+const cacheStore = () => createStore('bettertree-cache', 'responses')
+
+export const newTreeId = () => {
+  const b = crypto.getRandomValues(new Uint8Array(8))
+  return Array.from(b, (x) => 'abcdefghijkmnpqrstuvwxyz23456789'[x % 32]).join('')
+}
+
+export const listTrees = async () => (await get<TreeMeta[]>('index', treeStore())) ?? []
+
+export async function saveTree(t: TreeData & { id: string }, source: TreeMeta['source'], name?: string) {
+  const store = treeStore()
+  await set(`tree:${t.id}`, t, store)
+  const meta: TreeMeta = {
+    id: t.id,
+    name: name ?? defaultTreeName(t),
+    people: Object.keys(t.people).length,
+    importedAt: t.importedAt,
+    source,
+  }
+  const index = (await listTrees()).filter((m) => m.id !== t.id)
+  await set('index', [...index, meta], store)
+  return meta
+}
+
+export function defaultTreeName(t: TreeData) {
+  const root = t.rootPersonId ? t.people[t.rootPersonId] : undefined
+  return root?.surname ? `${root.surname} family` : t.sourceName.replace(/\.(rmbackup|rmtree)$/i, '')
+}
+
+export const loadTree = (id: string) => get<TreeData>(`tree:${id}`, treeStore())
+
+export async function renameTree(id: string, name: string) {
+  const index = await listTrees()
+  await set('index', index.map((m) => (m.id === id ? { ...m, name } : m)), treeStore())
+}
+
+export async function deleteTree(id: string) {
+  await del(`tree:${id}`, treeStore())
+  await set('index', (await listTrees()).filter((m) => m.id !== id), treeStore())
+  await del(id, keyStore())
+  const ms = mediaStore()
+  const mine = (await keys(ms)).filter((k) => String(k).startsWith(`${id}/`))
+  await delMany(mine, ms)
+}
+
+const mediaId = (treeId: string, key: string) => `${treeId}/${key}`
+export const saveMediaBatch = (treeId: string, entries: [string, Blob][]) =>
+  setMany(entries.map(([k, b]) => [mediaId(treeId, k), b]), mediaStore())
+export const loadMedia = (treeId: string, key: string) => get<Blob>(mediaId(treeId, key), mediaStore())
+export const saveMedia = (treeId: string, key: string, blob: Blob) => set(mediaId(treeId, key), blob, mediaStore())
+
+export const saveTreeKey = (id: string, key: CryptoKey) => set(id, key, keyStore())
+export const loadTreeKey = (id: string) => get<CryptoKey>(id, keyStore())
 
 export async function cacheGet<T>(key: string): Promise<T | undefined> {
   return get<T>(key, cacheStore())
@@ -41,5 +92,6 @@ export function readPref<T>(key: string, fallback: T): T {
   }
 }
 export function writePref(key: string, value: unknown) {
-  localStorage.setItem(`bt:${key}`, JSON.stringify(value))
+  if (value === undefined) localStorage.removeItem(`bt:${key}`)
+  else localStorage.setItem(`bt:${key}`, JSON.stringify(value))
 }

@@ -4,6 +4,8 @@ A modern, private explorer for **RootsMagic** family trees. Drop in a `.rmbackup
 
 Everything runs in your browser. The backup is parsed in a Web Worker and stored in IndexedDB on your device. It is never uploaded.
 
+You can keep **several trees** on one device and switch between them. To share a tree with family, you create an **encrypted pack** and publish it to the GitHub Pages site. Visitors open it with a passcode, and it stays on their device between visits. See [Sharing with family](#sharing-with-family).
+
 ## Features
 
 | Area | What you get |
@@ -16,7 +18,10 @@ Everything runs in your browser. The backup is parsed in a Web Worker and stored
 | **Timeline** | Lifelines of ancestors against wars, epidemics, migrations and more |
 | **Insights** | *Social*: lifespan, child mortality, family size, parental and marriage ages, seasonality, occupations, military service. *Culture*: paper-trail heritage, birth country by century, surnames through time, naming traditions, record languages, religion. *Geography*: cross-border lives and lifetime distance. *Correlations*: Pearson matrix and a scatter explorer with a trend line |
 | **Review** | Impossible or implausible dates, posthumous births, very young or old parents, possible duplicates, unsourced people, end-of-line ancestors, and place-name spelling variants. Mark findings reviewed and export a to-do list |
-| **Media & Sources** | Photo gallery from the backup, and sources ranked by how many people they support |
+| **Media** | Photos, record images and documents in separate tabs. Each item says what it is and why it’s there (“Record image from the 1900 census, evidence for the birth of …”), with its people, places, source and dates. Group by person, source or decade, and search |
+| **Family book** | A printable book of ancestors (cover, pedigree, a narrative page per person, sources) that you can save as a PDF. Living people are left out by default |
+| **Local history** | On a person’s page, notable events and institutions founded in the towns where they lived, during their lifetime, from Wikidata |
+| **Sources** | Sources ranked by how many people they support |
 
 Midnight (dark) and Daylight (light) themes are included. **Hide living people** masks names and photos of possibly living people for screen sharing.
 
@@ -27,6 +32,7 @@ All are optional, keyless and called only from your browser:
 - **OpenStreetMap tiles** for maps.
 - **OpenStreetMap Nominatim** to locate places. It runs only when you click *Locate places*, makes 1 request per second, and caches the results. Only place names are sent.
 - **Wikipedia REST API** for place descriptions and surname origins, on demand. Only the place name or surname is sent.
+- **Wikidata SPARQL** for local history, on demand. Only Wikidata place IDs and a year range are sent.
 - **Research deep links** to FamilySearch, Find a Grave, WikiTree and the Library of Congress’s Chronicling America. Nothing is sent until you click a link.
 
 Historical context comes from a curated dataset bundled with the app (`src/data/history.ts`).
@@ -42,15 +48,35 @@ In RootsMagic, use **File → Backup** to create a `.rmbackup`, then drop it on 
 
 ```sh
 npm test             # unit tests (vitest)
+npm run test:e2e     # browser tests (Playwright, uses your installed Chrome)
 npm run typecheck    # tsc -b
 npm run lint         # oxlint
 npm run build        # static site in dist/
 ```
 
+## Sharing with family
+
+The public site is a static page on GitHub Pages. It is invite-only because the tree data is **encrypted with the passcode**, not hidden behind a login screen. Without the passcode the published files are random bytes.
+
+1. Import your backup in the app, then go to **Trees → Create shareable pack**. Choose a passcode of four or more random words. The browser encrypts the tree and photos (AES-256-GCM, key from PBKDF2-SHA256 with 600,000 iterations) and downloads `bettertree-pack-<id>.zip`.
+2. Publish it:
+   ```sh
+   npm run deploy -- ~/Downloads/bettertree-pack-<id>.zip
+   ```
+   This builds the site, adds the pack under `trees/<id>/`, and force-pushes a single commit to the `gh-pages` branch. Packs are kept locally in `published/` (git-ignored) and never reach `main`.
+3. Send the link and the passcode to family **separately**. Visitors enter the passcode once; the tree then stays in their browser between visits.
+
+Multiple people can each publish their own tree with their own passcode. A passcode opens only its own tree. Other commands: `npm run deploy -- --list`, `npm run deploy -- --remove <id>`, and `npm run deploy` to republish after code changes. To change a passcode, create a new pack and remove the old id.
+
+Things to know:
+- Living people are included in packs (the passcode is the protection). Visitors can still turn on *Hide living* for screen sharing.
+- Notes, review marks and the home person are saved per device. Visitors can’t change the published tree.
+- Anyone who has the passcode can keep a copy. Revoking access means removing the pack and publishing a new one with a new passcode.
+
 ## Privacy
 
-- Family data files (`*.rmbackup`, `*.rmtree`, `artifacts/`) are git-ignored. Never commit them.
-- Imported data lives in the browser’s IndexedDB for this site. To delete it, go to *Import new backup* and choose *Remove imported tree from this browser*.
+- Family data files (`*.rmbackup`, `*.rmtree`, `artifacts/`) and packs (`published/`, `bettertree-pack-*.zip`) are git-ignored. Never commit them.
+- Trees live in the browser’s IndexedDB for this site. Remove one from **Trees**.
 
 ## Tech
 

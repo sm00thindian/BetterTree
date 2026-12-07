@@ -1,106 +1,145 @@
-import { useMemo, useState } from 'react'
-import { Link } from 'react-router'
-import { FileText, X } from 'lucide-react'
-import { useLoadedTree, useMediaUrl } from '../state/TreeContext'
-import { Empty, PageHeader, PersonChip, Segmented } from '../components/ui'
+import { useCallback, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router'
+import { Search } from 'lucide-react'
+import { useLoadedTree } from '../state/TreeContext'
+import { Empty, PageHeader, cx } from '../components/ui'
+import { CATEGORY_INFO, MediaLightbox, MediaTile, describeMedia, mediaTitle, type MediaContext } from '../components/MediaViewer'
 import type { Media } from '../lib/model'
 
+type Cat = Media['category'] | 'all'
+type GroupBy = 'none' | 'source' | 'person' | 'decade'
+
 export function MediaPage() {
-  const { tree, isHidden } = useLoadedTree()
-  const [filter, setFilter] = useState<'all' | 'linked' | 'unlinked'>('all')
-  const [open, setOpen] = useState<Media>()
-  const items = useMemo(
-    () =>
-      Object.values(tree.media)
-        .filter((m) => m.blobKey)
-        .filter((m) => !m.personIds.some((id) => isHidden(tree.people[id])))
-        .filter((m) => (filter === 'linked' ? m.personIds.length : filter === 'unlinked' ? !m.personIds.length : true)),
-    [tree, filter, isHidden],
+  const { tree, isHidden, displayName } = useLoadedTree()
+  const [params, setParams] = useSearchParams()
+  const cat = (params.get('cat') as Cat) || 'portrait'
+  const [q, setQ] = useState('')
+  const [groupBy, setGroupBy] = useState<GroupBy>('none')
+  const [open, setOpen] = useState<number>()
+
+  const all = useMemo(
+    () => Object.values(tree.media).filter((m) => m.blobKey && !m.personIds.some((id) => isHidden(tree.people[id]))),
+    [tree, isHidden],
   )
+  const ctxById = useMemo(() => {
+    const m = new Map<number, MediaContext>()
+    for (const x of all) m.set(x.id, describeMedia(tree, x, (id) => displayName(tree.people[id])))
+    return m
+  }, [all, tree, displayName])
+  const contextOf = useCallback((m: Media) => ctxById.get(m.id) ?? describeMedia(tree, m, (id) => displayName(tree.people[id])), [ctxById, tree, displayName])
+
+  const counts = useMemo(() => {
+    const c: Record<string, number> = { all: all.length }
+    for (const m of all) c[m.category] = (c[m.category] ?? 0) + 1
+    return c
+  }, [all])
+
+  const items = useMemo(() => {
+    const needle = q.toLowerCase().trim()
+    return all
+      .filter((m) => cat === 'all' || m.category === cat)
+      .filter((m) => {
+        if (!needle) return true
+        const c = ctxById.get(m.id)!
+        const hay = [mediaTitle(m, c), m.caption, m.description, c.headline, c.source, ...c.supports, ...c.places, ...m.personIds.map((id) => tree.people[id]?.fullName)].join(' ').toLowerCase()
+        return needle.split(/\s+/).every((t) => hay.includes(t))
+      })
+      .sort((a, b) => (ctxById.get(a.id)!.year ?? 9999) - (ctxById.get(b.id)!.year ?? 9999))
+  }, [all, cat, q, ctxById, tree])
+
+  const groups = useMemo(() => {
+    if (groupBy === 'none') return [{ key: '', title: '', items }]
+    const m = new Map<string, Media[]>()
+    for (const x of items) {
+      const c = ctxById.get(x.id)!
+      const keys =
+        groupBy === 'source'
+          ? [c.source ?? (x.category === 'portrait' ? 'Family photos' : 'No source')]
+          : groupBy === 'decade'
+            ? [c.year ? `${Math.floor(c.year / 10) * 10}s` : 'Undated']
+            : x.personIds.length
+              ? x.personIds.slice(0, 1).map((id) => displayName(tree.people[id]))
+              : ['Not linked to anyone']
+      for (const k of keys) m.set(k, [...(m.get(k) ?? []), x])
+    }
+    return [...m.entries()]
+      .sort((a, b) => (groupBy === 'decade' ? a[0].localeCompare(b[0]) : b[1].length - a[1].length))
+      .map(([key, its]) => ({ key, title: key, items: its }))
+  }, [groupBy, items, ctxById, tree, displayName])
+  const flat = groups.flatMap((g) => g.items)
+
+  const setCat = (c: Cat) => {
+    const n = new URLSearchParams(params)
+    n.set('cat', c)
+    setParams(n, { replace: true })
+  }
+
   return (
     <>
-      <PageHeader
-        title="Media"
-        subtitle={`${items.length} photos and documents from the backup`}
-        actions={
-          <Segmented
-            value={filter}
-            onChange={setFilter}
-            options={[
-              { value: 'all', label: 'All' },
-              { value: 'linked', label: 'Linked to people' },
-              { value: 'unlinked', label: 'Unlinked' },
-            ]}
-          />
-        }
-      />
-      {items.length ? (
-        <div className="columns-2 gap-4 sm:columns-3 lg:columns-4 xl:columns-5">
-          {items.map((m) => (
-            <Tile key={m.id} m={m} onOpen={() => setOpen(m)} />
-          ))}
-        </div>
-      ) : (
-        <Empty>No media in this backup. Import a full .rmbackup (not a bare .rmtree) to include photos.</Empty>
-      )}
-      {open && <Lightbox m={open} onClose={() => setOpen(undefined)} />}
-    </>
-  )
-}
+      <PageHeader title="Media" subtitle={CATEGORY_INFO[cat === 'all' ? 'portrait' : cat] && cat !== 'all' ? CATEGORY_INFO[cat].blurb : 'Everything in the backup'} />
 
-function Tile({ m, onOpen }: { m: Media; onOpen: () => void }) {
-  const url = useMediaUrl(m.blobKey)
-  const { tree, displayName } = useLoadedTree()
-  return (
-    <button onClick={onOpen} className="group mb-4 block w-full break-inside-avoid overflow-hidden rounded-2xl border border-line bg-surface text-left">
-      {m.kind === 'image' ? (
-        url ? <img src={url} alt={m.caption} loading="lazy" className="w-full transition group-hover:scale-[1.03]" /> : <div className="aspect-square animate-pulse bg-surface-2" />
-      ) : (
-        <div className="flex aspect-[4/3] items-center justify-center bg-surface-2 text-muted">
-          <FileText size={32} />
-        </div>
-      )}
-      <div className="p-2.5 text-xs">
-        <div className="truncate font-medium">{m.caption || m.file}</div>
-        <div className="truncate text-muted">{m.personIds.map((id) => displayName(tree.people[id])).join(', ') || 'Not linked'}</div>
-      </div>
-    </button>
-  )
-}
-
-function Lightbox({ m, onClose }: { m: Media; onClose: () => void }) {
-  const url = useMediaUrl(m.blobKey)
-  const { tree } = useLoadedTree()
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur" onClick={onClose}>
-      <div className="card flex max-h-full w-full max-w-5xl flex-col overflow-hidden md:flex-row" onClick={(e) => e.stopPropagation()}>
-        <div className="flex min-h-0 flex-1 items-center justify-center bg-black">
-          {m.kind === 'image' && url ? (
-            <img src={url} alt={m.caption} className="max-h-[80vh] object-contain" />
-          ) : url ? (
-            <iframe src={url} sandbox="" title={m.caption} className="h-[80vh] w-full bg-white" />
-          ) : null}
-        </div>
-        <div className="w-full shrink-0 p-5 md:w-72">
-          <div className="flex justify-between gap-2">
-            <h3 className="font-semibold">{m.caption || m.file}</h3>
-            <button onClick={onClose} aria-label="Close" className="text-muted hover:text-ink">
-              <X size={18} />
+      <div className="scroll-thin -mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0">
+        {(['portrait', 'record', 'document', 'other', 'all'] as Cat[]).map((c) => {
+          if (c !== 'all' && c !== 'portrait' && !counts[c]) return null
+          const Icon = c === 'all' ? null : CATEGORY_INFO[c].icon
+          return (
+            <button
+              key={c}
+              onClick={() => setCat(c)}
+              className={cx(
+                'inline-flex shrink-0 items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium transition',
+                cat === c ? 'border-accent bg-accent-soft text-accent-strong' : 'border-line text-muted hover:text-ink',
+              )}
+            >
+              {Icon && <Icon size={15} />}
+              {c === 'all' ? 'All' : CATEGORY_INFO[c].label}
+              <span className="tabular-nums opacity-70">{counts[c] ?? 0}</span>
             </button>
-          </div>
-          {m.date?.display && <div className="text-sm text-muted">{m.date.display}</div>}
-          {m.description && <p className="mt-2 text-sm">{m.description}</p>}
-          <div className="mt-4 text-xs font-medium uppercase tracking-wider text-muted">People</div>
-          {m.personIds.map((id) => (
-            <PersonChip key={id} person={tree.people[id]} size={30} />
-          ))}
-          {url && (
-            <Link to="#" onClick={(e) => { e.preventDefault(); window.open(url, '_blank') }} className="mt-4 inline-block text-sm text-accent-strong hover:underline">
-              Open full size
-            </Link>
-          )}
-        </div>
+          )
+        })}
       </div>
-    </div>
+
+      <div className="card mb-5 flex flex-wrap items-center gap-3 p-3">
+        <div className="flex min-w-[200px] flex-1 items-center gap-2 rounded-xl border border-line bg-surface-2 px-3">
+          <Search size={15} className="text-muted" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search people, places, sources…" className="h-10 flex-1 bg-transparent text-sm outline-none placeholder:text-faint" />
+        </div>
+        <label className="flex items-center gap-2 text-sm text-muted">
+          Group by
+          <select value={groupBy} onChange={(e) => setGroupBy(e.target.value as GroupBy)} className="h-10 rounded-xl border border-line bg-surface-2 px-2 text-ink">
+            <option value="none">Nothing (by year)</option>
+            <option value="person">Person</option>
+            <option value="source">Source</option>
+            <option value="decade">Decade</option>
+          </select>
+        </label>
+      </div>
+
+      {cat === 'record' && (
+        <p className="mb-4 rounded-xl border border-line bg-surface-2 p-3 text-sm text-muted">
+          These are pages saved from record collections (census sheets, registers, certificates). Each one is evidence attached to a citation. Open one to see what it proves and for whom.
+        </p>
+      )}
+
+      {flat.length ? (
+        groups.map((g) => (
+          <section key={g.key} className="mb-6">
+            {g.title && (
+              <h2 className="mb-3 flex items-baseline gap-2 font-display text-lg font-semibold">
+                {g.title} <span className="text-sm font-normal text-muted">{g.items.length}</span>
+              </h2>
+            )}
+            <div className="columns-2 gap-3 sm:columns-3 sm:gap-4 lg:columns-4 2xl:columns-5">
+              {g.items.map((m) => (
+                <MediaTile key={`${g.key}-${m.id}`} m={m} ctx={ctxById.get(m.id)!} onOpen={() => setOpen(flat.indexOf(m))} />
+              ))}
+            </div>
+          </section>
+        ))
+      ) : (
+        <Empty>{all.length ? 'Nothing matches.' : 'No media in this tree. Import a full .rmbackup (not a bare .rmtree) to include photos.'}</Empty>
+      )}
+      {open !== undefined && flat[open] && <MediaLightbox items={flat} index={open} onIndex={setOpen} onClose={() => setOpen(undefined)} contextOf={contextOf} />}
+    </>
   )
 }

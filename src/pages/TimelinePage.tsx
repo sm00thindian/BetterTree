@@ -1,3 +1,4 @@
+import { THIS_YEAR } from '../lib/now'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useLoadedTree } from '../state/TreeContext'
@@ -19,7 +20,7 @@ export function TimelinePage() {
 
   const rows = useMemo(() => {
     const anc = homeId ? ancestorsOf(tree, homeId) : new Map<number, number>()
-    const now = new Date().getFullYear()
+    const now = THIS_YEAR
     const list = Object.values(tree.people)
       .filter((p) => (scope === 'ancestors' ? anc.has(p.id) || p.id === homeId : true))
       .filter((p) => !isHidden(p))
@@ -46,7 +47,7 @@ export function TimelinePage() {
 
   if (!rows.length) return <Card title="Timeline">No dated people to show.</Card>
   const minY = Math.floor(Math.min(...rows.map((r) => r.b)) / 25) * 25
-  const maxY = Math.ceil(new Date().getFullYear() / 25) * 25
+  const maxY = Math.ceil(THIS_YEAR / 25) * 25
   const W = Math.max(900, (maxY - minY) * 4)
   const x = (y: number) => LABEL_W + ((y - minY) / (maxY - minY)) * (W - LABEL_W - 20)
   const H = rows.length * ROW + 40

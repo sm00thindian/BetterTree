@@ -29,3 +29,10 @@ artifacts/
 *.rmtree
 *.rmgc
 *.ged
+
+# Published (encrypted) tree packs live only on the gh-pages branch
+published/
+*.btpack.zip
+bettertree-pack-*.zip
+test-results/
+playwright-report/

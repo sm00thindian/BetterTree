@@ -1,9 +1,23 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Person, TreeData } from '../lib/model'
-import { deleteTree, loadMedia, loadTree, readPref, writePref } from '../lib/storage'
+import {
+  deleteTree,
+  listTrees,
+  loadMedia,
+  loadTree,
+  loadTreeKey,
+  readPref,
+  renameTree,
+  saveMedia,
+  saveTree,
+  saveTreeKey,
+  writePref,
+  type TreeMeta,
+} from '../lib/storage'
 import { analyzeQuality, completeness, type Issue } from '../lib/quality'
 import { geocodePlaces, geoKey, loadGeocodeCache, type GeoResult } from '../lib/geocode'
 import { isLikelyLiving } from '../lib/tree'
+import { fetchPublishedMedia, unlockPublished } from '../lib/pack'
 
 type Theme = 'dark' | 'light'
 
@@ -17,10 +31,18 @@ interface GeoState {
 }
 
 interface TreeCtx {
+  trees: TreeMeta[]
+  activeId?: string
+  activeMeta?: TreeMeta
   tree?: TreeData
   loading: boolean
-  reload: () => Promise<void>
-  reset: () => Promise<void>
+  /** Re-read the tree list and open `id` (or the last active tree) */
+  refresh: (id?: string) => Promise<void>
+  switchTree: (id: string) => void
+  removeTree: (id: string) => Promise<void>
+  rename: (id: string, name: string) => Promise<void>
+  /** Try a passcode against the published trees on this site */
+  unlock: (passcode: string, onProgress?: (m: string) => void) => Promise<boolean>
   homeId?: number
   setHomeId: (id: number) => void
   issues: Issue[]
@@ -42,11 +64,17 @@ interface TreeCtx {
 
 const Ctx = createContext<TreeCtx | null>(null)
 
+// Media resolution is module-level so <img> hooks don't need the whole context.
+let resolveMedia: (key: string) => Promise<Blob | undefined> = async () => undefined
+const urlCache = new Map<string, Promise<string | undefined>>()
+
 export function TreeProvider({ children }: { children: ReactNode }) {
+  const [trees, setTrees] = useState<TreeMeta[]>([])
+  const [activeId, setActiveId] = useState<string | undefined>(() => readPref('activeTree', undefined))
   const [tree, setTree] = useState<TreeData>()
   const [loading, setLoading] = useState(true)
-  const [homeOverride, setHomeOverride] = useState<number | undefined>(() => readPref('home', undefined))
-  const [reviewed, setReviewed] = useState<Set<string>>(() => new Set(readPref<string[]>('reviewed', [])))
+  const [homeOverride, setHomeOverride] = useState<number | undefined>()
+  const [reviewed, setReviewed] = useState<Set<string>>(new Set())
   const [theme, setThemeState] = useState<Theme>(() => readPref('theme', 'dark'))
   const [hideLiving, setHideLivingState] = useState<boolean>(() => readPref('hideLiving', false))
   const [geo, setGeo] = useState<GeoState>({ byPlace: {}, running: false, done: 0, total: 0 })
@@ -54,44 +82,116 @@ export function TreeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#0a0e1a' : '#f5f6fb')
     writePref('theme', theme)
   }, [theme])
 
-  const hydrateGeo = useCallback(async (t: TreeData) => {
+  const open = useCallback(async (id: string | undefined, list: TreeMeta[]) => {
+    abortRef.current?.abort()
+    const meta = list.find((m) => m.id === id) ?? list[list.length - 1]
+    if (!meta) {
+      setTree(undefined)
+      setActiveId(undefined)
+      return
+    }
+    const t = await loadTree(meta.id)
+    if (!t) {
+      setTree(undefined)
+      return
+    }
+    t.id = meta.id
+    urlCache.clear()
+    if (meta.source === 'published') {
+      const key = await loadTreeKey(meta.id)
+      resolveMedia = async (k) => {
+        const cached = await loadMedia(meta.id, k)
+        if (cached || !key) return cached
+        const blob = await fetchPublishedMedia(meta.id, key, k)
+        if (blob) await saveMedia(meta.id, k, blob)
+        return blob
+      }
+    } else {
+      resolveMedia = (k) => loadMedia(meta.id, k)
+    }
+    // Baked-in geocodes (published packs) + this device's geocode cache
     const cache = await loadGeocodeCache()
     const byPlace: Record<number, GeoResult | null> = {}
     for (const pl of Object.values(t.places)) {
+      if (pl.geo !== undefined) byPlace[pl.id] = pl.geo
       const hit = cache.get(geoKey(pl))
-      if (hit !== undefined) byPlace[pl.id] = hit
+      if (hit !== undefined && byPlace[pl.id] == null) byPlace[pl.id] = hit
     }
-    setGeo((g) => ({ ...g, byPlace }))
+    setGeo({ byPlace, running: false, done: 0, total: 0 })
+    setHomeOverride(readPref(`home:${meta.id}`, undefined))
+    setReviewed(new Set(readPref<string[]>(`reviewed:${meta.id}`, [])))
+    setActiveId(meta.id)
+    writePref('activeTree', meta.id)
+    setTree(t)
   }, [])
 
-  const reload = useCallback(async () => {
-    setLoading(true)
-    const t = await loadTree()
-    setTree(t)
-    if (t) await hydrateGeo(t)
-    setLoading(false)
-  }, [hydrateGeo])
+  const refresh = useCallback(
+    async (id?: string) => {
+      const list = await listTrees()
+      setLoading(true)
+      setTrees(list)
+      await open(id ?? readPref<string | undefined>('activeTree', undefined), list)
+      setLoading(false)
+    },
+    [open],
+  )
 
   useEffect(() => {
-    void reload()
-  }, [reload])
+    // Loading from IndexedDB is a genuine external sync; state is only set after awaits.
+    // eslint-disable-next-line react/set-state-in-effect
+    void refresh()
+  }, [refresh])
 
-  const reset = useCallback(async () => {
-    abortRef.current?.abort()
-    await deleteTree()
-    setTree(undefined)
-    setHomeOverride(undefined)
-    writePref('home', undefined)
+  const switchTree = useCallback(
+    (id: string) => {
+      setLoading(true)
+      void open(id, trees).finally(() => setLoading(false))
+    },
+    [open, trees],
+  )
+
+  const removeTree = useCallback(
+    async (id: string) => {
+      await deleteTree(id)
+      writePref(`home:${id}`, undefined)
+      writePref(`reviewed:${id}`, undefined)
+      const list = await listTrees()
+      setTrees(list)
+      if (id === activeId) await open(list[list.length - 1]?.id, list)
+    },
+    [activeId, open],
+  )
+
+  const rename = useCallback(async (id: string, name: string) => {
+    await renameTree(id, name)
+    setTrees(await listTrees())
   }, [])
+
+  const unlock = useCallback(
+    async (passcode: string, onProgress?: (m: string) => void) => {
+      const hit = await unlockPublished(passcode, onProgress)
+      if (!hit) return false
+      await saveTreeKey(hit.id, hit.key)
+      const existing = (await listTrees()).find((m) => m.id === hit.id)
+      await saveTree({ ...hit.tree, id: hit.id }, 'published', existing?.name)
+      await refresh(hit.id)
+      return true
+    },
+    [refresh],
+  )
 
   const homeId = homeOverride && tree?.people[homeOverride] ? homeOverride : tree?.rootPersonId
-  const setHomeId = useCallback((id: number) => {
-    setHomeOverride(id)
-    writePref('home', id)
-  }, [])
+  const setHomeId = useCallback(
+    (id: number) => {
+      setHomeOverride(id)
+      if (activeId) writePref(`home:${activeId}`, id)
+    },
+    [activeId],
+  )
 
   const issues = useMemo(() => (tree ? analyzeQuality(tree) : []), [tree])
   const completenessById = useMemo(() => {
@@ -100,20 +200,20 @@ export function TreeProvider({ children }: { children: ReactNode }) {
     return out
   }, [tree])
 
-  const toggleReviewed = useCallback((id: string) => {
-    setReviewed((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      writePref('reviewed', [...next])
-      return next
-    })
-  }, [])
-
-  const isHidden = useCallback(
-    (p?: Person) => !!(p && tree && hideLiving && isLikelyLiving(tree, p)),
-    [tree, hideLiving],
+  const toggleReviewed = useCallback(
+    (id: string) => {
+      setReviewed((prev) => {
+        const next = new Set(prev)
+        if (next.has(id)) next.delete(id)
+        else next.add(id)
+        if (activeId) writePref(`reviewed:${activeId}`, [...next])
+        return next
+      })
+    },
+    [activeId],
   )
+
+  const isHidden = useCallback((p?: Person) => !!(p && tree && hideLiving && isLikelyLiving(tree, p)), [tree, hideLiving])
   const displayName = useCallback((p?: Person) => (!p ? 'Unknown' : isHidden(p) ? 'Living person' : p.fullName), [isHidden])
 
   const startGeocoding = useCallback(() => {
@@ -134,7 +234,13 @@ export function TreeProvider({ children }: { children: ReactNode }) {
     )
       .catch((err: unknown) => {
         if ((err as Error)?.name !== 'AbortError')
-          setGeo((g) => ({ ...g, error: (err as Error)?.message === 'rate-limited' ? 'The geocoding service asked us to slow down. Try again in a few minutes.' : 'Geocoding stopped because of a network error.' }))
+          setGeo((g) => ({
+            ...g,
+            error:
+              (err as Error)?.message === 'rate-limited'
+                ? 'The geocoding service asked us to slow down. Try again in a few minutes.'
+                : 'Geocoding stopped because of a network error.',
+          }))
       })
       .finally(() => {
         abortRef.current = null
@@ -159,10 +265,16 @@ export function TreeProvider({ children }: { children: ReactNode }) {
   )
 
   const value: TreeCtx = {
+    trees,
+    activeId,
+    activeMeta: trees.find((m) => m.id === activeId),
     tree,
     loading,
-    reload,
-    reset,
+    refresh,
+    switchTree,
+    removeTree,
+    rename,
+    unlock,
     homeId,
     setHomeId,
     issues,
@@ -200,26 +312,28 @@ export function useLoadedTree() {
   return { ...c, tree: c.tree }
 }
 
-const urlCache = new Map<string, Promise<string | undefined>>()
+/** Blob for a media key of the active tree (fetching + decrypting published media on demand). */
+export const getMediaBlob = (key: string) => resolveMedia(key)
 
-/** Object URL for an extracted media blob (cached for the session). */
-export function useMediaUrl(blobKey?: string) {
-  const [url, setUrl] = useState<string>()
+function urlFor(key: string) {
+  if (!urlCache.has(key)) urlCache.set(key, resolveMedia(key).then((b) => (b ? URL.createObjectURL(b) : undefined)))
+  return urlCache.get(key)!
+}
+
+/** Object URL for a media item; tries `key` first, then `fallbackKey` (e.g. thumbnail → original). */
+export function useMediaUrl(key?: string, fallbackKey?: string) {
+  const [state, setState] = useState<{ for?: string; url?: string }>({})
+  const id = `${key ?? ''}|${fallbackKey ?? ''}`
   useEffect(() => {
-    if (!blobKey) {
-      setUrl(undefined)
-      return
-    }
     let alive = true
-    if (!urlCache.has(blobKey))
-      urlCache.set(
-        blobKey,
-        loadMedia(blobKey).then((b) => (b ? URL.createObjectURL(b) : undefined)),
-      )
-    void urlCache.get(blobKey)!.then((u) => alive && setUrl(u))
+    void (async () => {
+      let url = key ? await urlFor(key) : undefined
+      if (!url && fallbackKey) url = await urlFor(fallbackKey)
+      if (alive) setState({ for: id, url })
+    })()
     return () => {
       alive = false
     }
-  }, [blobKey])
-  return url
+  }, [id, key, fallbackKey])
+  return state.for === id ? state.url : undefined
 }

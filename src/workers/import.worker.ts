@@ -4,14 +4,14 @@ import wasmUrl from 'sql.js/dist/sql-wasm-browser.wasm?url'
 import { unzipSync } from 'fflate'
 import SparkMD5 from 'spark-md5'
 import { importRootsMagic } from '../lib/rmimport'
-import { clearMedia, saveMediaBatch, saveTree } from '../lib/storage'
+import { saveMediaBatch, saveTree } from '../lib/storage'
 
 // Parses a .rmbackup (zip) or bare .rmtree (SQLite) entirely in the browser,
 // stores the normalized tree and extracted media in IndexedDB, and reports progress.
 
 export type ImportMessage =
   | { type: 'progress'; stage: string; pct: number }
-  | { type: 'done'; people: number }
+  | { type: 'done'; people: number; id: string }
   | { type: 'error'; message: string }
 
 const post = (m: ImportMessage) => self.postMessage(m)
@@ -28,9 +28,23 @@ const MIME: Record<string, string> = {
   pdf: 'application/pdf',
 }
 
-self.onmessage = async (e: MessageEvent<File>) => {
+/** Small JPEG preview so galleries stay fast on phones. */
+async function thumbnail(blob: Blob, max = 480): Promise<Blob | undefined> {
   try {
-    const file = e.data
+    const bmp = await createImageBitmap(blob)
+    const k = Math.min(1, max / Math.max(bmp.width, bmp.height))
+    const canvas = new OffscreenCanvas(Math.round(bmp.width * k), Math.round(bmp.height * k))
+    canvas.getContext('2d')!.drawImage(bmp, 0, 0, canvas.width, canvas.height)
+    bmp.close()
+    return await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.78 })
+  } catch {
+    return undefined
+  }
+}
+
+self.onmessage = async (e: MessageEvent<{ file: File; id: string }>) => {
+  try {
+    const { file, id } = e.data
     post({ type: 'progress', stage: 'Reading file', pct: 2 })
     const bytes = new Uint8Array(await file.arrayBuffer())
     const isZip = bytes[0] === 0x50 && bytes[1] === 0x4b
@@ -59,23 +73,32 @@ self.onmessage = async (e: MessageEvent<File>) => {
     const SQL = await initSqlJs({ locateFile: () => wasmUrl })
     const db = new SQL.Database(dbBytes)
     post({ type: 'progress', stage: 'Building family graph', pct: 50 })
-    const tree = importRootsMagic(db, file.name, (path, f) => SparkMD5.hash(`${path}\\${f}`).toUpperCase())
+    const tree = { ...importRootsMagic(db, file.name, (path, f) => SparkMD5.hash(`${path}\\${f}`).toUpperCase()), id }
     db.close()
 
-    post({ type: 'progress', stage: 'Saving media', pct: 65 })
-    await clearMedia()
-    const BATCH = 20
-    for (let i = 0; i < media.length; i += BATCH) {
-      await saveMediaBatch(media.slice(i, i + BATCH))
-      post({ type: 'progress', stage: `Saving media (${Math.min(i + BATCH, media.length)}/${media.length})`, pct: 65 + (30 * i) / Math.max(media.length, 1) })
-    }
     // Drop links to media the backup did not include
-    const have = new Set(media.map(([k]) => k))
+    const have = new Map(media)
     for (const m of Object.values(tree.media)) if (m.blobKey && !have.has(m.blobKey)) m.blobKey = undefined
 
+    post({ type: 'progress', stage: 'Saving photos', pct: 60 })
+    const BATCH = 12
+    for (let i = 0; i < media.length; i += BATCH) {
+      const batch = media.slice(i, i + BATCH)
+      const out: [string, Blob][] = [...batch]
+      for (const [key, blob] of batch) {
+        if (!blob.type.startsWith('image/')) continue
+        const t = await thumbnail(blob)
+        if (t) out.push([`t_${key}`, t])
+      }
+      await saveMediaBatch(id, out)
+      post({ type: 'progress', stage: `Saving photos (${Math.min(i + BATCH, media.length)}/${media.length})`, pct: 60 + (35 * i) / Math.max(media.length, 1) })
+    }
+    const thumbs = new Set(media.filter(([, b]) => b.type.startsWith('image/')).map(([k]) => k))
+    for (const m of Object.values(tree.media)) if (m.blobKey && thumbs.has(m.blobKey)) m.thumbKey = `t_${m.blobKey}`
+
     post({ type: 'progress', stage: 'Saving tree', pct: 97 })
-    await saveTree(tree)
-    post({ type: 'done', people: Object.keys(tree.people).length })
+    await saveTree(tree, 'local')
+    post({ type: 'done', people: Object.keys(tree.people).length, id })
   } catch (err) {
     post({ type: 'error', message: err instanceof Error ? err.message : String(err) })
   }

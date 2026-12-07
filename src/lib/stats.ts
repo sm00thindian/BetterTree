@@ -240,3 +240,39 @@ export function birthYears(t: TreeData) {
     .map((p) => birthYear(t, p))
     .filter((y): y is number => y !== undefined)
 }
+
+/**
+ * For each ancestral generation of `rootId` (1 = parents), how many ancestor
+ * slots are filled, and the countries those ancestors are associated with.
+ */
+export function originsByGeneration(
+  t: TreeData,
+  rootId: number,
+  countryOf: (placeId: number) => string | undefined,
+  maxGen = 8,
+) {
+  const rows: { gen: number; slots: number; found: number; countries: Record<string, number>; unknown: number }[] = []
+  let frontier: (number | undefined)[] = [rootId]
+  for (let gen = 1; gen <= maxGen; gen++) {
+    const next: (number | undefined)[] = []
+    for (const id of frontier) {
+      const fam = id ? t.families[t.people[id]?.parentFamilyIds[0]] : undefined
+      next.push(fam?.fatherId && t.people[fam.fatherId] ? fam.fatherId : undefined)
+      next.push(fam?.motherId && t.people[fam.motherId] ? fam.motherId : undefined)
+    }
+    const countries: Record<string, number> = {}
+    let found = 0
+    let unknown = 0
+    for (const id of next) {
+      if (!id) continue
+      found++
+      const c = personCountry(t, t.people[id], countryOf)
+      if (c) countries[c] = (countries[c] ?? 0) + 1
+      else unknown++
+    }
+    if (!found) break
+    rows.push({ gen, slots: next.length, found, countries, unknown })
+    frontier = next
+  }
+  return rows
+}

@@ -1,3 +1,4 @@
+import { TODAY } from '../lib/now'
 import { useMemo } from 'react'
 import { Link } from 'react-router'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
@@ -23,7 +24,7 @@ export function Overview() {
       .sort((a, b) => a.decade - b.decade)
     const surnames = countBy(people, (p) => p.surname || undefined).slice(0, 8)
     const countries = new Set(Object.values(tree.places).map((p) => countryOf(p.id)).filter(Boolean))
-    const today = new Date()
+    const today = TODAY
     const onThisDay = Object.values(tree.events)
       .filter((e) => e.date.month === today.getMonth() + 1 && e.date.day === today.getDate() && e.date.modifier === 'exact')
       .map((e) => ({ e, person: e.ownerType === 'person' ? tree.people[e.ownerId] : tree.people[tree.families[e.ownerId]?.fatherId ?? -1] }))
@@ -37,7 +38,8 @@ export function Overview() {
       surnames,
       countries: countries.size,
       onThisDay,
-      photos: Object.values(tree.media).filter((m) => m.kind === 'image').length,
+      photos: Object.values(tree.media).filter((m) => m.blobKey && m.category === 'portrait').length,
+      records: Object.values(tree.media).filter((m) => m.blobKey && m.category === 'record').length,
       citations: Object.keys(tree.citations).length,
       avgComplete: Math.round(mean(Object.values(completenessById))),
       generations: homeId ? generationDepth(tree, homeId) + 1 : 0,
@@ -76,7 +78,9 @@ export function Overview() {
         <Stat label="Span" value={`${s.maxY - s.minY}y`} icon={<Hourglass size={14} />} hint={`${s.minY}–${s.maxY}`} />
         <Stat label="Places" value={Object.keys(tree.places).length} icon={<MapPin size={14} />} hint={`${s.countries} countries`} />
         <Stat label="Citations" value={s.citations.toLocaleString()} icon={<BookOpen size={14} />} hint={`${Object.keys(tree.sources).length} sources`} />
-        <Stat label="Photos" value={s.photos} icon={<Camera size={14} />} hint={`${s.avgComplete}% avg. completeness`} />
+        <Link to="/media" className="contents">
+          <Stat label="Photos" value={s.photos} icon={<Camera size={14} />} hint={s.photos + s.records ? `+ ${s.records} record images` : 'None in this import'} />
+        </Link>
       </div>
 
       <div className="mt-4 grid gap-4 xl:grid-cols-3">
@@ -153,7 +157,7 @@ export function Overview() {
           </p>
         </Card>
 
-        <Card title="On this day" subtitle={new Date().toLocaleDateString(undefined, { month: 'long', day: 'numeric' })} actions={<CalendarHeart size={16} className="text-muted" />}>
+        <Card title="On this day" subtitle={TODAY.toLocaleDateString(undefined, { month: 'long', day: 'numeric' })} actions={<CalendarHeart size={16} className="text-muted" />}>
           {s.onThisDay.length ? (
             <ul className="space-y-1">
               {s.onThisDay.map(({ e, person }) => (

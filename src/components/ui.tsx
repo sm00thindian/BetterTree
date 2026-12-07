@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { AlertOctagon, AlertTriangle, Info } from 'lucide-react'
-import type { Person } from '../lib/model'
+import type { Person, TreeData } from '../lib/model'
 import type { Severity } from '../lib/quality'
 import { lifespanLabel } from '../lib/tree'
 import { useLoadedTree, useMediaUrl } from '../state/TreeContext'
@@ -146,16 +146,17 @@ export function sexColor(p?: Person) {
   return p?.sex === 'M' ? 'var(--male)' : p?.sex === 'F' ? 'var(--female)' : 'var(--unknown-sex)'
 }
 
-export function primaryImageKey(media: Record<number, { blobKey?: string; kind: string }>, p?: Person) {
+/** Preview key of a person's first portrait-type photo (never a census page). */
+export function primaryImageKey(media: TreeData['media'], p?: Person) {
   if (!p) return undefined
   for (const id of p.mediaIds) {
     const m = media[id]
-    if (m?.kind === 'image' && m.blobKey) return m.blobKey
+    if (m?.kind === 'image' && m.category === 'portrait' && m.blobKey) return m.thumbKey ?? m.blobKey
   }
   return undefined
 }
 
-export function Avatar({ person, size = 40 }: { person?: Person; size?: number }) {
+export function Avatar({ person, size = 40, className }: { person?: Person; size?: number; className?: string }) {
   const { tree, isHidden } = useLoadedTree()
   const hidden = isHidden(person)
   const url = useMediaUrl(hidden ? undefined : primaryImageKey(tree.media, person))
@@ -164,7 +165,7 @@ export function Avatar({ person, size = 40 }: { person?: Person; size?: number }
     : `${person?.given[0] ?? ''}${person?.surname[0] ?? ''}`.toUpperCase() || '?'
   return (
     <div
-      className="shrink-0 rounded-full p-[2px]"
+      className={cx('shrink-0 rounded-full p-[2px]', className)}
       style={{ width: size, height: size, background: `linear-gradient(135deg, ${sexColor(person)}, var(--accent))` }}
     >
       <div className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-surface-2 font-semibold text-muted" style={{ fontSize: size * 0.34 }}>

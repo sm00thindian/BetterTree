@@ -184,3 +184,41 @@ body {
   border: 1px solid var(--border) !important;
   border-radius: 0.6rem;
 }
+
+/* Printing (Family book) */
+@media print {
+  @page {
+    size: letter;
+    margin: 1.4cm;
+  }
+  html,
+  body,
+  #root {
+    height: auto;
+    background: #fff !important;
+  }
+  aside,
+  .no-print,
+  main > div:first-child.sticky {
+    display: none !important;
+  }
+  main {
+    overflow: visible !important;
+  }
+  main > div {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+  .aurora {
+    background: #fff !important;
+    display: block !important;
+  }
+  .book-page {
+    break-after: page;
+  }
+  .book-entry {
+    break-inside: avoid-page;
+    border-top: 0 !important;
+    padding: 0 0 1.2cm 0 !important;
+  }
+}

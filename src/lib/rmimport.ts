@@ -174,6 +174,12 @@ export function importRootsMagic(db: Database, sourceName: string, mediaKey: Med
     citations[id] = { id, sourceId: num(r.SourceID), page, urls: [] }
     sources[num(r.SourceID)]?.citationIds.push(id)
   }
+  // citation → people it supports (used to explain record images attached to citations)
+  const citationPeople = new Map<number, Set<number>>()
+  const cite = (cid: number, ...pids: (number | undefined)[]) => {
+    for (const pid of pids) if (pid && people[pid]) citationPeople.set(cid, (citationPeople.get(cid) ?? new Set()).add(pid))
+  }
+  const familyPeople = (fid: number) => [families[fid]?.fatherId, families[fid]?.motherId]
   for (const r of rows(db, 'SELECT CitationID, OwnerType, OwnerID FROM CitationLinkTable')) {
     const cid = num(r.CitationID)
     if (!citations[cid]) continue
@@ -181,16 +187,22 @@ export function importRootsMagic(db: Database, sourceName: string, mediaKey: Med
     switch (num(r.OwnerType)) {
       case 0:
         people[owner]?.citationIds.push(cid)
+        cite(cid, owner)
         break
       case 1:
         families[owner]?.citationIds.push(cid)
+        cite(cid, ...familyPeople(owner))
         break
-      case 2:
-        events[owner]?.citationIds.push(cid)
+      case 2: {
+        const ev = events[owner]
+        ev?.citationIds.push(cid)
+        if (ev) cite(cid, ...(ev.ownerType === 'person' ? [ev.ownerId] : familyPeople(ev.ownerId)))
         break
+      }
       case 7: {
         const pid = nameOwner.get(owner)
         if (pid) people[pid]?.citationIds.push(cid)
+        cite(cid, pid)
         break
       }
     }
@@ -217,39 +229,68 @@ export function importRootsMagic(db: Database, sourceName: string, mediaKey: Med
       date: str(r.Date) && str(r.Date) !== '.' ? parseRMDate(str(r.Date)) : undefined,
       description: cleanText(str(r.Description)),
       personIds: [],
+      links: [],
+      category: 'other',
     }
   }
-  const linkMedia = (mid: number, pid?: number) => {
-    const m = media[mid]
+  const linkPerson = (m: Media, pid?: number) => {
     const p = pid ? people[pid] : undefined
-    if (!m || !p || m.personIds.includes(pid!)) return
+    if (!p || m.personIds.includes(p.id)) return
     m.personIds.push(p.id)
-    p.mediaIds.push(mid)
+    p.mediaIds.push(m.id)
   }
   const mediaLinks = rows(db, 'SELECT MediaID, OwnerType, OwnerID, IsPrimary FROM MediaLinkTable').sort(
     (a, b) => num(b.IsPrimary) - num(a.IsPrimary),
   )
+  // Direct person links first so a person's primary photo wins over record images
+  const order = (t: number) => (t === 0 ? 0 : t === 1 ? 1 : t === 2 ? 2 : 3)
+  mediaLinks.sort((a, b) => order(num(a.OwnerType)) - order(num(b.OwnerType)))
   for (const r of mediaLinks) {
-    const mid = num(r.MediaID)
+    const m = media[num(r.MediaID)]
+    if (!m) continue
     const owner = num(r.OwnerID)
     switch (num(r.OwnerType)) {
       case 0:
-        linkMedia(mid, owner)
+        if (!people[owner]) break
+        m.links.push({ type: 'person', personId: owner })
+        linkPerson(m, owner)
         break
       case 1:
-        linkMedia(mid, families[owner]?.fatherId)
-        linkMedia(mid, families[owner]?.motherId)
+        if (!families[owner]) break
+        m.links.push({ type: 'family', familyId: owner })
+        for (const pid of familyPeople(owner)) linkPerson(m, pid)
         break
       case 2: {
         const ev = events[owner]
-        if (ev?.ownerType === 'person') linkMedia(mid, ev.ownerId)
-        else if (ev) {
-          linkMedia(mid, families[ev.ownerId]?.fatherId)
-          linkMedia(mid, families[ev.ownerId]?.motherId)
-        }
+        if (!ev) break
+        m.links.push({ type: 'event', eventId: owner })
+        for (const pid of ev.ownerType === 'person' ? [ev.ownerId] : familyPeople(ev.ownerId)) linkPerson(m, pid)
         break
       }
+      case 3:
+        if (sources[owner]) m.links.push({ type: 'source', sourceId: owner })
+        break
+      case 4:
+        if (!citations[owner]) break
+        m.links.push({ type: 'citation', citationId: owner })
+        for (const pid of citationPeople.get(owner) ?? []) linkPerson(m, pid)
+        break
+      case 5:
+      case 14:
+        if (places[owner]) m.links.push({ type: 'place', placeId: owner })
+        break
     }
+  }
+  for (const m of Object.values(media)) {
+    const t = new Set(m.links.map((l) => l.type))
+    m.category =
+      m.kind === 'document'
+        ? 'document'
+        : t.has('citation') || t.has('source')
+          ? 'record'
+          : t.has('person') || t.has('family') || t.has('event')
+            ? 'portrait'
+            : 'other'
   }
 
   let rootPersonId: number | undefined

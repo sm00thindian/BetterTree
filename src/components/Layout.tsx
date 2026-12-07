@@ -18,6 +18,11 @@ import {
   Users,
   X,
   Clock,
+  ChevronsUpDown,
+  BookMarked,
+  Lock,
+  FileArchive,
+  Plus,
 } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
 import { searchPeople } from '../lib/tree'
@@ -34,17 +39,25 @@ const NAV = [
   { to: '/review', label: 'Review', icon: ShieldCheck },
   { to: '/media', label: 'Media', icon: Images },
   { to: '/sources', label: 'Sources', icon: BookOpen },
+  { to: '/book', label: 'Family book', icon: BookMarked },
 ]
 
 export function Layout() {
-  const { tree, theme, setTheme, hideLiving, setHideLiving, issues, reviewed } = useLoadedTree()
+  const { tree, theme, setTheme, hideLiving, setHideLiving, issues, reviewed, trees, activeMeta, switchTree } = useLoadedTree()
+  const [switcher, setSwitcher] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const location = useLocation()
   const navigate = useNavigate()
   const openIssues = issues.filter((i) => i.severity !== 'info' && !reviewed.has(i.id)).length
 
-  useEffect(() => setMenuOpen(false), [location.pathname])
+  // Close menus on navigation (adjusting state during render, not in an effect)
+  const [path, setPath] = useState(location.pathname)
+  if (path !== location.pathname) {
+    setPath(location.pathname)
+    setMenuOpen(false)
+    setSwitcher(false)
+  }
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -67,17 +80,56 @@ export function Layout() {
           menuOpen ? 'translate-x-0' : '-translate-x-full',
         )}
       >
-        <div className="flex items-center gap-2.5 px-5 pb-4 pt-5">
+        <div className="flex items-center gap-2.5 px-5 pb-3 pt-5">
           <Logo size={30} />
-          <div>
-            <div className="font-display text-lg font-semibold leading-none">BetterTree</div>
-            <div className="mt-1 max-w-[10rem] truncate text-[11px] text-muted" title={tree.sourceName}>
-              {Object.keys(tree.people).length.toLocaleString()} people
-            </div>
-          </div>
+          <div className="font-display text-lg font-semibold leading-none">BetterTree</div>
           <button className="ml-auto lg:hidden" onClick={() => setMenuOpen(false)} aria-label="Close menu">
             <X size={18} />
           </button>
+        </div>
+        <div className="relative mx-4 mb-3">
+          <button
+            onClick={() => setSwitcher((v) => !v)}
+            className="flex w-full items-center gap-2.5 rounded-xl border border-line bg-surface-2 px-3 py-2 text-left transition hover:bg-surface-3"
+            aria-haspopup="menu"
+            aria-expanded={switcher}
+          >
+            {activeMeta?.source === 'published' ? <Lock size={15} className="shrink-0 text-accent-strong" /> : <FileArchive size={15} className="shrink-0 text-teal" />}
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-sm font-medium">{activeMeta?.name ?? 'Family tree'}</div>
+              <div className="text-[11px] text-muted">{Object.keys(tree.people).length.toLocaleString()} people</div>
+            </div>
+            <ChevronsUpDown size={15} className="shrink-0 text-muted" />
+          </button>
+          {switcher && (
+            <div role="menu" className="absolute inset-x-0 top-full z-50 mt-1 overflow-hidden rounded-xl border border-line bg-surface shadow-2xl">
+              {trees.map((t) => (
+                <button
+                  key={t.id}
+                  role="menuitem"
+                  onClick={() => {
+                    setSwitcher(false)
+                    if (t.id !== activeMeta?.id) {
+                      switchTree(t.id)
+                      navigate('/')
+                    }
+                  }}
+                  className={cx('flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-surface-2', t.id === activeMeta?.id && 'text-accent-strong')}
+                >
+                  {t.source === 'published' ? <Lock size={14} /> : <FileArchive size={14} />}
+                  <span className="truncate">{t.name}</span>
+                </button>
+              ))}
+              <div className="border-t border-line">
+                <button role="menuitem" onClick={() => { setSwitcher(false); navigate('/import') }} className="flex w-full items-center gap-2 px-3 py-2 text-sm text-muted hover:bg-surface-2 hover:text-ink">
+                  <Plus size={14} /> Add a tree
+                </button>
+                <button role="menuitem" onClick={() => { setSwitcher(false); navigate('/trees') }} className="flex w-full items-center gap-2 px-3 py-2 text-sm text-muted hover:bg-surface-2 hover:text-ink">
+                  <ChevronsUpDown size={14} /> Manage & share trees
+                </button>
+              </div>
+            </div>
+          )}
         </div>
         <button
           onClick={() => setSearchOpen(true)}
@@ -125,11 +177,11 @@ export function Layout() {
             {theme === 'dark' ? 'Daylight theme' : 'Midnight theme'}
           </button>
           <button
-            onClick={() => navigate('/import')}
+            onClick={() => navigate('/trees')}
             className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm text-muted transition hover:bg-surface-2 hover:text-ink"
           >
             <Upload size={17} />
-            Import new backup
+            Manage & share trees
           </button>
         </div>
       </aside>
@@ -163,7 +215,6 @@ function SearchPalette({ onClose }: { onClose: () => void }) {
   const inputRef = useRef<HTMLInputElement>(null)
   const results = useMemo(() => searchPeople(tree, q, 12).filter((p) => !isHidden(p)), [tree, q, isHidden])
   useEffect(() => inputRef.current?.focus(), [])
-  useEffect(() => setActive(0), [q])
 
   const go = (id: number) => {
     navigate(`/person/${id}`)
@@ -178,7 +229,10 @@ function SearchPalette({ onClose }: { onClose: () => void }) {
           <input
             ref={inputRef}
             value={q}
-            onChange={(e) => setQ(e.target.value)}
+            onChange={(e) => {
+              setQ(e.target.value)
+              setActive(0)
+            }}
             onKeyDown={(e) => {
               if (e.key === 'Escape') onClose()
               else if (e.key === 'ArrowDown') setActive((a) => Math.min(a + 1, results.length - 1))

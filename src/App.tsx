@@ -14,6 +14,8 @@ const InsightsPage = lazy(() => import('./pages/InsightsPage').then((m) => ({ de
 const ReviewPage = lazy(() => import('./pages/ReviewPage').then((m) => ({ default: m.ReviewPage })))
 const MediaPage = lazy(() => import('./pages/MediaPage').then((m) => ({ default: m.MediaPage })))
 const SourcesPage = lazy(() => import('./pages/SourcesPage').then((m) => ({ default: m.SourcesPage })))
+const TreesPage = lazy(() => import('./pages/TreesPage').then((m) => ({ default: m.TreesPage })))
+const BookPage = lazy(() => import('./pages/BookPage').then((m) => ({ default: m.BookPage })))
 const TimelinePage = lazy(() => import('./pages/TimelinePage').then((m) => ({ default: m.TimelinePage })))
 
 function Splash() {
@@ -50,6 +52,8 @@ function Routed() {
           <Route path="review" element={<ReviewPage />} />
           <Route path="media" element={<MediaPage />} />
           <Route path="sources" element={<SourcesPage />} />
+          <Route path="trees" element={<TreesPage />} />
+          <Route path="book/:id?" element={<BookPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

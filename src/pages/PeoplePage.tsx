@@ -98,7 +98,7 @@ export function PeoplePage() {
           <Search size={15} className="text-muted" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter by name or year" className="h-9 flex-1 bg-transparent text-sm outline-none placeholder:text-faint" />
         </div>
-        <select value={surname} onChange={(e) => setParam('surname', e.target.value)} className="h-9 rounded-xl border border-line bg-surface-2 px-3 text-sm">
+        <select value={surname} onChange={(e) => setParam('surname', e.target.value)} className="h-9 min-w-0 max-w-full rounded-xl border border-line bg-surface-2 px-3 text-sm">
           <option value="">All surnames</option>
           {surnames.map((s) => (
             <option key={s.name} value={s.name}>

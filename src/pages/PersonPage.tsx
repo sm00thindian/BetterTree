@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 import { BookOpen, CheckCircle2, Circle, ExternalLink, GitFork, Globe2, Home, Landmark, Loader2, MapPin, ScrollText, Sparkles } from 'lucide-react'
-import { useLoadedTree, useMediaUrl } from '../state/TreeContext'
-import type { Person, TreeEvent } from '../lib/model'
+import { useLoadedTree } from '../state/TreeContext'
+import { MediaLightbox, MediaTile, describeMedia } from '../components/MediaViewer'
+import type { Media, Person, TreeEvent } from '../lib/model'
 import {
   birthDate,
   childrenOf,
@@ -18,6 +19,7 @@ import { CATEGORY_LABEL, historyFor } from '../data/history'
 import { researchLinks } from '../lib/external'
 import { RULES } from '../lib/quality'
 import { surnameSummary, type WikiSummary } from '../lib/wiki'
+import { localHistory, type LocalEvent } from '../lib/localhistory'
 import { parseDetailPairs } from '../lib/text'
 import { Avatar, Badge, Button, Card, Empty, Meter, PersonChip, SeverityBadge, cx } from '../components/ui'
 import { LifeMap } from '../components/LifeMap'
@@ -38,15 +40,47 @@ interface TimelineItem {
 
 export function PersonPage() {
   const { id } = useParams()
-  const { tree, homeId, setHomeId, completenessById, issues, reviewed, toggleReviewed, isHidden, displayName, countryOf } = useLoadedTree()
+  const { tree, homeId, setHomeId, completenessById, issues, reviewed, toggleReviewed, isHidden, displayName, countryOf, geo } = useLoadedTree()
   const p = tree.people[Number(id)]
   const [showHistory, setShowHistory] = useState(true)
+  const [local, setLocal] = useState<{ forId: number; state: 'loading' | 'done' | 'error'; events: LocalEvent[]; error?: string }>()
+  const localEvents = local?.forId === p?.id ? local : undefined
+
+  // Wikidata IDs of the places this person lived (birth, death, then most-used)
+  const lifePlaces = useMemo(() => {
+    if (!p) return [] as { qid: string; name: string }[]
+    const order = [...p.eventIds]
+      .map((id) => tree.events[id])
+      .sort((a, b) => (a.type === 'Birth' ? -2 : a.type === 'Death' ? -1 : 0) - (b.type === 'Birth' ? -2 : b.type === 'Death' ? -1 : 0))
+    const out: { qid: string; name: string }[] = []
+    for (const e of order) {
+      const g = e.placeId ? geo.byPlace[e.placeId] : undefined
+      if (g?.wikidata && !g.approximate && !out.some((x) => x.qid === g.wikidata)) out.push({ qid: g.wikidata, name: tree.places[e.placeId!].parts[0] })
+    }
+    return out.slice(0, 4)
+  }, [p, tree, geo.byPlace])
 
   useEffect(() => {
     if (location.hash === '#issues') document.getElementById('issues')?.scrollIntoView({ behavior: 'smooth' })
   }, [id])
 
-  const timeline = useMemo(() => (p ? buildTimeline(p) : []), [p, tree, countryOf]) // eslint-disable-line react-hooks/exhaustive-deps
+  const timeline = useMemo(() => {
+    if (!p) return []
+    const items = buildTimeline(p)
+    const b = birthDate(tree, p)
+    for (const le of localEvents?.events ?? [])
+      items.push({
+        key: `l${le.qid}`,
+        sort: Math.max(le.year + 0.5, (b?.sort ?? le.year) + 0.01),
+        year: le.year,
+        title: le.kind === 'founded' ? `${le.title} founded` : le.title,
+        detail: le.description,
+        kind: 'history',
+        place: `Local history · ${lifePlaces.find((x) => x.qid === le.placeQid)?.name ?? ''}`,
+        age: b?.year !== undefined ? Math.max(0, le.year - b.year) : undefined,
+      })
+    return items.sort((a, z) => a.sort - z.sort)
+  }, [p, tree, countryOf, localEvents, lifePlaces]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!p) return <Empty>Person not found.</Empty>
   if (isHidden(p))
@@ -138,9 +172,10 @@ export function PersonPage() {
     <>
       <div className="card relative mb-6 overflow-hidden p-6 md:p-8">
         <div className="pointer-events-none absolute inset-0 opacity-60" style={{ background: 'radial-gradient(40rem 16rem at 0% 0%, var(--accent-soft), transparent 70%)' }} />
-        <div className="relative flex flex-wrap items-center gap-6">
-          <Avatar person={p} size={104} />
-          <div className="min-w-0 flex-1">
+        <div className="relative flex flex-wrap items-center gap-4 sm:gap-6">
+          <Avatar person={p} size={104} className="hidden sm:flex" />
+          <Avatar person={p} size={64} className="sm:hidden" />
+          <div className="min-w-0 flex-1 basis-[14rem]">
             <div className="flex flex-wrap items-center gap-2">
               {rel && <Badge tone="accent">{rel}</Badge>}
               {isLikelyLiving(tree, p) && <Badge tone="teal">Possibly living</Badge>}
@@ -233,15 +268,7 @@ export function PersonPage() {
             </Card>
           )}
 
-          {media.length > 0 && (
-            <Card title="Photos & documents" subtitle={`${media.length} items`}>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                {media.map((m) => (
-                  <MediaThumb key={m.id} blobKey={m.blobKey!} caption={m.caption || m.file} kind={m.kind} />
-                ))}
-              </div>
-            </Card>
-          )}
+          {media.length > 0 && <PersonMedia media={media} />}
         </div>
 
         <div className="space-y-4">
@@ -296,7 +323,65 @@ export function PersonPage() {
             </Card>
           </div>
 
-          <SurnameCard surname={p.surname} />
+          <Card title="Local history" subtitle="Notable events and institutions founded where they lived, from Wikidata" actions={<Landmark size={16} className="text-muted" />}>
+            {!lifePlaces.length ? (
+              <p className="text-sm text-muted">
+                Needs located places.{' '}
+                <Link to="/map" className="text-accent-strong hover:underline">
+                  Locate places on the Map page
+                </Link>
+                .
+              </p>
+            ) : !localEvents ? (
+              <>
+                <p className="mb-3 text-sm text-muted">{lifePlaces.map((x) => x.name).join(', ')}</p>
+                <Button
+                  onClick={async () => {
+                    const b = birthDate(tree, p)?.year
+                    const d = deathDate(tree, p)?.year ?? (b !== undefined ? Math.min(new Date().getFullYear(), b + 90) : undefined)
+                    if (b === undefined) return setLocal({ forId: p.id, state: 'error', events: [], error: 'A birth year is needed.' })
+                    setLocal({ forId: p.id, state: 'loading', events: [] })
+                    try {
+                      setLocal({ forId: p.id, state: 'done', events: await localHistory(lifePlaces.map((x) => x.qid), b - 2, d!) })
+                    } catch (err) {
+                      setLocal({ forId: p.id, state: 'error', events: [], error: (err as Error).message })
+                    }
+                  }}
+                >
+                  Find local history
+                </Button>
+              </>
+            ) : localEvents.state === 'loading' ? (
+              <Loader2 size={18} className="animate-spin text-muted" />
+            ) : localEvents.state === 'error' ? (
+              <p className="text-sm text-rose">{localEvents.error}</p>
+            ) : localEvents.events.length ? (
+              <ul className="scroll-thin max-h-72 space-y-2 overflow-y-auto text-sm">
+                {localEvents.events.map((e) => (
+                  <li key={e.qid} className="flex gap-3">
+                    <span className="w-10 shrink-0 font-display font-semibold tabular-nums">{e.year}</span>
+                    <div className="min-w-0">
+                      {e.url ? (
+                        <a href={e.url} target="_blank" rel="noreferrer" className="font-medium hover:text-accent-strong">
+                          {e.title}
+                        </a>
+                      ) : (
+                        <span className="font-medium">{e.title}</span>
+                      )}
+                      {e.kind === 'founded' && <span className="text-muted"> founded</span>}
+                      {e.description && <div className="truncate text-xs text-muted">{e.description}</div>}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted">Nothing notable recorded for these places during this lifetime.</p>
+            )}
+            {localEvents?.state === 'done' && localEvents.events.length > 0 && <p className="mt-3 text-xs text-muted">Also added to the life story.</p>}
+            <p className="mt-3 text-[11px] text-faint">Only place IDs and years are sent to wikidata.org.</p>
+          </Card>
+
+          <SurnameCard key={p.surname} surname={p.surname} />
 
           <Card title="Keep researching" subtitle="Free sites, searched for this person" actions={<Sparkles size={16} className="text-muted" />}>
             <ul className="space-y-1">
@@ -354,10 +439,6 @@ function FamilyGroup({ label, people }: { label: string; people: Person[] }) {
 function SurnameCard({ surname }: { surname: string }) {
   const [state, setState] = useState<'idle' | 'loading' | 'done'>('idle')
   const [data, setData] = useState<WikiSummary | null>(null)
-  useEffect(() => {
-    setState('idle')
-    setData(null)
-  }, [surname])
   if (!surname) return null
   return (
     <Card title={`The ${surname} name`} subtitle="Origin and meaning from Wikipedia" actions={<Globe2 size={16} className="text-muted" />}>
@@ -392,20 +473,20 @@ function SurnameCard({ surname }: { surname: string }) {
   )
 }
 
-export function MediaThumb({ blobKey, caption, kind }: { blobKey: string; caption: string; kind: string }) {
-  const url = useMediaUrl(blobKey)
+function PersonMedia({ media }: { media: Media[] }) {
+  const { tree, displayName } = useLoadedTree()
+  const [open, setOpen] = useState<number>()
+  const contextOf = useCallback((m: Media) => describeMedia(tree, m, (id) => displayName(tree.people[id])), [tree, displayName])
+  const sorted = useMemo(() => [...media].sort((a, b) => (a.category === 'portrait' ? 0 : 1) - (b.category === 'portrait' ? 0 : 1)), [media])
+  const photos = sorted.filter((m) => m.category === 'portrait').length
   return (
-    <a href={url} target="_blank" rel="noreferrer" className="group block overflow-hidden rounded-xl border border-line bg-surface-2">
-      <div className="aspect-square overflow-hidden">
-        {kind === 'image' && url ? (
-          <img src={url} alt={caption} className="h-full w-full object-cover transition group-hover:scale-105" loading="lazy" />
-        ) : (
-          <div className="flex h-full items-center justify-center text-muted">
-            <ScrollText size={28} />
-          </div>
-        )}
+    <Card title="Photos & records" subtitle={`${photos} photo${photos === 1 ? '' : 's'}, ${sorted.length - photos} record or document image${sorted.length - photos === 1 ? '' : 's'}`}>
+      <div className="columns-2 gap-3 sm:columns-3">
+        {sorted.map((m, i) => (
+          <MediaTile key={m.id} m={m} ctx={contextOf(m)} onOpen={() => setOpen(i)} />
+        ))}
       </div>
-      <div className="truncate px-2 py-1.5 text-xs text-muted">{caption}</div>
-    </a>
+      {open !== undefined && <MediaLightbox items={sorted} index={open} onIndex={setOpen} onClose={() => setOpen(undefined)} contextOf={contextOf} />}
+    </Card>
   )
 }

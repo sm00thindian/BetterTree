@@ -28,6 +28,7 @@ import {
   mean,
   median,
   namingPatterns,
+  originsByGeneration,
   pearson,
   personCountry,
   personFeatures,
@@ -334,6 +335,7 @@ function Culture() {
         <HeritageBar data={heritage} />
         <p className="mt-4 text-xs text-muted">Based on the paper trail, not DNA. Each line is credited to its most distant ancestor with a known place.</p>
       </Card>
+      <GenerationOrigins />
       <Card title="Naming traditions">
         <div className="grid grid-cols-2 gap-4">
           <div>
@@ -655,5 +657,64 @@ function Correlations() {
         <p className="mt-2 text-xs text-muted">The amber line is the least-squares trend. Hover a dot to see who it is.</p>
       </Card>
     </div>
+  )
+}
+
+const GEN_LABEL = (g: number) => (g === 1 ? 'Parents' : g === 2 ? 'Grandparents' : g === 3 ? 'Great-grandparents' : `${g - 2}× great-grandparents`)
+
+/** Each generation as a 100% bar of its ancestor slots: by country, unknown place, or not yet found. */
+function GenerationOrigins() {
+  const { tree, homeId, countryOf, displayName } = useLoadedTree()
+  const rows = useMemo(() => (homeId ? originsByGeneration(tree, homeId, (id) => countryOf(id), 10) : []), [tree, homeId, countryOf])
+  const order = useMemo(() => {
+    const tot = new Map<string, number>()
+    for (const r of rows) for (const [c, n] of Object.entries(r.countries)) tot.set(c, (tot.get(c) ?? 0) + n)
+    return [...tot.entries()].sort((a, b) => b[1] - a[1]).map(([c]) => c)
+  }, [rows])
+  const colorOf = (c: string) => (order.indexOf(c) < 6 ? SERIES[order.indexOf(c)] : SERIES[7])
+  const legend = [...order.slice(0, 6).map((c) => ({ name: c, color: colorOf(c) })), ...(order.length > 6 ? [{ name: 'Other', color: SERIES[7] }] : [])]
+  if (!rows.length) return null
+  return (
+    <Card title="Origins by generation" subtitle={`Ancestors of ${displayName(tree.people[homeId!])}: where each generation came from, and how many are still unknown`} className="lg:col-span-2">
+      <div className="space-y-2.5">
+        {rows.map((r) => {
+          const segs = [
+            ...Object.entries(r.countries)
+              .sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]))
+              .map(([c, n]) => ({ name: c, n, color: colorOf(c) })),
+            { name: 'Place unknown', n: r.unknown, color: 'var(--faint)' },
+            { name: 'Not yet found', n: r.slots - r.found, color: 'var(--surface-3)' },
+          ].filter((x) => x.n > 0)
+          return (
+            <div key={r.gen} className="grid grid-cols-[minmax(0,9rem)_1fr_4.5rem] items-center gap-3 text-sm">
+              <span className="truncate text-muted">{GEN_LABEL(r.gen)}</span>
+              <div className="flex h-5 gap-[2px] overflow-hidden rounded-[4px]">
+                {segs.map((x) => (
+                  <div key={x.name} title={`${x.name}: ${x.n} of ${r.slots}`} style={{ width: `${(x.n / r.slots) * 100}%`, background: x.color }} />
+                ))}
+              </div>
+              <span className="text-right tabular-nums text-muted">
+                {r.found}/{r.slots}
+              </span>
+            </div>
+          )
+        })}
+      </div>
+      <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-muted">
+        {legend.map((l) => (
+          <span key={l.name} className="flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-sm" style={{ background: l.color }} />
+            {l.name}
+          </span>
+        ))}
+        <span className="flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-sm bg-faint" /> Place unknown
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-sm bg-surface-3" /> Not yet found
+        </span>
+      </div>
+      <p className="mt-3 text-xs text-muted">The right column shows ancestors found out of the possible slots in each generation, which is a measure of how complete your research is.</p>
+    </Card>
   )
 }

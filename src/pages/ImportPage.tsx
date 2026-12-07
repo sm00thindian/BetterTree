@@ -1,20 +1,24 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { useNavigate } from 'react-router'
-import { ArrowLeft, FileArchive, Globe2, Lock, Sparkles, Trash2, UploadCloud } from 'lucide-react'
+import { ArrowLeft, ArrowRight, FileArchive, Globe2, KeyRound, Loader2, Lock, Sparkles, UploadCloud } from 'lucide-react'
 import { useTree } from '../state/TreeContext'
 import type { ImportMessage } from '../workers/import.worker'
+import { newTreeId } from '../lib/storage'
 import { Logo } from '../components/Logo'
 import { Button, cx } from '../components/ui'
 
+/** Landing page: unlock a shared tree with its passcode, or open your own backup locally. */
 export function ImportPage() {
-  const { tree, reload, reset } = useTree()
+  const { tree, trees, refresh, unlock, switchTree } = useTree()
   const navigate = useNavigate()
   const [drag, setDrag] = useState(false)
   const [progress, setProgress] = useState<{ stage: string; pct: number }>()
   const [error, setError] = useState<string>()
-  const inputRef = useRef<HTMLInputElement>(null)
+  const [code, setCode] = useState('')
+  const [unlocking, setUnlocking] = useState<string>()
+  const [codeError, setCodeError] = useState<string>()
 
-  const run = (file: File) => {
+  const runImport = (file: File) => {
     if (!/\.(rmbackup|rmtree|rmgc|zip)$/i.test(file.name)) {
       setError('Choose a RootsMagic backup (.rmbackup) or database (.rmtree) file.')
       return
@@ -32,16 +36,33 @@ export function ImportPage() {
       } else {
         worker.terminate()
         setProgress({ stage: `Imported ${m.people.toLocaleString()} people`, pct: 100 })
-        await reload()
+        await refresh(m.id)
         navigate('/')
       }
     }
-    worker.postMessage(file)
+    worker.postMessage({ file, id: newTreeId() })
+  }
+
+  const submitCode = async () => {
+    if (!code.trim()) return
+    setCodeError(undefined)
+    setUnlocking('Checking passcode')
+    try {
+      const ok = await unlock(code.trim(), setUnlocking)
+      if (ok) {
+        setCode('')
+        navigate('/')
+      } else setCodeError('That passcode doesn’t open any tree on this site.')
+    } catch (err) {
+      setCodeError(err instanceof Error ? err.message : 'Something went wrong.')
+    } finally {
+      setUnlocking(undefined)
+    }
   }
 
   return (
     <div className="aurora min-h-full overflow-y-auto">
-      <div className="mx-auto flex max-w-5xl flex-col px-6 py-10 md:py-16">
+      <div className="mx-auto flex max-w-5xl flex-col px-5 py-8 md:py-14">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
             <Logo size={36} />
@@ -54,65 +75,133 @@ export function ImportPage() {
           )}
         </div>
 
-        <h1 className="mt-14 max-w-3xl font-display text-4xl font-semibold leading-tight tracking-tight md:text-6xl">
+        <h1 className="mt-10 max-w-3xl font-display text-4xl font-semibold leading-tight tracking-tight md:mt-14 md:text-6xl">
           Your family story, <span className="text-gradient">beautifully explored.</span>
         </h1>
-        <p className="mt-5 max-w-2xl text-lg text-muted">
-          Drop in a RootsMagic backup to explore interactive trees, migration maps, historical context, and a data-quality review.
-          Nothing is uploaded: your tree stays in this browser.
+        <p className="mt-4 max-w-2xl text-base text-muted md:text-lg">
+          Explore interactive trees, migration maps, life stories in historical context, and a data-quality review. Invited family can open a shared tree with its passcode.
         </p>
 
-        <label
-          onDragOver={(e) => {
-            e.preventDefault()
-            setDrag(true)
-          }}
-          onDragLeave={() => setDrag(false)}
-          onDrop={(e) => {
-            e.preventDefault()
-            setDrag(false)
-            const f = e.dataTransfer.files[0]
-            if (f) run(f)
-          }}
-          className={cx(
-            'mt-10 flex cursor-pointer flex-col items-center justify-center rounded-3xl border-2 border-dashed p-12 text-center transition',
-            drag ? 'border-accent bg-accent-soft' : 'border-line bg-surface/60 hover:border-accent/60',
-          )}
-        >
-          <input
-            ref={inputRef}
-            type="file"
-            accept=".rmbackup,.rmtree,.zip"
-            className="hidden"
-            onChange={(e) => {
-              const f = e.target.files?.[0]
-              if (f) run(f)
-              e.target.value = ''
+        <div className="mt-8 grid gap-4 md:mt-10 md:grid-cols-2">
+          <form
+            className="card flex flex-col p-6"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void submitCode()
             }}
-          />
-          {progress ? (
-            <div className="w-full max-w-md">
-              <div className="mb-3 text-sm font-medium">{progress.stage}…</div>
-              <div className="h-2 overflow-hidden rounded-full bg-surface-3">
-                <div className="h-full rounded-full bg-gradient-to-r from-accent to-teal transition-all" style={{ width: `${progress.pct}%` }} />
+          >
+            <div className="flex items-center gap-3">
+              <div className="rounded-2xl bg-accent-soft p-3 text-accent-strong">
+                <KeyRound size={22} />
+              </div>
+              <div>
+                <div className="text-lg font-semibold">Open a shared tree</div>
+                <div className="text-sm text-muted">Enter the passcode you were invited with</div>
               </div>
             </div>
-          ) : (
-            <>
-              <div className="rounded-2xl bg-accent-soft p-4 text-accent-strong">
-                <UploadCloud size={32} />
+            <input
+              type="password"
+              autoComplete="current-password"
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              placeholder="Passcode"
+              aria-label="Passcode"
+              className="mt-5 h-12 rounded-xl border border-line bg-surface-2 px-4 text-base outline-none focus:border-accent"
+            />
+            {codeError && <div className="mt-2 text-sm text-rose">{codeError}</div>}
+            <button
+              type="submit"
+              disabled={!!unlocking || !code.trim()}
+              className="mt-4 inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-accent font-medium text-white shadow-lg shadow-accent/20 transition hover:bg-accent-strong disabled:opacity-50"
+            >
+              {unlocking ? (
+                <>
+                  <Loader2 size={18} className="animate-spin" /> {unlocking}…
+                </>
+              ) : (
+                <>
+                  Unlock <ArrowRight size={18} />
+                </>
+              )}
+            </button>
+            <p className="mt-3 text-xs text-muted">The tree is decrypted on this device. It stays here between visits until you remove it.</p>
+          </form>
+
+          <label
+            onDragOver={(e) => {
+              e.preventDefault()
+              setDrag(true)
+            }}
+            onDragLeave={() => setDrag(false)}
+            onDrop={(e) => {
+              e.preventDefault()
+              setDrag(false)
+              const f = e.dataTransfer.files[0]
+              if (f) runImport(f)
+            }}
+            className={cx(
+              'flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed p-6 text-center transition',
+              drag ? 'border-accent bg-accent-soft' : 'border-line bg-surface/60 hover:border-accent/60',
+            )}
+          >
+            <input
+              type="file"
+              accept=".rmbackup,.rmtree,.zip"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0]
+                if (f) runImport(f)
+                e.target.value = ''
+              }}
+            />
+            {progress ? (
+              <div className="w-full max-w-sm">
+                <div className="mb-3 text-sm font-medium">{progress.stage}…</div>
+                <div className="h-2 overflow-hidden rounded-full bg-surface-3">
+                  <div className="h-full rounded-full bg-gradient-to-r from-accent to-teal transition-all" style={{ width: `${progress.pct}%` }} />
+                </div>
               </div>
-              <div className="mt-4 text-lg font-semibold">Drop your .rmbackup here</div>
-              <div className="mt-1 text-sm text-muted">or click to browse. A bare .rmtree database also works (without photos).</div>
-            </>
-          )}
-        </label>
+            ) : (
+              <>
+                <div className="rounded-2xl bg-teal/15 p-3 text-teal">
+                  <UploadCloud size={26} />
+                </div>
+                <div className="mt-3 text-lg font-semibold">Open your own RootsMagic backup</div>
+                <div className="mt-1 max-w-xs text-sm text-muted">Drop a .rmbackup here or tap to choose one. It’s processed on this device and never uploaded.</div>
+              </>
+            )}
+          </label>
+        </div>
         {error && <div className="mt-4 rounded-xl border border-critical/40 bg-critical/10 p-3 text-sm">{error}</div>}
 
-        <div className="mt-12 grid gap-4 md:grid-cols-3">
+        {trees.length > 0 && (
+          <div className="mt-8">
+            <div className="mb-2 text-xs font-medium uppercase tracking-wider text-muted">Trees on this device</div>
+            <div className="flex flex-wrap gap-2">
+              {trees.map((t) => (
+                <button
+                  key={t.id}
+                  onClick={() => {
+                    switchTree(t.id)
+                    navigate('/')
+                  }}
+                  className="card flex items-center gap-3 px-4 py-3 text-left hover:border-accent/60"
+                >
+                  {t.source === 'published' ? <Lock size={16} className="text-accent-strong" /> : <FileArchive size={16} className="text-teal" />}
+                  <div>
+                    <div className="font-medium">{t.name}</div>
+                    <div className="text-xs text-muted">{t.people.toLocaleString()} people</div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="mt-10 grid gap-4 md:grid-cols-3">
           {[
-            { icon: Lock, title: 'Private by design', text: 'Parsing runs in a Web Worker and data is stored in IndexedDB on this device.' },
-            { icon: Globe2, title: 'Free open data', text: 'Optional OpenStreetMap geocoding and Wikipedia context. Only place names and surnames are sent.' },
+            { icon: Lock, title: 'Private by design', text: 'Shared trees are encrypted with AES-256. The site only ever stores scrambled files.' },
+            { icon: Globe2, title: 'Free open data', text: 'OpenStreetMap, Wikipedia and Wikidata add maps and local history. Only place names and surnames are sent.' },
             { icon: Sparkles, title: 'Review & insight', text: 'Finds impossible dates, duplicates and gaps, and shows trends across generations.' },
           ].map(({ icon: Icon, title, text }) => (
             <div key={title} className="card p-5">
@@ -122,21 +211,9 @@ export function ImportPage() {
             </div>
           ))}
         </div>
-
-        <div className="mt-10 flex flex-wrap items-center gap-3 text-sm text-muted">
-          <FileArchive size={16} />
-          In RootsMagic: <em>File → Backup</em> creates the .rmbackup file.
-          {tree && (
-            <button
-              className="ml-auto inline-flex items-center gap-1.5 text-rose hover:underline"
-              onClick={async () => {
-                await reset()
-              }}
-            >
-              <Trash2 size={14} /> Remove imported tree from this browser
-            </button>
-          )}
-        </div>
+        <p className="mt-8 text-sm text-muted">
+          In RootsMagic, use <em>File → Backup</em> to create a .rmbackup file.
+        </p>
       </div>
     </div>
   )

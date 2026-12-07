@@ -74,6 +74,17 @@ export interface TreeEvent {
   citationIds: number[]
 }
 
+export interface PlaceGeo {
+  lat: number
+  lng: number
+  label: string
+  country?: string
+  state?: string
+  wikipedia?: string
+  wikidata?: string
+  approximate?: boolean
+}
+
 export interface Place {
   id: number
   name: string
@@ -82,6 +93,8 @@ export interface Place {
   country?: string
   /** Grouping key that collapses spelling variants of the same locality */
   key: string
+  /** Baked-in geocode (published packs include these so visitors needn't geocode) */
+  geo?: PlaceGeo | null
 }
 
 export interface Source {
@@ -99,20 +112,37 @@ export interface Citation {
   urls: { name: string; url: string }[]
 }
 
+/** What a media item is attached to in RootsMagic, which explains why it exists. */
+export type MediaLink =
+  | { type: 'person'; personId: number }
+  | { type: 'family'; familyId: number }
+  | { type: 'event'; eventId: number }
+  | { type: 'citation'; citationId: number }
+  | { type: 'source'; sourceId: number }
+  | { type: 'place'; placeId: number }
+
 export interface Media {
   id: number
   file: string
   /** Name of the file inside the .rmbackup `media/` folder (md5 of the original path) */
   blobKey?: string
+  /** Key of a small preview image, generated at import */
+  thumbKey?: string
   kind: 'image' | 'document'
   caption: string
   date?: GDate
   description: string
+  /** Everyone this item relates to: directly, through events/families, or through the citations it illustrates */
   personIds: number[]
+  links: MediaLink[]
+  /** Heuristic category used to group the gallery */
+  category: 'portrait' | 'record' | 'document' | 'other'
 }
 
 export interface TreeData {
   version: 1
+  /** Stable id of this tree on this device / in a published pack */
+  id?: string
   importedAt: string
   sourceName: string
   rootPersonId?: number
