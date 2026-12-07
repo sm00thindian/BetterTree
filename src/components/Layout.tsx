@@ -23,6 +23,7 @@ import {
   Lock,
   FileArchive,
   Plus,
+  Share2,
 } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
 import { searchPeople } from '../lib/tree'
@@ -40,6 +41,7 @@ const NAV = [
   { to: '/media', label: 'Media', icon: Images },
   { to: '/sources', label: 'Sources', icon: BookOpen },
   { to: '/book', label: 'Family book', icon: BookMarked },
+  { to: '/trees', label: 'Trees & sharing', icon: Share2 },
 ]
 
 export function Layout() {

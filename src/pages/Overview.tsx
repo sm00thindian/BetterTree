@@ -2,7 +2,7 @@ import { TODAY } from '../lib/now'
 import { useMemo } from 'react'
 import { Link } from 'react-router'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { ArrowRight, BookOpen, CalendarHeart, Camera, GitFork, Globe2, Hourglass, MapPin, Users } from 'lucide-react'
+import { ArrowRight, BookOpen, CalendarHeart, Camera, GitFork, Globe2, Hourglass, MapPin, Share2, Users } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
 import { Card, ChartTooltip, Meter, PageHeader, PersonChip, SeverityBadge, Stat, SERIES } from '../components/ui'
 import { HeritageBar } from '../components/HeritageBar'
@@ -11,7 +11,7 @@ import { birthYear } from '../lib/tree'
 import { RULES } from '../lib/quality'
 
 export function Overview() {
-  const { tree, homeId, issues, reviewed, completenessById, countryOf, displayName, isHidden } = useLoadedTree()
+  const { tree, homeId, issues, reviewed, completenessById, countryOf, displayName, isHidden, activeMeta } = useLoadedTree()
   const home = homeId ? tree.people[homeId] : undefined
 
   const s = useMemo(() => {
@@ -64,11 +64,18 @@ export function Overview() {
         }
         subtitle={`${s.people.length.toLocaleString()} people across ${s.generations} generations, from ${s.minY} to ${s.maxY}.`}
         actions={
-          home && (
-            <Link to={`/tree/${home.id}`} className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-medium text-white shadow-lg shadow-accent/20 hover:bg-accent-strong">
-              <GitFork size={16} /> Open tree
-            </Link>
-          )
+          <div className="flex flex-wrap gap-2">
+            {home && (
+              <Link to={`/tree/${home.id}`} className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-medium text-white shadow-lg shadow-accent/20 hover:bg-accent-strong">
+                <GitFork size={16} /> Open tree
+              </Link>
+            )}
+            {activeMeta?.source === 'local' && (
+              <Link to="/trees" className="inline-flex items-center gap-2 rounded-xl border border-line bg-surface px-4 py-2 text-sm font-medium hover:border-accent/60">
+                <Share2 size={16} /> Share with family
+              </Link>
+            )}
+          </div>
         }
       />
 
