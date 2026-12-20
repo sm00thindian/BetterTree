@@ -62,3 +62,16 @@ export function wrapLabel(text: string, maxWidth: number, measure: (s: string) =
   }
   return lines
 }
+
+/** A file size people can read: "840 KB", "12 MB", "1.4 GB" */
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  const units = ['KB', 'MB', 'GB']
+  let v = bytes / 1024
+  let u = 0
+  while (v >= 1024 && u < units.length - 1) {
+    v /= 1024
+    u++
+  }
+  return `${v >= 10 || u === 0 ? Math.round(v) : v.toFixed(1)} ${units[u]}`
+}

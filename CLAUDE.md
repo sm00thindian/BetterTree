@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-BetterTree is a client-only React app for exploring RootsMagic family trees. It has no backend: a dropped `.rmbackup` is parsed in a Web Worker, normalized into `TreeData`, and stored in IndexedDB. A device can hold several trees; every page reads the active one from memory. Trees are shared as passcode-encrypted packs on a static GitHub Pages site.
+BetterTree is a client-only React app for exploring RootsMagic family trees. It has no backend: a dropped `.rmbackup` is parsed in a Web Worker, normalized into `TreeData`, and stored in IndexedDB. A device can hold several trees; every page reads the active one from memory. Trees are shared as passcode-encrypted packs, either sent as a zip file and opened in the app or published on a static GitHub Pages site.
 
 ## Commands
 
@@ -24,7 +24,7 @@ npm run deploy -- <pack.zip>                  # publish site + packs to the gh-p
 
 - **Import pipeline**: `workers/import.worker.ts` unzips the backup (fflate), opens the `.rmtree` SQLite database with sql.js, calls `lib/rmimport.ts` to build `TreeData` (`lib/model.ts`), and saves the tree plus media blobs through `lib/storage.ts`.
 - **Storage** (`lib/storage.ts`): a tree index plus `tree:<id>` entries; media blobs keyed `<treeId>/<key>`; thumbnails are `t_<key>`. Per-tree prefs use `home:<id>`, `reviewed:<id>`, `shared:<id>`, `setup:<id>` and `recent:<id>`; remove them in `removeTree` when adding more.
-- **Packs** (`lib/pack.ts`): `trees/<id>/manifest.json` (salt, iterations, encrypted check), `tree.bin` (AES-GCM of gzipped JSON), `m/<n>.bin` and `t/<n>.bin`. `trees/index.json` lists ids, and unlocking tries the passcode against each manifest. Published media is fetched lazily, decrypted, and cached. `scripts/deploy.mjs` keeps packs in git-ignored `published/` and force-pushes `dist/` to `gh-pages`, so encrypted data never enters `main` history.
+- **Packs** (`lib/pack.ts`): `trees/<id>/manifest.json` (salt, iterations, encrypted check), `tree.bin` (AES-GCM of gzipped JSON), `m/<n>.bin` and `t/<n>.bin`. `trees/index.json` lists ids, and unlocking tries the passcode against each manifest. Published media is fetched lazily, decrypted, and cached. A pack sent as a file is opened with `openPackFile`, which decrypts all media into IndexedDB up front in batches; such a tree is stored with source `published` and no key. `createPack`'s `media` option (`full`, `previews`, `none`) controls size; with `previews` the thumbnail stands in as `blobKey`. `scripts/deploy.mjs` keeps packs in git-ignored `published/` and force-pushes `dist/` to `gh-pages`, so encrypted data never enters `main` history.
 - **Media context**: `Media.links` keeps the RootsMagic link targets, and `category` is portrait/record/document/other. Record images usually hang off citations (MediaLinkTable OwnerType 4). `components/MediaViewer.tsx` `describeMedia` turns links into the “what is this and why is it here” text. Avatars use only `portrait` media.
 - **State**: `state/TreeContext.tsx` loads the tree from IndexedDB and holds the derived app-wide state: quality issues, completeness, the home person, theme, the "hide living" mask (`displayName`/`isHidden`), and the geocoding runner, which provides `coords` and `countryOf`. Pages under `src/pages/` are lazy-loaded and use `useLoadedTree()`.
 - **Pure logic** in `src/lib/` has no React dependency and is unit-tested with fictional fixtures (`__tests__/fixtures.ts`, `TreeBuilder`):

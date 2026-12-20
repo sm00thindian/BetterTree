@@ -4,7 +4,7 @@ A modern, private explorer for **RootsMagic** family trees. Drop in a `.rmbackup
 
 Everything runs in your browser. The backup is parsed in a Web Worker and stored in IndexedDB on your device. It is never uploaded.
 
-You can keep **several trees** on one device and switch between them. To share a tree with family, you create an **encrypted pack** and publish it to the GitHub Pages site. Visitors open it with a passcode, and it stays on their device between visits. See [Sharing with family](#sharing-with-family).
+You can keep **several trees** on one device and switch between them. To share a tree with family, you create an **encrypted pack**. Send it to them as a file, or publish it on your own copy of the site. Either way they open it with a passcode, and it stays on their device between visits. See [Sharing with family](#sharing-with-family).
 
 ## Features
 
@@ -73,20 +73,34 @@ The address is read at build time, so it is part of the published site but never
 
 ## Sharing with family
 
-Exploring your own tree needs nothing but the site. **Sharing** it with relatives needs a copy of the site that you control, because a shared tree is a set of encrypted files published alongside the app. The site above only carries its owner's family trees. Setting up your own copy is free:
+A shared tree is an **encrypted pack**: one zip file made in the app under **Trees & sharing → Create shareable pack**. The browser encrypts the tree and photos with a passcode you choose (AES-256-GCM, key from PBKDF2-SHA256 with 600,000 iterations). Without the passcode the file is random bytes. Choose four or more random words, and keep the passcode somewhere safe: it cannot be recovered or reset.
+
+There are two ways to get a pack to family.
+
+### Send the file (no setup)
+
+1. Create the pack. For a file that is easy to send, set **Photos and documents** to **Small previews only**; full-size photos can make a pack hundreds of megabytes.
+2. Send the zip with Google Drive, Dropbox, iCloud, AirDrop or similar. Send the passcode **separately**, for example by text or in person.
+3. Your relative opens the site, chooses **Sent a file instead?** under “Open a shared tree”, picks the zip and enters the passcode.
+
+Nothing is uploaded to the site, and nobody needs a GitHub account. To send an updated tree, make a new pack and send that.
+
+### Publish it (family only needs a link and the passcode)
+
+This needs a copy of the site that you control, because a published tree is a set of encrypted files served alongside the app. The site above only carries its owner's family trees.
 
 1. Fork this repository on GitHub and clone your fork. Install [Node.js](https://nodejs.org/), then run `npm install`.
 2. Create a pack and publish it as described below. The first `npm run deploy` creates the `gh-pages` branch.
 3. In your fork's **Settings → Pages**, choose **Deploy from a branch** and the `gh-pages` branch. Your site is then at `https://<your-user>.github.io/<your-fork>/`.
 
-The site is a static page on GitHub Pages. It is invite-only because the tree data is **encrypted with the passcode**, not hidden behind a login screen. Without the passcode the published files are random bytes.
+The site is a static page on GitHub Pages. It is invite-only because the tree data is encrypted with the passcode, not hidden behind a login screen.
 
-1. Import your backup in the app, then go to **Trees & sharing → Create shareable pack**. Choose a passcode of four or more random words. The browser encrypts the tree and photos (AES-256-GCM, key from PBKDF2-SHA256 with 600,000 iterations) and downloads `bettertree-pack-<id>.zip`.
+1. Create the pack as above. It downloads as `bettertree-pack-<id>.zip`.
 2. Publish it:
    ```sh
    npm run deploy -- ~/Downloads/bettertree-pack-<id>.zip
    ```
-   This builds the site, adds the pack under `trees/<id>/`, and force-pushes a single commit to the `gh-pages` branch. Packs are kept locally in `published/` (git-ignored) and never reach `main`.
+   Give it the pack zip, not the RootsMagic backup: a backup is not encrypted, and the command refuses it. This builds the site, adds the pack under `trees/<id>/`, and force-pushes a single commit to the `gh-pages` branch. Packs are kept locally in `published/` (git-ignored) and never reach `main`.
 3. Send the link and the passcode to family **separately**. Visitors enter the passcode once; the tree then stays in their browser between visits.
 
 Multiple people can each publish their own tree with their own passcode. A passcode opens only its own tree. Other commands: `npm run deploy -- --list`, `npm run deploy -- --remove <id>`, and `npm run deploy` to republish after code changes. To change a passcode, create a new pack and remove the old id.
@@ -94,7 +108,7 @@ Multiple people can each publish their own tree with their own passcode. A passc
 Things to know:
 - Living people are included in packs (the passcode is the protection). Visitors can still turn on *Hide living* for screen sharing.
 - Notes, review marks and the home person are saved per device. Visitors can’t change the published tree.
-- Anyone who has the passcode can keep a copy. Revoking access means removing the pack and publishing a new one with a new passcode.
+- Anyone who has the passcode can keep a copy. Revoking access means removing the pack and publishing a new one with a new passcode. A pack sent as a file cannot be taken back.
 
 ## Privacy
 

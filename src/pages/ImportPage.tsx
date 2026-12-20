@@ -1,9 +1,11 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { AlertTriangle, ArrowLeft, ArrowRight, ExternalLink, FileArchive, Globe2, KeyRound, Loader2, Lock, Sparkles, UploadCloud } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, ArrowRight, ExternalLink, FileArchive, Globe2, KeyRound, Loader2, Lock, Sparkles, UploadCloud, X } from 'lucide-react'
 import { useTree } from '../state/TreeContext'
 import type { ImportMessage } from '../workers/import.worker'
 import { newTreeId } from '../lib/storage'
+import { NotAPackError, packIdsIn } from '../lib/pack'
+import { formatBytes } from '../lib/text'
 import { installPlatform } from '../lib/install'
 import { Logo } from '../components/Logo'
 import { Button, cx } from '../components/ui'
@@ -13,7 +15,7 @@ import { useDocumentTitle } from '../components/useDocumentTitle'
 
 /** Landing page: open your own RootsMagic backup locally, or unlock a tree a relative shared with its passcode. */
 export function ImportPage() {
-  const { tree, trees, refresh, unlock, switchTree } = useTree()
+  const { tree, trees, refresh, unlock, openPack, switchTree } = useTree()
   const navigate = useNavigate()
   useDocumentTitle(tree ? 'Add a tree' : undefined)
   const [drag, setDrag] = useState(false)
@@ -22,10 +24,27 @@ export function ImportPage() {
   const [code, setCode] = useState('')
   const [unlocking, setUnlocking] = useState<string>()
   const [codeError, setCodeError] = useState<string>()
+  /** A pack someone sent as a file, waiting for its passcode */
+  const [packFile, setPackFile] = useState<File>()
+  const packInput = useRef<HTMLInputElement>(null)
+  const codeInput = useRef<HTMLInputElement>(null)
+  const desktop = installPlatform(navigator.userAgent, navigator.maxTouchPoints, false) === 'none'
 
-  const runImport = (file: File) => {
+  const choosePack = (file: File) => {
+    setPackFile(file)
+    setCodeError(undefined)
+    setError(undefined)
+    codeInput.current?.focus()
+  }
+
+  const runImport = async (file: File) => {
     if (!/\.(rmbackup|rmtree|rmgc|zip)$/i.test(file.name)) {
       setError('Choose a RootsMagic backup (.rmbackup) or database (.rmtree) file.')
+      return
+    }
+    // A shared pack dropped here belongs in the other card, where its passcode goes
+    if (/\.zip$/i.test(file.name) && (/^bettertree-pack-/i.test(file.name) || packIdsIn(new Uint8Array(await file.arrayBuffer())).length > 0)) {
+      choosePack(file)
       return
     }
     setError(undefined)
@@ -53,13 +72,14 @@ export function ImportPage() {
     setCodeError(undefined)
     setUnlocking('Checking passcode')
     try {
-      const ok = await unlock(code.trim(), setUnlocking)
+      const ok = packFile ? await openPack(packFile, code.trim(), setUnlocking) : await unlock(code.trim(), setUnlocking)
       if (ok) {
         setCode('')
+        setPackFile(undefined)
         navigate('/')
-      } else setCodeError('That passcode doesn’t open any tree on this site.')
+      } else setCodeError(packFile ? 'That passcode doesn’t open this file. Check it with the person who sent it.' : 'That passcode doesn’t open any tree on this site.')
     } catch (err) {
-      setCodeError(err instanceof Error ? err.message : 'Something went wrong.')
+      setCodeError(err instanceof NotAPackError ? `${err.message} Ask for the bettertree-pack zip file.` : err instanceof Error ? err.message : 'Something went wrong.')
     } finally {
       setUnlocking(undefined)
     }
@@ -103,10 +123,11 @@ export function ImportPage() {
               </div>
               <div>
                 <div className="text-lg font-semibold">Open a shared tree</div>
-                <div className="text-sm text-muted">Enter the passcode you were invited with</div>
+                <div className="text-sm text-muted">{packFile ? 'Enter the passcode for the file you were sent' : 'Enter the passcode you were invited with'}</div>
               </div>
             </div>
             <input
+              ref={codeInput}
               type="password"
               autoComplete="current-password"
               value={code}
@@ -115,7 +136,41 @@ export function ImportPage() {
               aria-label="Passcode"
               className="mt-5 h-12 rounded-xl border border-line bg-surface-2 px-4 text-base"
             />
-            {codeError && <div className="mt-2 text-sm text-rose">{codeError}</div>}
+            {codeError && (
+              <div role="alert" className="mt-2 text-sm text-rose">
+                {codeError}
+              </div>
+            )}
+            <input
+              ref={packInput}
+              type="file"
+              // Phone file pickers can grey out types they don't expect, so only desktops get the filter
+              accept={desktop ? '.zip' : undefined}
+              className="hidden"
+              aria-hidden
+              tabIndex={-1}
+              onChange={(e) => {
+                const f = e.target.files?.[0]
+                if (f) choosePack(f)
+                e.target.value = ''
+              }}
+            />
+            {packFile ? (
+              <div className="mt-3 flex items-center gap-2 rounded-xl border border-line bg-surface-2 px-3 py-2 text-sm">
+                <FileArchive size={16} className="shrink-0 text-accent-strong" />
+                <span className="min-w-0 flex-1 truncate" title={packFile.name}>
+                  {packFile.name}
+                </span>
+                <span className="shrink-0 text-xs text-muted">{formatBytes(packFile.size)}</span>
+                <button type="button" onClick={() => setPackFile(undefined)} disabled={!!unlocking} className="tap shrink-0 rounded-lg p-1 text-muted hover:bg-surface-3 hover:text-ink" aria-label="Remove file">
+                  <X size={15} />
+                </button>
+              </div>
+            ) : (
+              <button type="button" onClick={() => packInput.current?.click()} className="tap mt-3 self-start text-sm text-accent-strong hover:underline">
+                Sent a file instead? Choose the pack file
+              </button>
+            )}
             <button
               type="submit"
               disabled={!!unlocking || !code.trim()}
@@ -127,7 +182,7 @@ export function ImportPage() {
                 </>
               ) : (
                 <>
-                  Unlock <ArrowRight size={18} />
+                  {packFile ? 'Open file' : 'Unlock'} <ArrowRight size={18} />
                 </>
               )}
             </button>
@@ -144,7 +199,7 @@ export function ImportPage() {
               e.preventDefault()
               setDrag(false)
               const f = e.dataTransfer.files[0]
-              if (f) runImport(f)
+              if (f) void runImport(f)
             }}
             className={cx(
               'flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed p-6 text-center transition',
@@ -154,11 +209,11 @@ export function ImportPage() {
             <input
               type="file"
               // Phone file pickers can grey out extensions they don't know, so only desktops get the filter; the name is checked either way
-              accept={installPlatform(navigator.userAgent, navigator.maxTouchPoints, false) === 'none' ? '.rmbackup,.rmtree,.zip' : undefined}
+              accept={desktop ? '.rmbackup,.rmtree,.zip' : undefined}
               className="hidden"
               onChange={(e) => {
                 const f = e.target.files?.[0]
-                if (f) runImport(f)
+                if (f) void runImport(f)
                 e.target.value = ''
               }}
             />
@@ -252,7 +307,7 @@ export function ImportPage() {
                 title: 'Explore, then share if you like',
                 text: (
                   <>
-                    Your tree stays in this browser until you remove it, and RootsMagic is never changed. To update it, make a new backup and open that. Sharing with family is optional and uses a passcode-encrypted copy.
+                    Your tree stays in this browser until you remove it, and RootsMagic is never changed. To update it, make a new backup and open that. Sharing with family is optional: you make a passcode-encrypted file, send it, and they open it here.
                   </>
                 ),
               },
