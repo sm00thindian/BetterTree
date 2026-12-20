@@ -6,6 +6,7 @@ import { ArrowRight, BookOpen, CalendarHeart, Camera, GitFork, Globe2, Hourglass
 import { useLoadedTree } from '../state/TreeContext'
 import { Card, ChartTooltip, Meter, PageHeader, PersonChip, SeverityBadge, Stat, SERIES } from '../components/ui'
 import { HeritageBar } from '../components/HeritageBar'
+import { SetupChecklist } from '../components/SetupChecklist'
 import { countBy, decade, generationDepth, heritageBreakdown, mean } from '../lib/stats'
 import { birthYear } from '../lib/tree'
 import { RULES, openCounts, openSummary } from '../lib/quality'
@@ -77,6 +78,8 @@ export function Overview() {
           </div>
         }
       />
+
+      <SetupChecklist />
 
       <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
         <Stat label="People" value={s.people.length.toLocaleString()} icon={<Users size={14} />} hint={`${Object.keys(tree.families).length} families`} />

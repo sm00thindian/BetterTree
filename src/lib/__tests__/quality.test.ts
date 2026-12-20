@@ -35,6 +35,8 @@ describe('analyzeQuality', () => {
     b.person(3, 'Gil', 'Moss', 'M', yearDate(1890))
     const dups = analyzeQuality(b.t, 2025).filter((i) => i.rule === 'possible-duplicate')
     expect(dups.map((d) => d.id)).toEqual(['possible-duplicate:1:2'])
+    // The other person is recorded so the UI can link to them and respect "hide living"
+    expect(dups[0].relatedIds).toEqual([2])
   })
   it('groups place spelling variants', () => {
     const b = new TreeBuilder()

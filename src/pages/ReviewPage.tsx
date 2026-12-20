@@ -1,15 +1,29 @@
 import { useMemo, useState } from 'react'
-import { CheckCircle2, Circle, Download, MapPinOff } from 'lucide-react'
+import { useSearchParams } from 'react-router'
+import { CheckCheck, CheckCircle2, Circle, Download, MapPinOff, Undo2, X } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
-import { Button, Card, PageHeader, PersonChip, SeverityBadge, cx } from '../components/ui'
-import { RULES, openCounts, openSummary, placeVariants, type RuleId, type Severity } from '../lib/quality'
+import { Button, Card, PageHeader, PersonChip, Segmented, SeverityBadge, cx } from '../components/ui'
+import { FindingDetail, useFindingPeople } from '../components/Finding'
+import { RULES, openCounts, openSummary, placeVariants, type Issue, type RuleId, type Severity } from '../lib/quality'
+
+const SEVERITY_RANK: Record<Severity, number> = { critical: 0, warning: 1, info: 2 }
+const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`
 
 export function ReviewPage() {
-  const { tree, issues, reviewed, toggleReviewed, isHidden } = useLoadedTree()
+  const { tree, issues, reviewed, setReviewedMany, isHidden, displayName } = useLoadedTree()
+  const findingPeople = useFindingPeople()
   const [rule, setRule] = useState<RuleId | 'all'>('all')
-  const [severity, setSeverity] = useState<Severity | 'all'>('all')
+  // Links such as the setup checklist's can open the page on one severity
+  const [params] = useSearchParams()
+  const [severity, setSeverity] = useState<Severity | 'all'>(() => {
+    const s = params.get('severity')
+    return s === 'critical' || s === 'warning' || s === 'info' ? s : 'all'
+  })
   const [showReviewed, setShowReviewed] = useState(false)
+  const [group, setGroup] = useState<'finding' | 'person'>('finding')
   const [limit, setLimit] = useState(100)
+  /** The last bulk action, kept so it can be taken back */
+  const [undo, setUndo] = useState<{ ids: string[]; where: string }>()
   const variants = useMemo(() => placeVariants(tree), [tree])
 
   const counts = useMemo(() => {
@@ -25,12 +39,29 @@ export function ReviewPage() {
 
   const list = issues
     .filter((i) => (rule === 'all' || i.rule === rule) && (severity === 'all' || i.severity === severity) && (showReviewed || !reviewed.has(i.id)))
-    .sort((a, b) => ['critical', 'warning', 'info'].indexOf(a.severity) - ['critical', 'warning', 'info'].indexOf(b.severity))
+    .sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity])
+  const openInList = list.filter((i) => !reviewed.has(i.id))
+
+  // One block per person, worst finding first, then whoever has the most
+  const groups = new Map<number, Issue[]>()
+  for (const i of list) groups.set(i.personId, [...(groups.get(i.personId) ?? []), i])
+  const byPerson = [...groups.entries()].sort((a, b) => SEVERITY_RANK[a[1][0].severity] - SEVERITY_RANK[b[1][0].severity] || b[1].length - a[1].length)
+  const shown = group === 'person' ? byPerson.length : list.length
+
+  const markAll = (ids: string[], where: string) => {
+    setReviewedMany(ids, true)
+    setUndo({ ids, where })
+  }
 
   const exportCsv = () => {
     const esc = (s: unknown) => `"${String(s ?? '').replace(/"/g, '""')}"`
     const rows = [['Severity', 'Rule', 'Person ID', 'Person', 'Detail', 'Reviewed'].join(',')]
-    for (const i of list) rows.push([i.severity, RULES[i.rule].label, i.personId, isHidden(tree.people[i.personId]) ? 'Living person' : tree.people[i.personId]?.fullName, i.message, reviewed.has(i.id) ? 'yes' : 'no'].map(esc).join(','))
+    for (const i of list)
+      rows.push(
+        [i.severity, RULES[i.rule].label, i.personId, isHidden(tree.people[i.personId]) ? 'Living person' : tree.people[i.personId]?.fullName, findingPeople(i).masked ? '' : i.message, reviewed.has(i.id) ? 'yes' : 'no']
+          .map(esc)
+          .join(','),
+      )
     const a = document.createElement('a')
     a.href = URL.createObjectURL(new Blob([rows.join('\n')], { type: 'text/csv' }))
     a.download = 'tree-review.csv'
@@ -54,21 +85,32 @@ export function ReviewPage() {
       <div className="grid gap-4 xl:grid-cols-[300px_1fr]">
         <div className="min-w-0 space-y-4">
           <Card title="Checks" subtitle={openSummary(open)}>
-            <button onClick={() => setRule('all')} className={cx('tap mb-1 flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-sm', rule === 'all' ? 'bg-accent-soft text-accent-strong' : 'hover:bg-surface-2')}>
-              All checks <span className="tabular-nums">{open.total}</span>
-            </button>
-            {ruleOrder.map((r) => (
-              <button key={r} onClick={() => setRule(r)} className={cx('tap flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-sm', rule === r ? 'bg-accent-soft text-accent-strong' : 'hover:bg-surface-2')} title={RULES[r].hint}>
-                <span className="flex min-w-0 items-center gap-2">
-                  <SeverityIcon severity={RULES[r].severity} />
-                  <span className="truncate">{RULES[r].label}</span>
-                </span>
-                <span className="tabular-nums text-muted">{counts.get(r)!.open}</span>
+            {/* Below xl the list of findings sits under this card, so a compact picker keeps it in reach */}
+            <select value={rule} onChange={(e) => setRule(e.target.value as RuleId | 'all')} aria-label="Check" className="w-full rounded-lg border border-line bg-surface-2 px-2 py-2 text-sm xl:hidden">
+              <option value="all">All checks ({open.total})</option>
+              {ruleOrder.map((r) => (
+                <option key={r} value={r}>
+                  {RULES[r].label} ({counts.get(r)!.open})
+                </option>
+              ))}
+            </select>
+            <div className="hidden xl:block" data-checks>
+              <button onClick={() => setRule('all')} aria-pressed={rule === 'all'} className={cx('tap mb-1 flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-sm', rule === 'all' ? 'bg-accent-soft text-accent-strong' : 'hover:bg-surface-2')}>
+                All checks <span className="tabular-nums">{open.total}</span>
               </button>
-            ))}
+              {ruleOrder.map((r) => (
+                <button key={r} onClick={() => setRule(r)} aria-pressed={rule === r} className={cx('tap flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-sm', rule === r ? 'bg-accent-soft text-accent-strong' : 'hover:bg-surface-2')} title={RULES[r].hint}>
+                  <span className="flex min-w-0 items-center gap-2">
+                    <SeverityIcon severity={RULES[r].severity} />
+                    <span className="truncate">{RULES[r].label}</span>
+                  </span>
+                  <span className="tabular-nums text-muted">{counts.get(r)!.open}</span>
+                </button>
+              ))}
+            </div>
           </Card>
           <Card title="Filters">
-            <select value={severity} onChange={(e) => setSeverity(e.target.value as Severity | 'all')} className="mb-3 w-full rounded-lg border border-line bg-surface-2 px-2 py-1.5 text-sm">
+            <select value={severity} onChange={(e) => setSeverity(e.target.value as Severity | 'all')} aria-label="Severity" className="mb-3 w-full rounded-lg border border-line bg-surface-2 px-2 py-1.5 text-sm">
               <option value="all">All severities</option>
               <option value="critical">Critical</option>
               <option value="warning">Warning</option>
@@ -82,37 +124,91 @@ export function ReviewPage() {
         </div>
 
         <div className="min-w-0 space-y-4">
-          {rule !== 'all' && <p className="text-sm text-muted">{RULES[rule].hint}</p>}
-          <div className="card divide-y divide-line">
-            {list.slice(0, limit).map((i) => {
-              const done = reviewed.has(i.id)
-              return (
-                <div key={i.id} className={cx('flex items-start gap-3 px-4 py-2 sm:items-center', done && 'opacity-50')}>
-                  <button onClick={() => toggleReviewed(i.id)} className="tap -ml-2 inline-flex shrink-0 items-center justify-center rounded-lg text-muted hover:text-teal sm:ml-0" title={done ? 'Mark as open' : 'Mark as reviewed'} aria-label={done ? 'Mark as open' : 'Mark as reviewed'}>
-                    {done ? <CheckCircle2 size={19} className="text-teal" /> : <Circle size={19} />}
-                  </button>
-                  {/* Stacked on phones, side by side from sm up */}
-                  <div className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-3">
-                    <div className="min-w-0 sm:w-64 sm:shrink-0">
-                      <PersonChip person={tree.people[i.personId]} size={30} />
-                    </div>
-                    <div className="min-w-0 flex-1 pb-1 pl-1.5 sm:pb-0 sm:pl-0">
-                      <div className="flex flex-wrap items-center gap-2 text-sm">
-                        <span className="font-medium">{RULES[i.rule].label}</span>
-                        <SeverityBadge severity={i.severity} />
-                      </div>
-                      <div className="truncate text-sm text-muted">{isHidden(tree.people[i.personId]) ? '' : i.message}</div>
-                    </div>
-                  </div>
-                </div>
-              )
-            })}
-            {!list.length && <div className="p-8 text-center text-muted">Nothing left to review here. 🎉</div>}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="min-w-0 flex-1 basis-64 text-sm text-muted">{rule === 'all' ? `${plural(list.length, 'finding')}${group === 'person' ? ` for ${plural(byPerson.length, 'person').replace('persons', 'people')}` : ''}` : RULES[rule].hint}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <Segmented
+                value={group}
+                onChange={setGroup}
+                options={[
+                  { value: 'finding', label: 'By finding' },
+                  { value: 'person', label: 'By person' },
+                ]}
+              />
+              {rule !== 'all' && openInList.length > 0 && (
+                <Button onClick={() => markAll(openInList.map((i) => i.id), `in “${RULES[rule].label}”`)}>
+                  <CheckCheck size={15} /> {openInList.length === 1 ? 'Mark reviewed' : `Mark all ${openInList.length.toLocaleString()} reviewed`}
+                </Button>
+              )}
+            </div>
           </div>
-          {list.length > limit && (
+
+          {/* Always in the page so screen readers announce the message when it appears */}
+          <div role="status">
+            {undo && (
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border border-teal/40 bg-surface px-4 py-1.5 text-sm">
+                <span className="flex items-center gap-2">
+                  <CheckCircle2 size={16} className="shrink-0 text-teal" />
+                  Marked {plural(undo.ids.length, 'finding')} {undo.where} as reviewed.
+                </span>
+                <span className="flex items-center">
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      setReviewedMany(undo.ids, false)
+                      setUndo(undefined)
+                    }}
+                  >
+                    <Undo2 size={15} /> Undo
+                  </Button>
+                  <button onClick={() => setUndo(undefined)} aria-label="Dismiss" className="tap inline-flex size-8 items-center justify-center rounded-lg text-muted hover:bg-surface-2 hover:text-ink">
+                    <X size={15} />
+                  </button>
+                </span>
+              </div>
+            )}
+          </div>
+
+          {group === 'finding' ? (
+            <div className="card divide-y divide-line">
+              {list.slice(0, limit).map((i) => (
+                <FindingRow key={i.id} issue={i} withPerson />
+              ))}
+              {!list.length && <NothingLeft />}
+            </div>
+          ) : (
+            <>
+              {byPerson.slice(0, limit).map(([pid, items]) => {
+                const openIds = items.filter((i) => !reviewed.has(i.id)).map((i) => i.id)
+                return (
+                  <section key={pid} className="card">
+                    <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-2.5 py-1.5">
+                      <PersonChip person={tree.people[pid]} size={32} sub={plural(items.length, 'finding')} />
+                      {openIds.length > 1 && (
+                        <Button variant="ghost" onClick={() => markAll(openIds, `for ${displayName(tree.people[pid])}`)}>
+                          <CheckCheck size={15} /> Mark all {openIds.length} reviewed
+                        </Button>
+                      )}
+                    </header>
+                    <div className="divide-y divide-line/60">
+                      {items.map((i) => (
+                        <FindingRow key={i.id} issue={i} />
+                      ))}
+                    </div>
+                  </section>
+                )
+              })}
+              {!list.length && (
+                <div className="card">
+                  <NothingLeft />
+                </div>
+              )}
+            </>
+          )}
+          {shown > limit && (
             <div className="text-center">
               <Button variant="ghost" onClick={() => setLimit((l) => l + 200)}>
-                Show more ({list.length - limit} remaining)
+                Show more ({(shown - limit).toLocaleString()} remaining)
               </Button>
             </div>
           )}
@@ -145,4 +241,36 @@ export function ReviewPage() {
 
 function SeverityIcon({ severity }: { severity: Severity }) {
   return <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: severity === 'critical' ? 'var(--critical)' : severity === 'warning' ? 'var(--serious)' : 'var(--series-1)' }} aria-label={severity} />
+}
+
+function NothingLeft() {
+  return <div className="p-8 text-center text-muted">Nothing left to review here. 🎉</div>
+}
+
+/** One finding: the reviewed toggle, what the check is, and its detail in full. */
+function FindingRow({ issue, withPerson }: { issue: Issue; withPerson?: boolean }) {
+  const { tree, reviewed, toggleReviewed } = useLoadedTree()
+  const done = reviewed.has(issue.id)
+  return (
+    <div className={cx('flex items-start gap-3 px-4 py-2', done && 'opacity-50')}>
+      <button onClick={() => toggleReviewed(issue.id)} className={cx('tap -ml-2 inline-flex shrink-0 items-center justify-center rounded-lg text-muted hover:text-teal sm:ml-0', withPerson && 'sm:mt-1.5')} title={done ? 'Mark as open' : 'Mark as reviewed'} aria-label={done ? 'Mark as open' : 'Mark as reviewed'}>
+        {done ? <CheckCircle2 size={19} className="text-teal" /> : <Circle size={19} />}
+      </button>
+      {/* Stacked on phones, side by side from sm up */}
+      <div className="min-w-0 flex-1 sm:flex sm:items-start sm:gap-3">
+        {withPerson && (
+          <div className="min-w-0 sm:w-64 sm:shrink-0">
+            <PersonChip person={tree.people[issue.personId]} size={30} />
+          </div>
+        )}
+        <div className={cx('min-w-0 flex-1', withPerson && 'pb-1 pl-1.5 sm:pb-0 sm:pl-0 sm:pt-1.5')}>
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="font-medium">{RULES[issue.rule].label}</span>
+            <SeverityBadge severity={issue.severity} />
+          </div>
+          <FindingDetail issue={issue} />
+        </div>
+      </div>
+    </div>
+  )
 }
