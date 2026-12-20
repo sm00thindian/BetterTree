@@ -2,14 +2,15 @@ import { createStore, del, delMany, get, getMany, keys, set, setMany } from 'idb
 import type { TreeData } from './model'
 
 // Everything stays in the browser: one or more parsed trees, their media, keys
-// for unlocked published trees, and caches for free web services.
+// for unlocked published trees, and caches for free web services. A tree opened
+// from a pack file has all its media stored here and no key.
 
 export interface TreeMeta {
   id: string
   name: string
   people: number
   importedAt: string
-  /** local = imported from a file on this device; published = unlocked from this site */
+  /** local = imported from a RootsMagic file on this device; published = shared with a passcode, from this site or from a pack file */
   source: 'local' | 'published'
 }
 

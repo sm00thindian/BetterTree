@@ -18,15 +18,32 @@ async function fixtureDb() {
 async function importFixture(page: Page) {
   await page.goto('/')
   await expect(page.getByText('Open a shared tree', { exact: true })).toBeVisible()
-  await page.locator('input[type=file]').setInputFiles({ name: 'moss.rmtree', mimeType: 'application/octet-stream', buffer: await fixtureDb() })
+  await page.locator('label input[type=file]').setInputFiles({ name: 'moss.rmtree', mimeType: 'application/octet-stream', buffer: await fixtureDb() })
   await expect(page.getByRole('heading', { name: /The Moss family/ })).toBeVisible()
   // The import page navigates home once saving finishes; wait so a test's own navigation isn't overridden
   await page.waitForURL(/#\/$/)
 }
 
+/** Import a backup with one tiny image, stored under the key RootsMagic would give it */
+async function importBackupWithPhoto(page: Page) {
+  const SQL = await initSqlJs()
+  const db = new SQL.Database()
+  db.exec(SCHEMA)
+  const [mediaPath, mediaFile] = db.exec('SELECT MediaPath, MediaFile FROM MultimediaTable WHERE MediaID = 1')[0].values[0] as string[]
+  // Upper-case MD5 of "<MediaPath>\<MediaFile>", as in a real .rmbackup
+  const key = createHash('md5').update(`${mediaPath}\\${mediaFile}`).digest('hex').toUpperCase()
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
+  const backup = zipSync({ 'moss.rmtree': db.export(), [`media/${key}.jpg`]: new Uint8Array(png) })
+  await page.goto('/')
+  await page.locator('label input[type=file]').setInputFiles({ name: 'moss.rmbackup', mimeType: 'application/octet-stream', buffer: Buffer.from(backup) })
+  await expect(page.getByRole('heading', { name: /The Moss family/ })).toBeVisible()
+  await page.waitForURL(/#\/$/)
+}
+
 async function openNav(page: Page, name: string) {
-  const menu = page.getByRole('button', { name: 'Open menu' })
-  if (await menu.isVisible()) await menu.click()
+  // Below 1024px the sidebar is a drawer. Wait for its button instead of checking once:
+  // right after a navigation the page may not have rendered yet, and the closed drawer is inert.
+  if ((page.viewportSize()?.width ?? 1280) < 1024) await page.getByRole('button', { name: 'Open menu' }).click()
   await page.getByRole('navigation').getByRole('link', { name }).click()
 }
 
@@ -218,7 +235,7 @@ test('feedback: offered on the landing page and in the sidebar, without tree det
 
 test('landing: a file that is not a backup is explained inside the drop zone', async ({ page }) => {
   await page.goto('/')
-  await page.locator('input[type=file]').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') })
+  await page.locator('label input[type=file]').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') })
   const zone = page.locator('label', { hasText: 'Open your own RootsMagic backup' })
   await expect(zone.getByRole('alert')).toContainText('Choose a RootsMagic backup')
 })
@@ -260,19 +277,7 @@ test('tree: arrow keys move between relatives and Enter selects', async ({ page 
 })
 
 test('media: the lightbox keeps keyboard focus inside and gives it back', async ({ page }) => {
-  // A backup with one tiny image, stored under the key RootsMagic would give it
-  const SQL = await initSqlJs()
-  const db = new SQL.Database()
-  db.exec(SCHEMA)
-  const [mediaPath, mediaFile] = db.exec('SELECT MediaPath, MediaFile FROM MultimediaTable WHERE MediaID = 1')[0].values[0] as string[]
-  // Upper-case MD5 of "<MediaPath>\<MediaFile>", as in a real .rmbackup
-  const key = createHash('md5').update(`${mediaPath}\\${mediaFile}`).digest('hex').toUpperCase()
-  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
-  const backup = zipSync({ 'moss.rmtree': db.export(), [`media/${key}.jpg`]: new Uint8Array(png) })
-  await page.goto('/')
-  await page.locator('input[type=file]').setInputFiles({ name: 'moss.rmbackup', mimeType: 'application/octet-stream', buffer: Buffer.from(backup) })
-  await expect(page.getByRole('heading', { name: /The Moss family/ })).toBeVisible()
-  await page.waitForURL(/#\/$/)
+  await importBackupWithPhoto(page)
   await openNav(page, 'Media')
   const tile = page.locator('main button', { has: page.locator('img') }).first()
   await expect(tile).toBeVisible()
@@ -397,6 +402,95 @@ test('the tree switcher closes on Escape and on a click outside', async ({ page 
   await expect(page.getByRole('menu')).toBeVisible()
   await page.locator('aside').getByText('BetterTree').click()
   await expect(page.getByRole('menu')).toBeHidden()
+})
+
+test('a pack sent as a file opens with its passcode, photos included', async ({ page, browser }) => {
+  test.slow()
+  await importBackupWithPhoto(page)
+  await page.goto('/#/trees')
+  await page.getByRole('button', { name: 'Create shareable pack' }).click()
+  const pass = 'maple river tuesday lantern'
+  const makePack = async () => {
+    await page.getByPlaceholder(/Passcode, e.g./).fill(pass)
+    await page.getByPlaceholder('Repeat passcode').fill(pass)
+    const download = page.waitForEvent('download')
+    await page.getByRole('button', { name: 'Create pack' }).click()
+    const d = await download
+    return { name: d.suggestedFilename(), bytes: await (await d.createReadStream()).toArray().then((c) => Buffer.concat(c)) }
+  }
+  const full = await makePack()
+  // The panel explains how to send it, and where family opens it
+  const made = page.getByRole('status').filter({ hasText: 'Pack created' })
+  await expect(made).toContainText('Simplest: send the file')
+  await expect(made).toContainText('Sent a file instead?')
+  const fullNames = Object.keys(unzipSync(new Uint8Array(full.bytes)))
+  expect(fullNames.some((n) => /\/m\/\d+\.bin$/.test(n))).toBe(true)
+
+  // "Small previews only" leaves the full-size files out
+  await page.getByLabel('Photos and documents').selectOption('previews')
+  const small = await makePack()
+  const smallNames = Object.keys(unzipSync(new Uint8Array(small.bytes)))
+  expect(smallNames.some((n) => /\/m\/\d+\.bin$/.test(n))).toBe(false)
+  expect(smallNames.some((n) => /\/t\/\d+\.bin$/.test(n))).toBe(true)
+
+  // A relative with an empty browser, and no published trees to fall back on
+  const visitor = await browser.newContext()
+  const v = await visitor.newPage()
+  const requested: string[] = []
+  await v.route('**/trees/**', (route) => {
+    requested.push(route.request().url())
+    return route.fulfill({ status: 404 })
+  })
+  await v.goto('/')
+  const card = v.locator('form', { hasText: 'Open a shared tree' })
+  const chooser = v.waitForEvent('filechooser')
+  await card.getByRole('button', { name: /Sent a file instead/ }).click()
+  await (await chooser).setFiles({ name: full.name, mimeType: 'application/zip', buffer: full.bytes })
+  await expect(card.getByText(full.name)).toBeVisible()
+  await v.getByLabel('Passcode').fill('not the passcode')
+  await card.getByRole('button', { name: /Open file/ }).click()
+  await expect(card.getByRole('alert')).toContainText('doesn’t open this file', { timeout: 20_000 })
+  await v.getByLabel('Passcode').fill(pass)
+  await card.getByRole('button', { name: /Open file/ }).click()
+  await expect(v.getByRole('heading', { name: /The Moss family/ })).toBeVisible({ timeout: 20_000 })
+
+  // The photo came with it, and nothing was fetched from the site's published trees
+  await openNav(v, 'Media')
+  await expect(v.locator('main button img').first()).toBeVisible()
+  expect(requested).toEqual([])
+
+  // It stays between visits, and is listed as shared
+  await v.reload()
+  await expect(v.locator('main button img').first()).toBeVisible()
+  await v.goto('/#/trees')
+  await expect(v.getByText('Shared', { exact: true })).toBeVisible()
+
+  // The previews-only pack opens too, and still shows the photo
+  await v.goto('/#/import')
+  // Dropped on the "own backup" box, a pack is handed to the shared-tree card
+  await v.locator('label input[type=file]').setInputFiles({ name: small.name, mimeType: 'application/zip', buffer: small.bytes })
+  const card2 = v.locator('form', { hasText: 'Open a shared tree' })
+  await expect(card2.getByText(small.name)).toBeVisible()
+  await v.getByLabel('Passcode').fill(pass)
+  await card2.getByRole('button', { name: /Open file/ }).click()
+  await v.waitForURL(/#\/$/)
+  await openNav(v, 'Media')
+  await expect(v.locator('main button img').first()).toBeVisible()
+  await visitor.close()
+})
+
+test('landing: a zip that is not a pack is refused with an explanation', async ({ page }) => {
+  await page.goto('/')
+  const card = page.locator('form', { hasText: 'Open a shared tree' })
+  const chooser = page.waitForEvent('filechooser')
+  await card.getByRole('button', { name: /Sent a file instead/ }).click()
+  await (await chooser).setFiles({ name: 'holiday-photos.zip', mimeType: 'application/zip', buffer: Buffer.from(zipSync({ 'a.txt': new Uint8Array([1]) })) })
+  await page.getByLabel('Passcode').fill('anything at all')
+  await card.getByRole('button', { name: /Open file/ }).click()
+  await expect(card.getByRole('alert')).toContainText('not a BetterTree pack')
+  // Removing the file goes back to unlocking from the site
+  await card.getByRole('button', { name: 'Remove file' }).click()
+  await expect(card.getByRole('button', { name: /Unlock/ })).toBeVisible()
 })
 
 test('shareable pack unlocks with its passcode only', async ({ page, browser }) => {

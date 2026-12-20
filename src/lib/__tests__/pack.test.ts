@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { gunzipSync, strFromU8, unzipSync } from 'fflate'
-import { createPack, decrypt, deriveKey, encrypt, passphraseStrength, type PackManifest } from '../pack'
+import { zipSync } from 'fflate'
+import { NotAPackError, createPack, decrypt, deriveKey, encrypt, openPackFile, packIdsIn, passphraseStrength, type PackManifest, type PackMedia } from '../pack'
 import { TreeBuilder, yearDate } from './fixtures'
 
 const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
@@ -33,6 +34,70 @@ describe('encrypted packs', () => {
     expect(tree.people[1].surname).toBe('Secretname')
     expect(tree.media[1]).toMatchObject({ blobKey: 'm/1', thumbKey: 't/1' })
     expect(Array.from(await decrypt(key, files['testid/m/1.bin']))).toEqual([0xff, 0xd8, 1, 2, 3])
+  }, 20000)
+
+  const PASS = 'maple river tuesday lantern'
+  const JPEG = [0xff, 0xd8, 1, 2, 3]
+  const THUMB = [0xff, 0xd8, 9]
+  const PDF = [0x25, 0x50, 7, 7]
+  async function samplePack(media?: PackMedia) {
+    const b = new TreeBuilder()
+    b.person(1, 'Opal', 'Secretname', 'F', yearDate(1900))
+    b.t.media[1] = { id: 1, file: 'opal.jpg', blobKey: 'ABC', thumbKey: 't_ABC', kind: 'image', caption: '', description: '', personIds: [1], links: [{ type: 'person', personId: 1 }], category: 'portrait' }
+    b.t.media[2] = { id: 2, file: 'will.pdf', blobKey: 'DOC', kind: 'document', caption: '', description: '', personIds: [1], links: [{ type: 'person', personId: 1 }], category: 'document' }
+    const blobs: Record<string, Blob> = { ABC: new Blob([new Uint8Array(JPEG)]), t_ABC: new Blob([new Uint8Array(THUMB)]), DOC: new Blob([new Uint8Array(PDF)]) }
+    const zip = await createPack({ id: 'testid', tree: b.t, passphrase: PASS, getBlob: async (k) => blobs[k], media })
+    return new Uint8Array(await zip.arrayBuffer())
+  }
+  async function open(zip: Uint8Array, passphrase = PASS) {
+    const saved: Record<string, { type: string; bytes: number[] }> = {}
+    const hit = await openPackFile(zip, passphrase, async (treeId, entries) => {
+      for (const [k, blob] of entries) saved[`${treeId}/${k}`] = { type: blob.type, bytes: Array.from(new Uint8Array(await blob.arrayBuffer())) }
+    })
+    return { hit, saved }
+  }
+
+  it('opens a pack sent as a file and stores its media under the keys the tree uses', async () => {
+    const zip = await samplePack()
+    expect(packIdsIn(zip)).toEqual(['testid'])
+    const { hit, saved } = await open(zip)
+    expect(hit?.id).toBe('testid')
+    expect(hit?.tree.people[1].surname).toBe('Secretname')
+    expect(hit?.tree.media[1]).toMatchObject({ blobKey: 'm/1', thumbKey: 't/1' })
+    expect(saved).toEqual({
+      'testid/m/1': { type: 'image/jpeg', bytes: JPEG },
+      'testid/t/1': { type: 'image/jpeg', bytes: THUMB },
+      'testid/m/2': { type: 'application/pdf', bytes: PDF },
+    })
+  }, 20000)
+
+  it('gives nothing back for a wrong passcode and stores nothing', async () => {
+    const { hit, saved } = await open(await samplePack(), 'not the right passcode at all')
+    expect(hit).toBeUndefined()
+    expect(saved).toEqual({})
+  }, 20000)
+
+  it('refuses a zip that is not a pack', async () => {
+    const other = zipSync({ 'family.rmtree': new Uint8Array([1, 2, 3]), 'media/x.jpg': new Uint8Array([4]) })
+    expect(packIdsIn(other)).toEqual([])
+    expect(packIdsIn(new Uint8Array([1, 2, 3]))).toEqual([])
+    await expect(open(other)).rejects.toBeInstanceOf(NotAPackError)
+  })
+
+  it('keeps only previews when asked, and lets the preview stand in for the photo', async () => {
+    const { hit, saved } = await open(await samplePack('previews'))
+    expect(Object.keys(saved)).toEqual(['testid/t/1'])
+    expect(hit?.tree.media[1]).toMatchObject({ blobKey: 't/1', thumbKey: 't/1' })
+    // A document has no preview, so it is left out
+    expect(hit?.tree.media[2].blobKey).toBeUndefined()
+  }, 20000)
+
+  it('leaves all media out when asked', async () => {
+    const { hit, saved } = await open(await samplePack('none'))
+    expect(saved).toEqual({})
+    expect(hit?.tree.media[1].blobKey).toBeUndefined()
+    expect(hit?.tree.media[1].thumbKey).toBeUndefined()
+    expect(hit?.tree.people[1].surname).toBe('Secretname')
   }, 20000)
 
   it('rates passphrases', () => {

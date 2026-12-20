@@ -9,6 +9,7 @@ import {
   readPref,
   renameTree,
   saveMedia,
+  saveMediaBatch,
   saveTree,
   saveTreeKey,
   writePref,
@@ -17,7 +18,7 @@ import {
 import { analyzeQuality, completeness, type Issue } from '../lib/quality'
 import { geocodePlaces, geoKey, loadGeocodeCache, type GeoResult } from '../lib/geocode'
 import { isLikelyLiving } from '../lib/tree'
-import { fetchPublishedMedia, unlockPublished } from '../lib/pack'
+import { fetchPublishedMedia, openPackFile, unlockPublished } from '../lib/pack'
 
 type Theme = 'dark' | 'light'
 
@@ -43,6 +44,8 @@ interface TreeCtx {
   rename: (id: string, name: string) => Promise<void>
   /** Try a passcode against the published trees on this site */
   unlock: (passcode: string, onProgress?: (m: string) => void) => Promise<boolean>
+  /** Open a pack someone sent as a file. False when the passcode does not open it. */
+  openPack: (file: File, passcode: string, onProgress?: (m: string) => void) => Promise<boolean>
   homeId?: number
   setHomeId: (id: number) => void
   issues: Issue[]
@@ -200,6 +203,20 @@ export function TreeProvider({ children }: { children: ReactNode }) {
     [refresh],
   )
 
+  const openPack = useCallback(
+    async (file: File, passcode: string, onProgress?: (m: string) => void) => {
+      onProgress?.('Reading file')
+      const hit = await openPackFile(new Uint8Array(await file.arrayBuffer()), passcode, saveMediaBatch, onProgress)
+      if (!hit) return false
+      const existing = (await listTrees()).find((m) => m.id === hit.id)
+      // Stored like a tree unlocked from the site, but with every photo already on this device and no key to fetch more
+      await saveTree({ ...hit.tree, id: hit.id }, 'published', existing?.name)
+      await refresh(hit.id)
+      return true
+    },
+    [refresh],
+  )
+
   const homeId = homeOverride && tree?.people[homeOverride] ? homeOverride : tree?.rootPersonId
   const setHomeId = useCallback(
     (id: number) => {
@@ -315,6 +332,7 @@ export function TreeProvider({ children }: { children: ReactNode }) {
     removeTree,
     rename,
     unlock,
+    openPack,
     homeId,
     setHomeId,
     issues,

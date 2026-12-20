@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ellipsize, wrapLabel } from '../text'
+import { ellipsize, formatBytes, wrapLabel } from '../text'
 
 // A stand-in for canvas text metrics: capitals are wider than lower-case letters.
 const measure = (s: string) => [...s].reduce((w, ch) => w + (ch === ' ' ? 3 : /[A-Z]/.test(ch) ? 10 : 6), 0)
@@ -38,5 +38,15 @@ describe('wrapLabel', () => {
   })
   it('handles empty text', () => {
     expect(wrapLabel('  ', 120, measure)).toEqual([])
+  })
+})
+
+describe('formatBytes', () => {
+  it('picks a readable unit', () => {
+    expect(formatBytes(512)).toBe('512 B')
+    expect(formatBytes(840 * 1024)).toBe('840 KB')
+    expect(formatBytes(1.5 * 1024 * 1024)).toBe('1.5 MB')
+    expect(formatBytes(162 * 1024 * 1024)).toBe('162 MB')
+    expect(formatBytes(1.4 * 1024 ** 3)).toBe('1.4 GB')
   })
 })

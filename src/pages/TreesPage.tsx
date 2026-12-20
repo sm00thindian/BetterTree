@@ -2,9 +2,10 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Check, Download, FileArchive, KeyRound, Loader2, Lock, MapPinned, Pencil, Plus, Share2, Trash2 } from 'lucide-react'
 import { getMediaBlob, useTree } from '../state/TreeContext'
-import { createPack, passphraseStrength } from '../lib/pack'
+import { createPack, passphraseStrength, type PackMedia } from '../lib/pack'
+import { formatBytes } from '../lib/text'
 import { newTreeId, type TreeMeta } from '../lib/storage'
-import { Badge, Button, Card, PageHeader, cx } from '../components/ui'
+import { Badge, Button, Card, PageHeader, Select, cx } from '../components/ui'
 
 export function TreesPage() {
   const { trees, activeId, switchTree, removeTree, rename } = useTree()
@@ -17,7 +18,7 @@ export function TreesPage() {
     <>
       <PageHeader
         title="Trees & sharing"
-        subtitle="Trees saved on this device. Shared trees came from this site with a passcode; your own were imported from a backup file."
+        subtitle="Trees saved on this device. Shared trees were opened with a passcode; your own were imported from a backup file."
         actions={
           <Button variant="primary" onClick={() => navigate('/import')}>
             <Plus size={15} /> Add a tree
@@ -99,8 +100,11 @@ function SharePanel({ meta }: { meta: TreeMeta }) {
   const [p1, setP1] = useState('')
   const [p2, setP2] = useState('')
   const [progress, setProgress] = useState<{ msg: string; pct: number }>()
-  const [done, setDone] = useState<string>()
+  const [done, setDone] = useState<{ name: string; size: number; media: PackMedia }>()
+  const [media, setMedia] = useState<PackMedia>('full')
   if (!tree) return null
+  const mediaCount = Object.values(tree.media).filter((m) => m.blobKey).length
+  const siteUrl = `${window.location.origin}${window.location.pathname}`
   const strength = passphraseStrength(p1)
   const places = Object.keys(tree.places).length
   const located = Object.values(geo.byPlace).filter(Boolean).length
@@ -119,6 +123,7 @@ function SharePanel({ meta }: { meta: TreeMeta }) {
       tree: baked,
       passphrase: p1,
       getBlob: getMediaBlob,
+      media,
       onProgress: (msg, pct) => setProgress({ msg, pct }),
     })
     const a = document.createElement('a')
@@ -126,7 +131,7 @@ function SharePanel({ meta }: { meta: TreeMeta }) {
     a.download = `bettertree-pack-${id}.zip`
     a.click()
     setProgress(undefined)
-    setDone(a.download)
+    setDone({ name: a.download, size: zip.size, media })
     markShared()
     setP1('')
     setP2('')
@@ -159,7 +164,24 @@ function SharePanel({ meta }: { meta: TreeMeta }) {
         </div>
         <input type="password" value={p2} onChange={(e) => setP2(e.target.value)} placeholder="Repeat passcode" autoComplete="new-password" className="mt-3 h-11 w-full rounded-xl border border-line bg-surface-2 px-3" />
         {p2 && p1 !== p2 && <div className="mt-1 text-xs text-rose">Passcodes don’t match.</div>}
-        <p className="mt-2 text-xs text-muted">The encrypted files will be public, so a short PIN could be guessed offline. Use several random words (e.g. “maple river tuesday lantern”). Each tree needs a different passcode.</p>
+        <p className="mt-2 text-xs text-muted">Anyone who gets the file can try passcodes against it, so a short PIN could be guessed. Use several random words (e.g. “maple river tuesday lantern”). Each tree needs a different passcode.</p>
+        {mediaCount > 0 && (
+          <label className="mt-4 block text-sm">
+            <span className="font-medium">Photos and documents</span>
+            <Select value={media} onChange={(e) => setMedia(e.target.value as PackMedia)} className="mt-1 w-full">
+              <option value="full">Full size ({mediaCount.toLocaleString()} files): largest pack</option>
+              <option value="previews">Small previews only: much smaller, easy to send</option>
+              <option value="none">Leave them out: smallest</option>
+            </Select>
+            <span className="mt-1 block text-xs text-muted">
+              {media === 'full'
+                ? 'Best quality. The pack can be large, which matters if you send it as a file.'
+                : media === 'previews'
+                  ? 'Photos appear at reduced size. Documents such as PDFs are left out.'
+                  : 'People, events, places and sources only.'}
+            </span>
+          </label>
+        )}
         <div className="mt-4 flex items-center gap-3">
           <Button variant="primary" disabled={!strength.ok || p1 !== p2 || !!progress} onClick={() => void build()}>
             {progress ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />} Create pack
@@ -188,21 +210,30 @@ function SharePanel({ meta }: { meta: TreeMeta }) {
           </p>
         </div>
         {done && (
-          <div className="rounded-xl border border-teal/40 bg-teal/10 p-4">
-            <div className="font-medium text-teal">Pack created: {done}</div>
-            <ol className="mt-2 list-decimal space-y-1 pl-5 text-muted">
+          <div className="rounded-xl border border-teal/40 bg-teal/10 p-4" role="status">
+            <div className="font-medium text-teal">
+              Pack created: {done.name} ({formatBytes(done.size)})
+            </div>
+            <p className="mt-1 text-muted">It is in your downloads. Nothing in it can be read without the passcode.</p>
+            <h4 className="mt-3 font-medium">Simplest: send the file</h4>
+            <ol className="mt-1 list-decimal space-y-1 pl-5 text-muted">
+              <li>Send the zip to family, for example with Google Drive, Dropbox, iCloud or AirDrop.</li>
+              <li>Send the passcode separately, for example by text or in person.</li>
               <li>
-                The pack has to be published on a copy of this site that you control. If a relative runs one for your family, send them the zip. To set up your own for free, follow{' '}
-                <a href="https://github.com/sm00thindian/BetterTree#sharing-with-family" target="_blank" rel="noreferrer" className="text-accent-strong hover:underline">
-                  Sharing with family
-                </a>
-                .
+                They open <span className="break-all text-ink">{siteUrl}</span>, choose <b className="font-medium text-ink">Sent a file instead?</b> under “Open a shared tree”, pick the zip and enter the passcode.
               </li>
-              <li>
-                Whoever runs the site publishes it with <code className="rounded bg-surface-3 px-1.5 py-0.5 text-xs text-ink">npm run deploy -- ~/Downloads/{done}</code>
-              </li>
-              <li>Send family the site’s link, and the passcode separately, for example by text or in person.</li>
             </ol>
+            {done.media === 'full' && done.size > 50 * 1024 * 1024 && (
+              <p className="mt-2 text-muted">This pack is large for a phone. Choosing “Small previews only” above makes a much smaller one.</p>
+            )}
+            <h4 className="mt-3 font-medium">Or publish it, so family only needs a link</h4>
+            <p className="mt-1 text-muted">
+              This needs a copy of the site that you control and a one-line command. See{' '}
+              <a href="https://github.com/sm00thindian/BetterTree#sharing-with-family" target="_blank" rel="noreferrer" className="text-accent-strong hover:underline">
+                Sharing with family
+              </a>
+              . Whoever runs the site publishes with <code className="rounded bg-surface-3 px-1.5 py-0.5 text-xs text-ink">npm run deploy -- ~/Downloads/{done.name}</code>
+            </p>
           </div>
         )}
       </div>
