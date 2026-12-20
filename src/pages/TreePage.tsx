@@ -10,7 +10,7 @@ import type { Person, TreeData } from '../lib/model'
 import { birthDate, birthYear, childrenOf, fatherOf, lifespanLabel, motherOf, relationship, spousesOf } from '../lib/tree'
 import { personCountry } from '../lib/stats'
 import { ellipsize, wrapLabel } from '../lib/text'
-import { Avatar, Button, PageHeader, PersonChip, SERIES, Segmented, cx, primaryImageKey, sexColor } from '../components/ui'
+import { Avatar, Button, PageHeader, PersonChip, SERIES, Segmented, cx, primaryImageKey, sexColor, Select } from '../components/ui'
 
 type Mode = 'hourglass' | 'fan'
 
@@ -143,11 +143,11 @@ export function TreePage() {
               <Stepper label="Generations" value={fanGens} min={2} max={9} onChange={setFanGens} />
               <label className="flex items-center gap-2 text-muted">
                 Color
-                <select value={colorBy} onChange={(e) => setColorBy(e.target.value as typeof colorBy)} className="rounded-lg border border-line bg-surface-2 px-2 py-1 text-ink">
+                <Select value={colorBy} onChange={(e) => setColorBy(e.target.value as typeof colorBy)} compact>
                   <option value="country">Country</option>
                   <option value="century">Birth century</option>
                   <option value="sex">Sex</option>
-                </select>
+                </Select>
               </label>
             </>
           )}

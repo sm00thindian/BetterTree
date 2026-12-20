@@ -5,7 +5,7 @@ import { Printer } from 'lucide-react'
 import { useLoadedTree, useMediaUrl } from '../state/TreeContext'
 import type { Person, TreeData, TreeEvent } from '../lib/model'
 import { birthDate, childrenOf, deathDate, fatherOf, isLikelyLiving, lifespanLabel, motherOf, spousesOf } from '../lib/tree'
-import { Button, PageHeader, Segmented, primaryImageKey } from '../components/ui'
+import { Button, PageHeader, Segmented, primaryImageKey, Select } from '../components/ui'
 import { Logo } from '../components/Logo'
 
 // A print-ready "family book": cover, pedigree, then one page per ancestor in
@@ -111,13 +111,13 @@ export function BookPage() {
         <div className="card mb-6 flex flex-wrap items-center gap-4 p-4 text-sm">
           <label className="flex items-center gap-2 text-muted">
             Generations
-            <select value={gens} onChange={(e) => setGens(Number(e.target.value))} className="rounded-lg border border-line bg-surface-2 px-2 py-1 text-ink">
+            <Select value={gens} onChange={(e) => setGens(Number(e.target.value))} compact>
               {[2, 3, 4, 5, 6, 7, 8].map((g) => (
                 <option key={g} value={g}>
                   {g}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           <Segmented
             value={living}

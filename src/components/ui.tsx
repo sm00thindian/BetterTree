@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import { Link } from 'react-router'
 import { AlertOctagon, AlertTriangle, Info } from 'lucide-react'
 import type { Person, TreeData } from '../lib/model'
@@ -57,6 +57,18 @@ export function Stat({ label, value, hint, icon }: { label: string; value: React
   )
 }
 
+type ButtonVariant = 'primary' | 'secondary' | 'ghost'
+
+/** One look for buttons and for links that act as buttons */
+const buttonClass = (variant: ButtonVariant, grow?: boolean) =>
+  cx(
+    'tap inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50',
+    grow && 'flex-1 justify-center',
+    variant === 'primary' && 'bg-accent text-on-accent shadow-lg shadow-accent/20 hover:bg-accent-strong',
+    variant === 'secondary' && 'border border-line bg-surface-2 hover:bg-surface-3',
+    variant === 'ghost' && 'text-muted hover:bg-surface-2 hover:text-ink',
+  )
+
 export function Button({
   children,
   onClick,
@@ -68,7 +80,7 @@ export function Button({
 }: {
   children: ReactNode
   onClick?: () => void
-  variant?: 'primary' | 'secondary' | 'ghost'
+  variant?: ButtonVariant
   disabled?: boolean
   title?: string
   type?: 'button' | 'submit'
@@ -76,22 +88,24 @@ export function Button({
   grow?: boolean
 }) {
   return (
-    <button
-      type={type}
-      title={title}
-      disabled={disabled}
-      onClick={onClick}
-      className={cx(
-        'tap inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50',
-        grow && 'flex-1 justify-center',
-        variant === 'primary' && 'bg-accent text-on-accent shadow-lg shadow-accent/20 hover:bg-accent-strong',
-        variant === 'secondary' && 'border border-line bg-surface-2 hover:bg-surface-3',
-        variant === 'ghost' && 'text-muted hover:bg-surface-2 hover:text-ink',
-      )}
-    >
+    <button type={type} title={title} disabled={disabled} onClick={onClick} className={buttonClass(variant, grow)}>
       {children}
     </button>
   )
+}
+
+/** A link to another page that looks like a Button */
+export function ButtonLink({ to, children, variant = 'secondary', title }: { to: string; children: ReactNode; variant?: ButtonVariant; title?: string }) {
+  return (
+    <Link to={to} title={title} className={buttonClass(variant)}>
+      {children}
+    </Link>
+  )
+}
+
+/** A native select in the app's style. `compact` suits dense toolbars; `className` is for width and spacing only. */
+export function Select({ compact, className, ...props }: ComponentProps<'select'> & { compact?: boolean }) {
+  return <select {...props} className={cx('tap rounded-xl border border-line bg-surface-2 px-2.5 text-sm text-ink', compact ? 'h-8' : 'h-9', className)} />
 }
 
 export function Segmented<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { value: T; label: ReactNode }[] }) {

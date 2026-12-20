@@ -23,7 +23,7 @@ import { RULES } from '../lib/quality'
 import { surnameSummary, type WikiSummary } from '../lib/wiki'
 import { localHistory, type LocalEvent } from '../lib/localhistory'
 import { parseDetailPairs } from '../lib/text'
-import { Avatar, Badge, Button, Card, Empty, Meter, PersonChip, SeverityBadge, cx } from '../components/ui'
+import { Avatar, Badge, Button, ButtonLink, Card, Empty, Meter, PersonChip, SeverityBadge, cx } from '../components/ui'
 import { LifeMap } from '../components/LifeMap'
 import { FindingDetail } from '../components/Finding'
 import { cameFrom, lastPeopleSearch } from '../components/navHistory'
@@ -249,9 +249,9 @@ export function PersonPage() {
           <div className="flex flex-col items-end gap-3">
             <Meter value={completenessById[p.id] ?? 0} />
             <div className="flex flex-wrap gap-2">
-              <Link to={`/tree/${p.id}`} className="inline-flex items-center gap-2 rounded-xl border border-line bg-surface-2 px-3.5 py-2 text-sm font-medium hover:bg-surface-3">
+              <ButtonLink to={`/tree/${p.id}`}>
                 <GitFork size={15} /> Tree
-              </Link>
+              </ButtonLink>
               {homeId !== p.id && (
                 <Button onClick={() => setHomeId(p.id)} title="Make this person the home person for relationships and heritage">
                   <Home size={15} /> Set as home

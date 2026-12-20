@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { CheckCheck, CheckCircle2, Circle, Download, MapPinOff, Undo2, X } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
-import { Button, Card, PageHeader, PersonChip, Segmented, SeverityBadge, cx } from '../components/ui'
+import { Button, Card, PageHeader, PersonChip, Segmented, SeverityBadge, cx, Select } from '../components/ui'
 import { FindingDetail, useFindingPeople } from '../components/Finding'
 import { RULES, openCounts, openSummary, placeVariants, type Issue, type RuleId, type Severity } from '../lib/quality'
 
@@ -86,14 +86,14 @@ export function ReviewPage() {
         <div className="min-w-0 space-y-4">
           <Card title="Checks" subtitle={openSummary(open)}>
             {/* Below xl the list of findings sits under this card, so a compact picker keeps it in reach */}
-            <select value={rule} onChange={(e) => setRule(e.target.value as RuleId | 'all')} aria-label="Check" className="w-full rounded-lg border border-line bg-surface-2 px-2 py-2 text-sm xl:hidden">
+            <Select value={rule} onChange={(e) => setRule(e.target.value as RuleId | 'all')} aria-label="Check" className="w-full xl:hidden">
               <option value="all">All checks ({open.total})</option>
               {ruleOrder.map((r) => (
                 <option key={r} value={r}>
                   {RULES[r].label} ({counts.get(r)!.open})
                 </option>
               ))}
-            </select>
+            </Select>
             <div className="hidden xl:block" data-checks>
               <button onClick={() => setRule('all')} aria-pressed={rule === 'all'} className={cx('tap mb-1 flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-sm', rule === 'all' ? 'bg-accent-soft text-accent-strong' : 'hover:bg-surface-2')}>
                 All checks <span className="tabular-nums">{open.total}</span>
@@ -110,12 +110,12 @@ export function ReviewPage() {
             </div>
           </Card>
           <Card title="Filters">
-            <select value={severity} onChange={(e) => setSeverity(e.target.value as Severity | 'all')} aria-label="Severity" className="mb-3 w-full rounded-lg border border-line bg-surface-2 px-2 py-1.5 text-sm">
+            <Select value={severity} onChange={(e) => setSeverity(e.target.value as Severity | 'all')} aria-label="Severity" className="mb-3 w-full">
               <option value="all">All severities</option>
               <option value="critical">Critical</option>
               <option value="warning">Warning</option>
               <option value="info">Info</option>
-            </select>
+            </Select>
             <label className="flex items-center gap-2 text-sm text-muted">
               <input type="checkbox" checked={showReviewed} onChange={(e) => setShowReviewed(e.target.checked)} className="accent-[var(--accent)]" />
               Show reviewed

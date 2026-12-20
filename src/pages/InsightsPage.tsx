@@ -17,7 +17,7 @@ import {
 import { Link } from 'react-router'
 import { Medal } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
-import { Card, ChartTooltip, PageHeader, PersonChip, SERIES, Segmented, Stat, cx } from '../components/ui'
+import { Card, ChartTooltip, PageHeader, PersonChip, SERIES, Segmented, Stat, cx, Select } from '../components/ui'
 import { HeritageBar } from '../components/HeritageBar'
 import {
   century,
@@ -612,20 +612,20 @@ function Correlations() {
       >
         {/* Axis pickers sit on their own row so the title never gets squeezed */}
         <div className="mb-3 flex flex-wrap gap-2 text-sm">
-          <select value={yKey} onChange={(e) => setY(e.target.value as keyof PersonFeatures)} className="h-9 min-w-0 max-w-full rounded-lg border border-line bg-surface-2 px-2">
+          <Select value={yKey} onChange={(e) => setY(e.target.value as keyof PersonFeatures)} className="min-w-0 max-w-full">
             {FEATURES.map((f) => (
               <option key={f.key} value={f.key}>
                 Y: {f.label}
               </option>
             ))}
-          </select>
-          <select value={xKey} onChange={(e) => setX(e.target.value as keyof PersonFeatures)} className="h-9 min-w-0 max-w-full rounded-lg border border-line bg-surface-2 px-2">
+          </Select>
+          <Select value={xKey} onChange={(e) => setX(e.target.value as keyof PersonFeatures)} className="min-w-0 max-w-full">
             {FEATURES.map((f) => (
               <option key={f.key} value={f.key}>
                 X: {f.label}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
         <div className="h-[420px]">
           <ResponsiveContainer>
