@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
-import { ArrowLeft, ArrowRight, ExternalLink, FileArchive, Globe2, KeyRound, Loader2, Lock, Sparkles, UploadCloud } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, ArrowRight, ExternalLink, FileArchive, Globe2, KeyRound, Loader2, Lock, Sparkles, UploadCloud } from 'lucide-react'
 import { useTree } from '../state/TreeContext'
 import type { ImportMessage } from '../workers/import.worker'
 import { newTreeId } from '../lib/storage'
@@ -175,12 +175,20 @@ export function ImportPage() {
                 </div>
                 <div className="mt-3 text-lg font-semibold">Open your own RootsMagic backup</div>
                 <div className="mt-1 max-w-xs text-sm text-muted">Drop a .rmbackup here or tap to choose one. It’s read on this device and never uploaded.</div>
-                <div className="mt-2 text-xs text-muted">No account or sign-up. New to this? See the three steps below.</div>
+                {error ? (
+                  <div role="alert" className="mt-3 flex max-w-sm items-start gap-2 rounded-xl border border-critical/40 bg-critical/10 p-3 text-left text-sm">
+                    <AlertTriangle size={16} className="mt-0.5 shrink-0 text-critical" />
+                    <span>
+                      {error} <span className="text-muted">Drop or choose another file to try again.</span>
+                    </span>
+                  </div>
+                ) : (
+                  <div className="mt-2 text-xs text-muted">No account or sign-up. New to this? See the three steps below.</div>
+                )}
               </>
             )}
           </label>
         </div>
-        {error && <div className="mt-4 rounded-xl border border-critical/40 bg-critical/10 p-3 text-sm">{error}</div>}
 
         {trees.length > 0 && (
           <div className="mt-8">

@@ -4,7 +4,7 @@ import { Link } from 'react-router'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { ArrowRight, BookOpen, CalendarHeart, Camera, GitFork, Globe2, Hourglass, MapPin, Share2, Users } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
-import { Card, ChartTooltip, Meter, PageHeader, PersonChip, SeverityBadge, Stat, SERIES } from '../components/ui'
+import { ButtonLink, Card, ChartTooltip, Meter, PageHeader, PersonChip, SeverityBadge, Stat, SERIES } from '../components/ui'
 import { HeritageBar } from '../components/HeritageBar'
 import { SetupChecklist } from '../components/SetupChecklist'
 import { InstallHint } from '../components/InstallHint'
@@ -68,14 +68,14 @@ export function Overview() {
         actions={
           <div className="flex flex-wrap gap-2">
             {home && (
-              <Link to={`/tree/${home.id}`} className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-medium text-on-accent shadow-lg shadow-accent/20 hover:bg-accent-strong">
+              <ButtonLink to={`/tree/${home.id}`} variant="primary">
                 <GitFork size={16} /> Open tree
-              </Link>
+              </ButtonLink>
             )}
             {activeMeta?.source === 'local' && (
-              <Link to="/trees" className="inline-flex items-center gap-2 rounded-xl border border-line bg-surface px-4 py-2 text-sm font-medium hover:border-accent/60">
+              <ButtonLink to="/trees">
                 <Share2 size={16} /> Share with family
-              </Link>
+              </ButtonLink>
             )}
           </div>
         }

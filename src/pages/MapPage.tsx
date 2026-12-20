@@ -4,7 +4,7 @@ import { CircleMarker, MapContainer, Polyline, Tooltip as LTooltip } from 'react
 import { ExternalLink, Loader2, MapPinned, Pause, Play, Route, X } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
 import { BaseTiles, FitBounds } from '../components/MapBits'
-import { Badge, Button, Card, PageHeader, PersonChip, Segmented, cx } from '../components/ui'
+import { Badge, Button, Card, PageHeader, PersonChip, Segmented, cx, Select } from '../components/ui'
 import { birthDate, fatherOf, motherOf } from '../lib/tree'
 import { haversineKm, mean } from '../lib/stats'
 import { placeSummary, type WikiSummary } from '../lib/wiki'
@@ -213,11 +213,11 @@ export function MapPage() {
             <input type="range" min={years[0]} max={years[1]} step={10} value={until} onChange={(e) => setUntil(Number(e.target.value))} className="flex-1 accent-[var(--accent)]" />
             <span className="w-12 font-display text-lg font-semibold tabular-nums">{until}</span>
             {mode === 'places' && (
-              <select value={type} onChange={(e) => setType(e.target.value as typeof type)} className="rounded-lg border border-line bg-surface-2 px-2 py-1">
+              <Select value={type} onChange={(e) => setType(e.target.value as typeof type)} compact>
                 {EVENT_TYPES.map((t) => (
                   <option key={t}>{t}</option>
                 ))}
-              </select>
+              </Select>
             )}
           </div>
           {mode === 'migration' && (

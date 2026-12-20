@@ -196,6 +196,24 @@ test('search: finds places, surnames, sources and pages, and remembers recent pr
   await expect(page.getByRole('dialog', { name: 'Search' })).toBeHidden()
 })
 
+test('landing: a file that is not a backup is explained inside the drop zone', async ({ page }) => {
+  await page.goto('/')
+  await page.locator('input[type=file]').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') })
+  const zone = page.locator('label', { hasText: 'Open your own RootsMagic backup' })
+  await expect(zone.getByRole('alert')).toContainText('Choose a RootsMagic backup')
+})
+
+test('people: each row keeps its relationship on one line', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'phone', 'phones show cards instead of the table')
+  await importFixture(page)
+  await openNav(page, 'People')
+  const rows = page.locator('tbody tr')
+  await expect(rows.first()).toBeVisible()
+  const heights = await rows.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().height)))
+  expect(new Set(heights).size).toBe(1)
+  await expect(page.getByRole('img', { name: 'Direct ancestor' }).first()).toBeVisible()
+})
+
 test('tree: arrow keys move between relatives and Enter selects', async ({ page }) => {
   await importFixture(page)
   await openNav(page, 'Family tree')

@@ -1,9 +1,9 @@
 import { useMemo } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { ArrowDownUp, Download, Search } from 'lucide-react'
+import { ArrowDownUp, Download, GitCommitVertical, Search } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
 import { liveSearchParams, useUrlText } from '../components/urlState'
-import { Avatar, Badge, Button, Meter, PageHeader, PersonChip, cx } from '../components/ui'
+import { Avatar, Badge, Button, Meter, PageHeader, PersonChip, cx, Select } from '../components/ui'
 import { ancestorsOf, birthDate, birthOf, deathDate, deathOf, isLikelyLiving, lifespanLabel, relationship, searchPeople } from '../lib/tree'
 import { century, countBy } from '../lib/stats'
 
@@ -111,22 +111,22 @@ export function PeoplePage() {
             }}
             placeholder="Filter by name or year" aria-label="Filter by name or year" className="h-9 flex-1 bg-transparent text-sm placeholder:text-faint" />
         </div>
-        <select value={surname} onChange={(e) => setParam('surname', e.target.value)} className="h-9 min-w-0 max-w-full rounded-xl border border-line bg-surface-2 px-3 text-sm">
+        <Select value={surname} onChange={(e) => setParam('surname', e.target.value)} className="min-w-0 max-w-full">
           <option value="">All surnames</option>
           {surnames.map((s) => (
             <option key={s.name} value={s.name}>
               {s.name} ({s.value})
             </option>
           ))}
-        </select>
-        <select value={centuryFilter} onChange={(e) => setParam('century', e.target.value)} className="h-9 rounded-xl border border-line bg-surface-2 px-3 text-sm">
+        </Select>
+        <Select value={centuryFilter} onChange={(e) => setParam('century', e.target.value)}>
           <option value="">Any century</option>
           {centuries.map((c) => (
             <option key={c} value={c}>
               Born {c}s
             </option>
           ))}
-        </select>
+        </Select>
         <div className="flex flex-wrap gap-1">
           {[
             ['all', 'Everyone'],
@@ -141,11 +141,11 @@ export function PeoplePage() {
         </div>
         <label className="ml-auto flex items-center gap-2 text-sm text-muted">
           <ArrowDownUp size={14} />
-          <select value={sort} onChange={(e) => setParam('sort', e.target.value === 'birth' ? '' : e.target.value)} aria-label="Sort by" className="h-9 rounded-xl border border-line bg-surface-2 px-2 text-ink">
+          <Select value={sort} onChange={(e) => setParam('sort', e.target.value === 'birth' ? '' : e.target.value)} aria-label="Sort by">
             <option value="birth">Birth date</option>
             <option value="name">Surname</option>
             <option value="complete">Least complete</option>
-          </select>
+          </Select>
         </label>
       </div>
 
@@ -182,7 +182,15 @@ export function PeoplePage() {
       </ul>
 
       <div className="card hidden overflow-x-auto md:block">
-        <table className="w-full min-w-[900px] text-sm">
+        {/* Fixed columns: a long name or place is cut inside its cell instead of pushing later columns off screen */}
+        <table className="w-full min-w-[980px] table-fixed text-sm">
+          <colgroup>
+            <col />
+            <col className="w-[19%]" />
+            <col className="w-[19%]" />
+            <col className="w-[21%]" />
+            <col className="w-[13.5rem]" />
+          </colgroup>
           <thead>
             <tr className="border-b border-line text-left text-xs uppercase tracking-wider text-muted">
               <th className="px-4 py-3 font-medium">Person</th>
@@ -208,7 +216,7 @@ export function PeoplePage() {
                     {!hidden && (
                       <>
                         <div>{bd?.display || <span className="text-faint">—</span>}</div>
-                        <div className="max-w-[16rem] truncate text-xs text-muted">{tree.places[b?.placeId ?? -1]?.name}</div>
+                        <div className="truncate text-xs text-muted" title={tree.places[b?.placeId ?? -1]?.name}>{tree.places[b?.placeId ?? -1]?.name}</div>
                       </>
                     )}
                   </td>
@@ -216,13 +224,22 @@ export function PeoplePage() {
                     {!hidden && (
                       <>
                         <div>{dd?.display || <span className="text-faint">{isLikelyLiving(tree, p) ? 'Living' : '—'}</span>}</div>
-                        <div className="max-w-[16rem] truncate text-xs text-muted">{tree.places[d?.placeId ?? -1]?.name}</div>
+                        <div className="truncate text-xs text-muted" title={tree.places[d?.placeId ?? -1]?.name}>{tree.places[d?.placeId ?? -1]?.name}</div>
                       </>
                     )}
                   </td>
                   <td className="px-4 py-2 text-muted">
-                    {rels.get(p.id) ?? '—'}
-                    {ancestors.has(p.id) && <span className="ml-2"><Badge tone="accent">Direct</Badge></span>}
+                    {/* One line per row: long relationships are cut with the full text on hover */}
+                    <div className="flex items-center gap-1.5">
+                      <span className="min-w-0 truncate" title={rels.get(p.id)}>
+                        {rels.get(p.id) ?? '—'}
+                      </span>
+                      {ancestors.has(p.id) && (
+                        <span role="img" aria-label="Direct ancestor" title="Direct ancestor" className="shrink-0 text-accent-strong">
+                          <GitCommitVertical size={15} />
+                        </span>
+                      )}
+                    </div>
                   </td>
                   <td className="px-4 py-2">
                     <div className="flex items-center gap-3">

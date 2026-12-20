@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router'
 import { liveSearchParams } from '../components/urlState'
 import { Search } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
-import { Empty, PageHeader, cx } from '../components/ui'
+import { Empty, PageHeader, cx, Select } from '../components/ui'
 import { CATEGORY_INFO, MediaLightbox, MediaTile, describeMedia, mediaTitle, type MediaContext } from '../components/MediaViewer'
 import type { Media } from '../lib/model'
 
@@ -107,12 +107,12 @@ export function MediaPage() {
         </div>
         <label className="flex items-center gap-2 text-sm text-muted">
           Group by
-          <select value={groupBy} onChange={(e) => setGroupBy(e.target.value as GroupBy)} className="h-10 rounded-xl border border-line bg-surface-2 px-2 text-ink">
+          <Select value={groupBy} onChange={(e) => setGroupBy(e.target.value as GroupBy)}>
             <option value="none">Nothing (by year)</option>
             <option value="person">Person</option>
             <option value="source">Source</option>
             <option value="decade">Decade</option>
-          </select>
+          </Select>
         </label>
       </div>
 
