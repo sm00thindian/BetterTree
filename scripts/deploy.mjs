@@ -15,7 +15,7 @@
 import { execFileSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { unzipSync } from 'fflate'
 
@@ -34,28 +34,60 @@ if (args.includes('--list')) {
   process.exit(0)
 }
 
+// Check every argument before changing anything, so a mistake can't leave the site half-updated
+const fail = (msg) => {
+  console.error(`\n${msg}\nNothing was changed and nothing was published.`)
+  process.exit(1)
+}
+const removals = []
+const packs = []
 for (let i = 0; i < args.length; i++) {
-  if (args[i] === '--remove') {
+  const arg = args[i]
+  if (arg === '--dry-run') continue
+  if (arg === '--remove') {
     const id = args[++i]
-    if (!id || !/^[a-z0-9]+$/.test(id) || !existsSync(join(treesDir, id))) throw new Error(`No published tree "${id}"`)
-    rmSync(join(treesDir, id), { recursive: true })
-    console.log(`Removed ${id}`)
-  } else if (args[i].endsWith('.zip')) {
-    const files = unzipSync(readFileSync(resolve(args[i])))
-    const packIds = new Set(Object.keys(files).map((f) => f.split('/')[0]))
+    if (!id || !/^[a-z0-9]+$/.test(id) || !existsSync(join(treesDir, id))) fail(`No published tree "${id ?? ''}". Published now: ${ids().join(', ') || 'none'}.`)
+    removals.push(id)
+  } else if (arg.startsWith('--')) {
+    fail(`Unknown option ${arg}.`)
+  } else if (/\.(rmbackup|rmtree|rmgc)$/i.test(arg)) {
+    fail(
+      `"${basename(arg)}" is a RootsMagic file, not a BetterTree pack.\n` +
+        'A backup is not encrypted, so it is never published as it is. Instead:\n' +
+        '  1. Open the backup in BetterTree (Trees & sharing, then add a tree).\n' +
+        '  2. On that page, create a shareable pack with a passcode. It downloads a bettertree-pack-….zip.\n' +
+        '  3. Run: npm run deploy -- <that .zip>',
+    )
+  } else if (!/\.zip$/i.test(arg)) {
+    fail(`"${basename(arg)}" is not a pack. Packs are the bettertree-pack-….zip files made under Trees & sharing.`)
+  } else if (!existsSync(resolve(arg))) {
+    fail(`File not found: ${arg}`)
+  } else {
+    const files = unzipSync(readFileSync(resolve(arg)))
+    const packIds = [...new Set(Object.keys(files).map((f) => f.split('/')[0]))]
     for (const id of packIds) {
-      if (!/^[a-z0-9]{6,32}$/.test(id)) throw new Error(`Unexpected folder "${id}" in ${args[i]}`)
+      if (!/^[a-z0-9]{6,32}$/.test(id)) fail(`Unexpected folder "${id}" in ${basename(arg)}. Is this a BetterTree pack?`)
       const manifest = files[`${id}/manifest.json`]
-      if (!manifest || JSON.parse(new TextDecoder().decode(manifest)).v !== 1) throw new Error(`${args[i]} is not a BetterTree pack`)
-      rmSync(join(treesDir, id), { recursive: true, force: true })
-      for (const [name, data] of Object.entries(files)) {
-        if (!name.startsWith(`${id}/`) || name.endsWith('/')) continue
-        if (name.includes('..')) throw new Error(`Unsafe path ${name}`)
-        mkdirSync(dirname(join(treesDir, name)), { recursive: true })
-        writeFileSync(join(treesDir, name), data)
-      }
-      console.log(`Added tree ${id} from ${args[i]}`)
+      if (!manifest || JSON.parse(new TextDecoder().decode(manifest)).v !== 1) fail(`${basename(arg)} is not a BetterTree pack.`)
+      if (Object.keys(files).some((name) => name.includes('..'))) fail(`Unsafe path in ${basename(arg)}.`)
     }
+    packs.push({ name: basename(arg), files, packIds })
+  }
+}
+
+for (const id of removals) {
+  rmSync(join(treesDir, id), { recursive: true })
+  console.log(`Removed ${id}`)
+}
+for (const { name: packName, files, packIds } of packs) {
+  for (const id of packIds) {
+    rmSync(join(treesDir, id), { recursive: true, force: true })
+    for (const [name, data] of Object.entries(files)) {
+      if (!name.startsWith(`${id}/`) || name.endsWith('/')) continue
+      mkdirSync(dirname(join(treesDir, name)), { recursive: true })
+      writeFileSync(join(treesDir, name), data)
+    }
+    console.log(`Added tree ${id} from ${packName}`)
   }
 }
 
