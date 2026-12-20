@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { ExternalLink, Search } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
 import { Badge, Card, PageHeader, PersonChip, Stat } from '../components/ui'
@@ -7,7 +8,10 @@ import type { Person } from '../lib/model'
 
 export function SourcesPage() {
   const { tree, isHidden } = useLoadedTree()
-  const [q, setQ] = useState('')
+  // The search text lives in the URL, so search results can link straight to a source
+  const [params, setParams] = useSearchParams()
+  const q = params.get('q') ?? ''
+  const setQ = (v: string) => setParams(v ? { q: v } : {}, { replace: true })
   const [openId, setOpenId] = useState<number>()
 
   // citationId → people it supports (directly or through their events)

@@ -68,7 +68,7 @@ export function TimelinePage() {
   return (
     <>
       <PageHeader
-        title="Lifelines"
+        title="Timeline"
         subtitle="Overlapping lives across the generations, set against the events that shaped them"
         actions={
           <Segmented

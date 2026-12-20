@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { CircleMarker, MapContainer, Polyline, Tooltip as LTooltip } from 'react-leaflet'
 import { ExternalLink, Loader2, MapPinned, Pause, Play, Route, X } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
@@ -28,7 +29,11 @@ export function MapPage() {
     return [Math.floor(Math.min(...ys) / 10) * 10, Math.ceil(Math.max(...ys) / 10) * 10]
   }, [tree])
   const [until, setUntil] = useState(years[1])
-  const [selected, setSelected] = useState<number>()
+  // The open place lives in the URL, so search results can link to it and Back returns to it
+  const [params, setParams] = useSearchParams()
+  const selectedParam = Number(params.get('place'))
+  const selected = tree.places[selectedParam] ? selectedParam : undefined
+  const setSelected = (id?: number) => setParams(id ? { place: String(id) } : {}, { replace: true })
 
   const placeIds = Object.keys(tree.places).length
   const located = Object.values(geo.byPlace).filter(Boolean).length
@@ -109,7 +114,7 @@ export function MapPage() {
   return (
     <>
       <PageHeader
-        title="Family geography"
+        title="Map"
         subtitle="Where your family lived, moved, and put down roots"
         actions={
           <Segmented

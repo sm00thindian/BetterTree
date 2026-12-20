@@ -16,7 +16,7 @@ export function TreesPage() {
   return (
     <>
       <PageHeader
-        title="Trees"
+        title="Trees & sharing"
         subtitle="Trees saved on this device. Shared trees came from this site with a passcode; your own were imported from a backup file."
         actions={
           <Button variant="primary" onClick={() => navigate('/import')}>
