@@ -65,6 +65,28 @@ export const RULES: Record<RuleId, { label: string; severity: Severity; hint: st
   'place-variant': { label: 'Place spelling variants', severity: 'info', hint: 'The same locality is spelled several ways.' },
 }
 
+/**
+ * Open (not yet reviewed) findings, split the way the UI talks about them:
+ * critical and warning findings are things "to fix"; info findings are "suggestions".
+ */
+export function openCounts(issues: Issue[], reviewed: ReadonlySet<string>) {
+  const out = { critical: 0, warning: 0, info: 0, toFix: 0, suggestions: 0, total: 0 }
+  for (const i of issues) {
+    if (reviewed.has(i.id)) continue
+    out[i.severity]++
+    out.total++
+  }
+  out.toFix = out.critical + out.warning
+  out.suggestions = out.info
+  return out
+}
+
+/** "29 to fix · 101 suggestions", the one wording used for finding counts. */
+export function openSummary(c: { toFix: number; suggestions: number }) {
+  if (!c.toFix && !c.suggestions) return 'Nothing open'
+  return `${c.toFix.toLocaleString()} to fix · ${c.suggestions.toLocaleString()} suggestion${c.suggestions === 1 ? '' : 's'}`
+}
+
 const LIFE_AFTER_DEATH_OK = new Set(['Burial', 'Probate', 'Cremation', 'Obituary', 'Will', 'Memorial'])
 
 function normName(p: Person) {

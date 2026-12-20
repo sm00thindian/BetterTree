@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useLocation, useParams } from 'react-router'
 import { BookOpen, CheckCircle2, Circle, ExternalLink, GitFork, Globe2, Home, Landmark, Loader2, MapPin, ScrollText, Sparkles } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
 import { MediaLightbox, MediaTile, describeMedia } from '../components/MediaViewer'
@@ -40,6 +40,7 @@ interface TimelineItem {
 
 export function PersonPage() {
   const { id } = useParams()
+  const { hash } = useLocation()
   const { tree, homeId, setHomeId, completenessById, issues, reviewed, toggleReviewed, isHidden, displayName, countryOf, geo } = useLoadedTree()
   const p = tree.people[Number(id)]
   const [showHistory, setShowHistory] = useState(true)
@@ -60,9 +61,10 @@ export function PersonPage() {
     return out.slice(0, 4)
   }, [p, tree, geo.byPlace])
 
+  // HashRouter keeps the in-page anchor in the router location, not window.location.hash
   useEffect(() => {
-    if (location.hash === '#issues') document.getElementById('issues')?.scrollIntoView({ behavior: 'smooth' })
-  }, [id])
+    if (hash === '#issues') document.getElementById('issues')?.scrollIntoView({ behavior: 'smooth' })
+  }, [id, hash])
 
   const timeline = useMemo(() => {
     if (!p) return []
@@ -296,7 +298,7 @@ export function PersonPage() {
             })}
           </Card>
 
-          <div id="issues">
+          <div id="issues" className="scroll-mt-20">
             <Card title="Review findings" subtitle={myIssues.length ? `${myIssues.length} for this person` : undefined}>
               {myIssues.length ? (
                 <ul className="space-y-2">

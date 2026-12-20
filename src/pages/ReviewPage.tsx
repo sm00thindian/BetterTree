@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { CheckCircle2, Circle, Download, MapPinOff } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
 import { Button, Card, PageHeader, PersonChip, SeverityBadge, cx } from '../components/ui'
-import { RULES, placeVariants, type RuleId, type Severity } from '../lib/quality'
+import { RULES, openCounts, openSummary, placeVariants, type RuleId, type Severity } from '../lib/quality'
 
 export function ReviewPage() {
   const { tree, issues, reviewed, toggleReviewed, isHidden } = useLoadedTree()
@@ -38,6 +38,7 @@ export function ReviewPage() {
   }
 
   const ruleOrder = (Object.keys(RULES) as RuleId[]).filter((r) => counts.has(r))
+  const open = openCounts(issues, reviewed)
 
   return (
     <>
@@ -51,10 +52,10 @@ export function ReviewPage() {
         }
       />
       <div className="grid gap-4 xl:grid-cols-[300px_1fr]">
-        <div className="space-y-4">
-          <Card title="Checks">
+        <div className="min-w-0 space-y-4">
+          <Card title="Checks" subtitle={openSummary(open)}>
             <button onClick={() => setRule('all')} className={cx('mb-1 flex w-full justify-between rounded-lg px-2 py-1.5 text-sm', rule === 'all' ? 'bg-accent-soft text-accent-strong' : 'hover:bg-surface-2')}>
-              All checks <span className="tabular-nums">{issues.filter((i) => !reviewed.has(i.id)).length}</span>
+              All checks <span className="tabular-nums">{open.total}</span>
             </button>
             {ruleOrder.map((r) => (
               <button key={r} onClick={() => setRule(r)} className={cx('flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-sm', rule === r ? 'bg-accent-soft text-accent-strong' : 'hover:bg-surface-2')} title={RULES[r].hint}>
@@ -80,25 +81,28 @@ export function ReviewPage() {
           </Card>
         </div>
 
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           {rule !== 'all' && <p className="text-sm text-muted">{RULES[rule].hint}</p>}
           <div className="card divide-y divide-line">
             {list.slice(0, limit).map((i) => {
               const done = reviewed.has(i.id)
               return (
-                <div key={i.id} className={cx('flex items-center gap-3 px-4 py-2', done && 'opacity-50')}>
-                  <button onClick={() => toggleReviewed(i.id)} className="text-muted hover:text-teal" title={done ? 'Mark as open' : 'Mark as reviewed'} aria-label={done ? 'Mark as open' : 'Mark as reviewed'}>
+                <div key={i.id} className={cx('flex items-start gap-3 px-4 py-2 sm:items-center', done && 'opacity-50')}>
+                  <button onClick={() => toggleReviewed(i.id)} className="mt-2 shrink-0 text-muted hover:text-teal sm:mt-0" title={done ? 'Mark as open' : 'Mark as reviewed'} aria-label={done ? 'Mark as open' : 'Mark as reviewed'}>
                     {done ? <CheckCircle2 size={19} className="text-teal" /> : <Circle size={19} />}
                   </button>
-                  <div className="w-64 min-w-0 shrink-0">
-                    <PersonChip person={tree.people[i.personId]} size={30} />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2 text-sm">
-                      <span className="font-medium">{RULES[i.rule].label}</span>
-                      <SeverityBadge severity={i.severity} />
+                  {/* Stacked on phones, side by side from sm up */}
+                  <div className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-3">
+                    <div className="min-w-0 sm:w-64 sm:shrink-0">
+                      <PersonChip person={tree.people[i.personId]} size={30} />
                     </div>
-                    <div className="truncate text-sm text-muted">{isHidden(tree.people[i.personId]) ? '' : i.message}</div>
+                    <div className="min-w-0 flex-1 pb-1 pl-1.5 sm:pb-0 sm:pl-0">
+                      <div className="flex flex-wrap items-center gap-2 text-sm">
+                        <span className="font-medium">{RULES[i.rule].label}</span>
+                        <SeverityBadge severity={i.severity} />
+                      </div>
+                      <div className="truncate text-sm text-muted">{isHidden(tree.people[i.personId]) ? '' : i.message}</div>
+                    </div>
                   </div>
                 </div>
               )
