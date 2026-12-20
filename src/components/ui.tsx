@@ -5,6 +5,7 @@ import type { Person, TreeData } from '../lib/model'
 import type { Severity } from '../lib/quality'
 import { lifespanLabel } from '../lib/tree'
 import { useLoadedTree, useMediaUrl } from '../state/TreeContext'
+import { useDocumentTitle } from './useDocumentTitle'
 
 export const SERIES = Array.from({ length: 8 }, (_, i) => `var(--series-${i + 1})`)
 
@@ -12,7 +13,9 @@ export function cx(...c: (string | false | null | undefined)[]) {
   return c.filter(Boolean).join(' ')
 }
 
-export function PageHeader({ title, subtitle, actions }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode }) {
+/** Page heading. It also names the browser tab: `tabTitle` when given, otherwise a plain-text `title`. */
+export function PageHeader({ title, subtitle, actions, tabTitle }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; tabTitle?: string }) {
+  useDocumentTitle(tabTitle ?? (typeof title === 'string' ? title : undefined))
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div>

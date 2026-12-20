@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Link, useLocation, useParams } from 'react-router'
-import { BookOpen, CheckCircle2, ChevronDown, Circle, ExternalLink, GitFork, Globe2, Home, Landmark, Loader2, MapPin, ScrollText, Sparkles } from 'lucide-react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
+import { ArrowLeft, BookOpen, CheckCircle2, ChevronDown, Circle, ExternalLink, GitFork, Globe2, Home, Landmark, Loader2, MapPin, ScrollText, Sparkles } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
 import { MediaLightbox, MediaTile, describeMedia } from '../components/MediaViewer'
 import type { Citation, Media, Person, TreeEvent } from '../lib/model'
@@ -26,6 +26,9 @@ import { parseDetailPairs } from '../lib/text'
 import { Avatar, Badge, Button, Card, Empty, Meter, PersonChip, SeverityBadge, cx } from '../components/ui'
 import { LifeMap } from '../components/LifeMap'
 import { FindingDetail } from '../components/Finding'
+import { cameFrom, lastPeopleSearch } from '../components/navHistory'
+import { useDocumentTitle } from '../components/useDocumentTitle'
+import { addRecent } from '../lib/recent'
 
 interface TimelineItem {
   key: string
@@ -46,8 +49,17 @@ interface TimelineItem {
 export function PersonPage() {
   const { id } = useParams()
   const { hash } = useLocation()
-  const { tree, homeId, setHomeId, completenessById, issues, reviewed, toggleReviewed, isHidden, displayName, countryOf, geo } = useLoadedTree()
+  const navigate = useNavigate()
+  const { tree, homeId, setHomeId, completenessById, issues, reviewed, toggleReviewed, isHidden, displayName, countryOf, geo, activeMeta } = useLoadedTree()
   const p = tree.people[Number(id)]
+  const hidden = isHidden(p)
+  // displayName masks a hidden person, so their name never reaches the tab title or history
+  useDocumentTitle(p ? displayName(p) : 'Person not found')
+  // Remember visible profiles for the search palette's "Recently viewed"
+  const treeId = activeMeta?.id
+  useEffect(() => {
+    if (treeId && p && !hidden) addRecent(treeId, p.id)
+  }, [treeId, p, hidden])
   // Off by default so a profile leads with the person's own events; the choice is remembered
   const [showHistory, setShowHistoryState] = useState(() => readPref('lifeHistory', false))
   const setShowHistory = (v: boolean) => {
@@ -96,12 +108,33 @@ export function PersonPage() {
     return items.sort((a, z) => a.sort - z.sort)
   }, [p, tree, countryOf, localEvents, lifePlaces]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!p) return <Empty>Person not found.</Empty>
-  if (isHidden(p))
+  // Returns to the People list as it was left when that is the previous page; otherwise opens it with its last filters
+  const back = (
+    <Link
+      to={{ pathname: '/people', search: lastPeopleSearch() }}
+      onClick={(e) => {
+        if (!cameFrom('/people') || e.metaKey || e.ctrlKey || e.shiftKey) return
+        e.preventDefault()
+        navigate(-1)
+      }}
+      className="tap mb-3 inline-flex items-center gap-1.5 rounded-lg text-sm font-medium text-muted hover:text-ink"
+    >
+      <ArrowLeft size={15} /> People
+    </Link>
+  )
+  if (!p)
     return (
-      <Empty>
-        This person may be living and is hidden. Turn off “Living people hidden” in the sidebar to view.
-      </Empty>
+      <>
+        {back}
+        <Empty>Person not found.</Empty>
+      </>
+    )
+  if (hidden)
+    return (
+      <>
+        {back}
+        <Empty>This person may be living and is hidden. Turn off “Living people hidden” in the sidebar to view.</Empty>
+      </>
     )
 
   function buildTimeline(person: Person): TimelineItem[] {
@@ -187,6 +220,7 @@ export function PersonPage() {
 
   return (
     <>
+      {back}
       <div className="card relative mb-6 overflow-hidden p-6 md:p-8">
         <div className="pointer-events-none absolute inset-0 opacity-60" style={{ background: 'radial-gradient(40rem 16rem at 0% 0%, var(--accent-soft), transparent 70%)' }} />
         <div className="relative flex flex-wrap items-center gap-4 sm:gap-6">

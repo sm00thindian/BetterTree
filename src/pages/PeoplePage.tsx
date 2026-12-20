@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { ArrowDownUp, Download, Search } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
@@ -7,13 +7,17 @@ import { ancestorsOf, birthDate, birthOf, deathDate, deathOf, isLikelyLiving, li
 import { century, countBy } from '../lib/stats'
 
 type SortKey = 'name' | 'birth' | 'complete'
+/** People shown before "Show more" */
+const PAGE = 100
 
 export function PeoplePage() {
   const { tree, homeId, completenessById, issues, reviewed, isHidden, displayName } = useLoadedTree()
   const [params, setParams] = useSearchParams()
-  const [q, setQ] = useState('')
-  const [sort, setSort] = useState<SortKey>('birth')
-  const [limit, setLimit] = useState(100)
+  // Every filter lives in the URL, so Back from a profile returns to the same list
+  const q = params.get('q') ?? ''
+  const sortParam = params.get('sort')
+  const sort: SortKey = sortParam === 'name' || sortParam === 'complete' ? sortParam : 'birth'
+  const limit = Math.max(PAGE, Number(params.get('limit')) || PAGE)
   const surname = params.get('surname') ?? ''
   const centuryFilter = params.get('century') ?? ''
   const scope = params.get('scope') ?? 'all'
@@ -22,8 +26,9 @@ export function PeoplePage() {
     const next = new URLSearchParams(params)
     if (v) next.set(k, v)
     else next.delete(k)
+    // A different filter starts the list from the top again
+    if (k !== 'limit') next.delete('limit')
     setParams(next, { replace: true })
-    setLimit(100)
   }
 
   const ancestors = useMemo(() => (homeId ? ancestorsOf(tree, homeId) : new Map<number, number>()), [tree, homeId])
@@ -96,7 +101,7 @@ export function PeoplePage() {
       <div className="card mb-4 flex flex-wrap items-center gap-3 p-3">
         <div className="field flex min-w-[220px] flex-1 items-center gap-2 rounded-xl border border-line bg-surface-2 px-3">
           <Search size={15} className="text-muted" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter by name or year" aria-label="Filter by name or year" className="h-9 flex-1 bg-transparent text-sm placeholder:text-faint" />
+          <input value={q} onChange={(e) => setParam('q', e.target.value)} placeholder="Filter by name or year" aria-label="Filter by name or year" className="h-9 flex-1 bg-transparent text-sm placeholder:text-faint" />
         </div>
         <select value={surname} onChange={(e) => setParam('surname', e.target.value)} className="h-9 min-w-0 max-w-full rounded-xl border border-line bg-surface-2 px-3 text-sm">
           <option value="">All surnames</option>
@@ -128,7 +133,7 @@ export function PeoplePage() {
         </div>
         <label className="ml-auto flex items-center gap-2 text-sm text-muted">
           <ArrowDownUp size={14} />
-          <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} className="h-9 rounded-xl border border-line bg-surface-2 px-2 text-ink">
+          <select value={sort} onChange={(e) => setParam('sort', e.target.value === 'birth' ? '' : e.target.value)} aria-label="Sort by" className="h-9 rounded-xl border border-line bg-surface-2 px-2 text-ink">
             <option value="birth">Birth date</option>
             <option value="name">Surname</option>
             <option value="complete">Least complete</option>
@@ -230,7 +235,7 @@ export function PeoplePage() {
       </div>
       {rows.length > limit && (
         <div className="mt-3 text-center">
-          <Button variant="ghost" onClick={() => setLimit((l) => l + 200)}>
+          <Button variant="ghost" onClick={() => setParam('limit', String(limit + 200))}>
             Show more ({(rows.length - limit).toLocaleString()} remaining)
           </Button>
         </div>

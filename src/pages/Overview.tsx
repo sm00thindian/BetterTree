@@ -57,6 +57,7 @@ export function Overview() {
   return (
     <>
       <PageHeader
+        tabTitle="Overview"
         title={
           <>
             The <span className="text-gradient">{home?.surname || 'Family'}</span> family

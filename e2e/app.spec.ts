@@ -94,6 +94,75 @@ test('overview: the setup checklist tracks progress and can be dismissed', async
   await expect(checklist).toBeHidden()
 })
 
+test('navigation: profiles sit under People, have a back link and name the tab', async ({ page }) => {
+  await importFixture(page)
+  await expect(page).toHaveTitle('Overview · BetterTree')
+  await openNav(page, 'People')
+  await expect(page).toHaveTitle('People · BetterTree')
+  // Filters are kept in the URL
+  await page.getByLabel('Filter by name or year').fill('ivan')
+  await page.getByLabel('Sort by').selectOption('name')
+  await expect(page).toHaveURL(/q=ivan/)
+  await expect(page).toHaveURL(/sort=name/)
+  await page.locator('main').getByText('Ivan Moss Jr.').filter({ visible: true }).first().click()
+  await expect(page).toHaveTitle('Ivan Moss Jr. · BetterTree')
+  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'People' })).toHaveClass(/text-accent-strong/)
+  // Back to the list as it was left
+  await page.locator('main').getByRole('link', { name: 'People', exact: true }).click()
+  await expect(page.getByLabel('Filter by name or year')).toHaveValue('ivan')
+  await expect(page.getByLabel('Sort by')).toHaveValue('name')
+})
+
+test('navigation: a hidden living person never names the tab', async ({ page }) => {
+  await importFixture(page)
+  await page.goto('/#/person/3')
+  await expect(page).toHaveTitle('Tess Moss · BetterTree')
+  const menu = page.getByRole('button', { name: 'Open menu' })
+  if (await menu.isVisible()) await menu.click()
+  await page.getByRole('button', { name: 'Hide living people' }).click()
+  await expect(page).toHaveTitle('Living person · BetterTree')
+})
+
+test('search: finds places, surnames, sources and pages, and remembers recent profiles', async ({ page }) => {
+  await importFixture(page)
+  await page.goto('/#/person/1')
+  await expect(page.getByRole('heading', { name: 'Ivan Moss Jr.' })).toBeVisible()
+  const open = async () => {
+    await page.keyboard.press('ControlOrMeta+k')
+    await expect(page.getByRole('dialog', { name: 'Search' })).toBeVisible()
+  }
+  const results = page.getByRole('listbox', { name: 'Results' })
+  // Empty: the home person and what was just viewed
+  await open()
+  await expect(results.getByText('Home person')).toBeVisible()
+  await expect(results.getByText('Recently viewed')).toBeVisible()
+  await expect(results.getByRole('option', { name: /Ivan Moss Jr\./ })).toBeVisible()
+  // A place opens on the map
+  await page.getByRole('combobox', { name: 'Search this tree' }).fill('ottawa')
+  await expect(results.getByText('Places')).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/#\/map\?place=1/)
+  await expect(page).toHaveTitle('Map · BetterTree')
+  // A source opens the Sources list filtered to it
+  await open()
+  await page.getByRole('combobox', { name: 'Search this tree' }).fill('census')
+  await results.getByRole('option', { name: /1911 Census of Canada/ }).click()
+  await expect(page.getByLabel('Search sources')).toHaveValue('1911 Census of Canada')
+  // A surname filters People, and a page name goes to the page
+  await open()
+  await page.getByRole('combobox', { name: 'Search this tree' }).fill('moss')
+  await results.getByRole('option', { name: /^Moss/ }).click()
+  await expect(page).toHaveURL(/#\/people\?surname=Moss/)
+  await open()
+  await page.getByRole('combobox', { name: 'Search this tree' }).fill('timel')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { name: 'Timeline' })).toBeVisible()
+  // Escape closes it
+  await open()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog', { name: 'Search' })).toBeHidden()
+})
+
 test('tree: selecting a person offers to re-center or open their profile', async ({ page }) => {
   await importFixture(page)
   await openNav(page, 'Family tree')
