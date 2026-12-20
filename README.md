@@ -104,3 +104,15 @@ Things to know:
 ## Tech
 
 React 19, TypeScript, Vite, Tailwind CSS v4, sql.js (SQLite in WebAssembly), fflate, d3-hierarchy and d3-zoom, Recharts, Leaflet, idb-keyval.
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md), and please never attach real family data.
+
+## License
+
+BetterTree is licensed under the [Apache License 2.0](LICENSE). Copyright 2026 BetterTree Contributors; see [NOTICE](NOTICE).
+
+The built site bundles third-party software and fonts under their own licenses. `npm run build` collects their notices into `THIRD-PARTY-LICENSES.txt`, which is served with the site. Most are MIT, ISC, BSD or the Open Font License. One, the `react-leaflet` map component, is under the [Hippocratic License 2.1](https://firstdonoharm.dev/version/2/1/license/), which adds conditions on use that Apache 2.0 does not. If you fork BetterTree, those conditions apply to your copy too.
+
+BetterTree is not affiliated with RootsMagic, Inc.
