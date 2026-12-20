@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
+import { liveSearchParams } from '../components/urlState'
 import { Search } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
 import { Empty, PageHeader, cx } from '../components/ui'
@@ -69,7 +70,7 @@ export function MediaPage() {
   const flat = groups.flatMap((g) => g.items)
 
   const setCat = (c: Cat) => {
-    const n = new URLSearchParams(params)
+    const n = liveSearchParams()
     n.set('cat', c)
     setParams(n, { replace: true })
   }
