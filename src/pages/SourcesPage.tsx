@@ -47,9 +47,9 @@ export function SourcesPage() {
         <Stat label="People sourced" value={`${Math.round((sourced / total) * 100)}%`} hint={`${sourced} of ${total}`} />
         <Stat label="Online record links" value={linkCount} />
       </div>
-      <div className="card mb-4 flex items-center gap-2 px-3">
+      <div className="card field mb-4 flex items-center gap-2 px-3">
         <Search size={15} className="text-muted" />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search sources" className="h-11 flex-1 bg-transparent text-sm outline-none placeholder:text-faint" />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search sources" aria-label="Search sources" className="h-11 flex-1 bg-transparent text-sm placeholder:text-faint" />
       </div>
       <div className="space-y-2">
         {sources.map(({ s, people }) => (

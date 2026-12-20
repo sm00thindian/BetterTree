@@ -100,9 +100,9 @@ export function MediaPage() {
       </div>
 
       <div className="card mb-5 flex flex-wrap items-center gap-3 p-3">
-        <div className="flex min-w-[200px] flex-1 items-center gap-2 rounded-xl border border-line bg-surface-2 px-3">
+        <div className="field flex min-w-[200px] flex-1 items-center gap-2 rounded-xl border border-line bg-surface-2 px-3">
           <Search size={15} className="text-muted" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search people, places, sources…" className="h-10 flex-1 bg-transparent text-sm outline-none placeholder:text-faint" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search people, places, sources…" aria-label="Search media" className="h-10 flex-1 bg-transparent text-sm placeholder:text-faint" />
         </div>
         <label className="flex items-center gap-2 text-sm text-muted">
           Group by
