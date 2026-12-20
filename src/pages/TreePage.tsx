@@ -4,12 +4,13 @@ import { hierarchy, tree as d3tree, type HierarchyPointNode } from 'd3-hierarchy
 import { select } from 'd3-selection'
 import { zoom, zoomIdentity, type ZoomBehavior } from 'd3-zoom'
 import { arc } from 'd3-shape'
-import { Home, Locate, Minus, Plus, UserRound } from 'lucide-react'
+import { Home, Locate, Maximize2, Minus, Plus, UserRound, X } from 'lucide-react'
 import { useLoadedTree, useMediaUrl } from '../state/TreeContext'
 import type { Person, TreeData } from '../lib/model'
-import { birthDate, birthYear, childrenOf, fatherOf, lifespanLabel, motherOf, spousesOf } from '../lib/tree'
+import { birthDate, birthYear, childrenOf, fatherOf, lifespanLabel, motherOf, relationship, spousesOf } from '../lib/tree'
 import { personCountry } from '../lib/stats'
-import { Button, PageHeader, PersonChip, SERIES, Segmented, primaryImageKey, sexColor } from '../components/ui'
+import { ellipsize, wrapLabel } from '../lib/text'
+import { Avatar, Button, PageHeader, PersonChip, SERIES, Segmented, cx, primaryImageKey, sexColor } from '../components/ui'
 
 type Mode = 'hourglass' | 'fan'
 
@@ -18,8 +19,46 @@ interface Node {
   children?: Node[]
 }
 
-const CARD_W = 188
+const CARD_W = 196
 const CARD_H = 64
+/** Space for text on a card: right of the avatar, with a little padding */
+const CARD_TEXT_X = 60
+const CARD_TEXT_W = CARD_W - CARD_TEXT_X - 10
+const NAME_FONT = '600 13px "Inter Variable", ui-sans-serif, system-ui, sans-serif'
+
+// Names are measured, not counted: "ROSS" is far wider than "illi" at the same length.
+let measureCtx: CanvasRenderingContext2D | null | undefined
+const widthCache = new Map<string, number>()
+function nameWidth(text: string) {
+  let w = widthCache.get(text)
+  if (w === undefined) {
+    if (measureCtx === undefined) {
+      measureCtx = document.createElement('canvas').getContext('2d')
+      if (measureCtx) measureCtx.font = NAME_FONT
+    }
+    // Without a canvas (or before it reports metrics) assume a wide average glyph
+    w = measureCtx ? measureCtx.measureText(text).width * 1.03 : text.length * 8
+    widthCache.set(text, w)
+  }
+  return w
+}
+/** Widths measured before the web font arrives are for the fallback font; measure again once it has. */
+function useFontsReady() {
+  const [ready, setReady] = useState(() => typeof document === 'undefined' || document.fonts.status === 'loaded')
+  useEffect(() => {
+    if (ready) return
+    let alive = true
+    void document.fonts.ready.then(() => {
+      if (!alive) return
+      widthCache.clear()
+      setReady(true)
+    })
+    return () => {
+      alive = false
+    }
+  }, [ready])
+  return ready
+}
 
 function ancestorTree(t: TreeData, id: number, depth: number): Node {
   const node: Node = { id }
@@ -49,9 +88,15 @@ export function TreePage() {
   const navigate = useNavigate()
   const focusId = id && tree.people[Number(id)] ? Number(id) : homeId!
   const [mode, setMode] = useState<Mode>('hourglass')
-  const [up, setUp] = useState(3)
-  const [down, setDown] = useState(2)
-  const [fanGens, setFanGens] = useState(6)
+  // Phones start with fewer generations so cards stay readable; more are one tap away
+  const [narrow] = useState(isNarrow)
+  const [up, setUp] = useState(narrow ? 2 : 3)
+  const [down, setDown] = useState(narrow ? 1 : 2)
+  const [fanGens, setFanGens] = useState(narrow ? 4 : 6)
+  // Selecting a person offers the two things you can do with them; nothing happens on the first tap alone
+  const [selected, setSelected] = useState<{ id: number; focusId: number }>()
+  const selectedId = selected?.focusId === focusId ? selected.id : undefined
+  const select = (pid?: number) => setSelected(pid === undefined ? undefined : { id: pid, focusId })
   const [colorBy, setColorBy] = useState<'country' | 'century' | 'sex'>('country')
   const focus = tree.people[focusId]
   const setFocus = (pid: number) => navigate(`/tree/${pid}`)
@@ -62,7 +107,7 @@ export function TreePage() {
         title="Family tree"
         subtitle={
           <>
-            Centered on <span className="font-medium text-ink">{displayName(focus)}</span>. Click a person to re-center, or double-click to open their profile.
+            Centered on <span className="font-medium text-ink">{displayName(focus)}</span>. Select a person to re-center the tree or open their profile.
           </>
         }
         actions={
@@ -86,7 +131,7 @@ export function TreePage() {
           </>
         }
       />
-      <div className="card relative h-[calc(100vh-13rem)] min-h-[480px] overflow-hidden">
+      <div className="card relative h-[calc(100dvh-18rem)] min-h-[420px] overflow-hidden md:h-[calc(100vh-13rem)] md:min-h-[480px]">
         <div className="absolute left-4 top-4 z-10 flex flex-wrap items-center gap-3 rounded-xl border border-line bg-surface/90 px-3 py-2 text-sm backdrop-blur">
           {mode === 'hourglass' ? (
             <>
@@ -108,12 +153,63 @@ export function TreePage() {
           )}
         </div>
         {mode === 'hourglass' ? (
-          <Hourglass focusId={focusId} up={up} down={down} onFocus={setFocus} onOpen={(pid) => navigate(`/person/${pid}`)} />
+          <Hourglass focusId={focusId} up={up} down={down} selectedId={selectedId} onSelect={select} />
         ) : (
-          <FanChart focusId={focusId} gens={fanGens} colorBy={colorBy} onFocus={setFocus} onOpen={(pid) => navigate(`/person/${pid}`)} />
+          <FanChart focusId={focusId} gens={fanGens} colorBy={colorBy} selectedId={selectedId} onSelect={select} />
+        )}
+        {selectedId !== undefined && tree.people[selectedId] && (
+          <SelectionSheet
+            person={tree.people[selectedId]}
+            isFocus={selectedId === focusId}
+            onCenter={() => setFocus(selectedId)}
+            onOpen={() => navigate(`/person/${selectedId}`)}
+            onClose={() => select(undefined)}
+          />
         )}
       </div>
     </>
+  )
+}
+
+const isNarrow = () => typeof matchMedia === 'function' && matchMedia('(max-width: 639px)').matches
+
+/** What you can do with the selected person. A bottom sheet on phones, a floating bar on larger screens. */
+function SelectionSheet({ person, isFocus, onCenter, onOpen, onClose }: { person: Person; isFocus: boolean; onCenter: () => void; onOpen: () => void; onClose: () => void }) {
+  const { tree, homeId, displayName, isHidden } = useLoadedTree()
+  const hidden = isHidden(person)
+  const rel = homeId && !hidden ? relationship(tree, homeId, person.id) : undefined
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+  return (
+    <div
+      role="group"
+      aria-label={`Selected: ${displayName(person)}`}
+      className="fixed inset-x-3 bottom-3 z-30 rounded-2xl border border-line bg-surface p-3 shadow-2xl sm:absolute sm:inset-x-auto sm:left-1/2 sm:z-20 sm:w-[26rem] sm:-translate-x-1/2"
+    >
+      <div className="flex items-center gap-3">
+        <Avatar person={person} size={44} />
+        <div className="min-w-0 flex-1">
+          <div className="truncate font-semibold">{displayName(person)}</div>
+          <div className="truncate text-sm text-muted">{hidden ? 'Hidden while living people are hidden' : [lifespanLabel(tree, person), rel].filter(Boolean).join(' · ')}</div>
+        </div>
+        <button onClick={onClose} className="tap inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-surface-2 hover:text-ink" aria-label="Close selection">
+          <X size={16} />
+        </button>
+      </div>
+      <div className="mt-3 flex gap-2">
+        {!isFocus && (
+          <Button onClick={onCenter} grow>
+            <Locate size={15} /> Center here
+          </Button>
+        )}
+        <Button variant="primary" onClick={onOpen} grow>
+          <UserRound size={15} /> Open profile
+        </Button>
+      </div>
+    </div>
   )
 }
 
@@ -121,12 +217,12 @@ function Stepper({ label, value, min, max, onChange }: { label: string; value: n
   return (
     <div className="flex items-center gap-2">
       <span className="text-muted">{label}</span>
-      <button className="rounded-md border border-line p-0.5 disabled:opacity-40" disabled={value <= min} onClick={() => onChange(value - 1)} aria-label={`Fewer ${label}`}>
-        <Minus size={13} />
+      <button className="tap inline-flex size-7 items-center justify-center rounded-md border border-line disabled:opacity-40" disabled={value <= min} onClick={() => onChange(value - 1)} aria-label={`Fewer ${label.toLowerCase()}`}>
+        <Minus size={14} />
       </button>
       <span className="w-4 text-center font-medium tabular-nums">{value}</span>
-      <button className="rounded-md border border-line p-0.5 disabled:opacity-40" disabled={value >= max} onClick={() => onChange(value + 1)} aria-label={`More ${label}`}>
-        <Plus size={13} />
+      <button className="tap inline-flex size-7 items-center justify-center rounded-md border border-line disabled:opacity-40" disabled={value >= max} onClick={() => onChange(value + 1)} aria-label={`More ${label.toLowerCase()}`}>
+        <Plus size={14} />
       </button>
     </div>
   )
@@ -134,31 +230,37 @@ function Stepper({ label, value, min, max, onChange }: { label: string; value: n
 
 type Box = { x0: number; y0: number; x1: number; y1: number }
 
-function useZoom(deps: unknown[], bounds?: Box) {
+const MIN_ZOOM = 0.15
+/** Smallest scale at which names can still be read: larger on phones, where the canvas is narrow. */
+const readableScale = (width: number) => (width < 640 ? 0.8 : 0.55)
+
+/**
+ * Pan/zoom for a drawing with known `bounds`. `center()` fits the drawing when it
+ * stays readable; otherwise it keeps a readable scale and centers on `anchor`
+ * (the focus person), leaving the rest to panning. `center(true)` always fits everything.
+ */
+function useZoom(deps: unknown[], bounds: Box, anchor: [number, number] = [0, 0]) {
   const svgRef = useRef<SVGSVGElement>(null)
   const [transform, setTransform] = useState(zoomIdentity)
   const zoomRef = useRef<ZoomBehavior<SVGSVGElement, unknown>>(null)
-  const center = (scale = 0.85) => {
+  const center = (fitAll = false) => {
     const svg = svgRef.current
     if (!svg || !zoomRef.current) return
     const { width, height } = svg.getBoundingClientRect()
-    if (bounds) {
-      // Fit the whole drawing, leaving room for the floating controls
-      const bw = bounds.x1 - bounds.x0 + 80
-      const bh = bounds.y1 - bounds.y0 + 140
-      const k = Math.max(0.15, Math.min(1, width / bw, height / bh))
-      const cx = (bounds.x0 + bounds.x1) / 2
-      const cy = (bounds.y0 + bounds.y1) / 2
-      select(svg).call(zoomRef.current.transform, zoomIdentity.translate(width / 2 - cx * k, height / 2 + 20 - cy * k).scale(k))
-      return
-    }
-    select(svg).call(zoomRef.current.transform, zoomIdentity.translate(width / 2, height / 2).scale(scale))
+    // Leave room for the floating controls
+    const bw = bounds.x1 - bounds.x0 + 80
+    const bh = bounds.y1 - bounds.y0 + 140
+    const fit = Math.min(1, width / bw, height / bh)
+    const floor = fitAll ? MIN_ZOOM : readableScale(width)
+    const k = Math.max(floor, fit)
+    const [cx, cy] = fit >= floor ? [(bounds.x0 + bounds.x1) / 2, (bounds.y0 + bounds.y1) / 2] : anchor
+    select(svg).call(zoomRef.current.transform, zoomIdentity.translate(width / 2 - cx * k, height / 2 + 20 - cy * k).scale(k))
   }
   useEffect(() => {
     const svg = svgRef.current
     if (!svg) return
     const z = zoom<SVGSVGElement, unknown>()
-      .scaleExtent([0.15, 2.5])
+      .scaleExtent([MIN_ZOOM, 2.5])
       .filter((e: Event) => !(e.type === 'dblclick'))
       .on('zoom', (e) => setTransform(e.transform))
     zoomRef.current = z
@@ -173,15 +275,16 @@ function useZoom(deps: unknown[], bounds?: Box) {
   return { svgRef, transform, center, zoomBy }
 }
 
-function ZoomControls({ onIn, onOut, onCenter }: { onIn: () => void; onOut: () => void; onCenter: () => void }) {
+function ZoomControls({ onIn, onOut, onCenter, onFit, lifted }: { onIn: () => void; onOut: () => void; onCenter: () => void; onFit: () => void; lifted?: boolean }) {
   return (
-    <div className="absolute bottom-4 right-4 z-10 flex flex-col overflow-hidden rounded-xl border border-line bg-surface/90 backdrop-blur">
+    <div className={cx('absolute right-4 z-10 flex flex-col overflow-hidden rounded-xl border border-line bg-surface/90 backdrop-blur', lifted ? 'bottom-36 sm:bottom-4' : 'bottom-4')}>
       {[
         { icon: Plus, fn: onIn, label: 'Zoom in' },
         { icon: Minus, fn: onOut, label: 'Zoom out' },
         { icon: Locate, fn: onCenter, label: 'Re-center' },
+        { icon: Maximize2, fn: onFit, label: 'Fit whole tree' },
       ].map(({ icon: Icon, fn, label }) => (
-        <button key={label} onClick={fn} className="p-2 text-muted hover:bg-surface-2 hover:text-ink" aria-label={label} title={label}>
+        <button key={label} onClick={fn} className="tap inline-flex size-8 items-center justify-center text-muted hover:bg-surface-2 hover:text-ink" aria-label={label} title={label}>
           <Icon size={16} />
         </button>
       ))}
@@ -189,7 +292,7 @@ function ZoomControls({ onIn, onOut, onCenter }: { onIn: () => void; onOut: () =
   )
 }
 
-function Hourglass({ focusId, up, down, onFocus, onOpen }: { focusId: number; up: number; down: number; onFocus: (id: number) => void; onOpen: (id: number) => void }) {
+function Hourglass({ focusId, up, down, selectedId, onSelect }: { focusId: number; up: number; down: number; selectedId?: number; onSelect: (id?: number) => void }) {
   const { tree } = useLoadedTree()
   // Horizontal hourglass: ancestors fan out to the left, descendants to the right.
   const layout = useMemo(() => {
@@ -211,7 +314,9 @@ function Hourglass({ focusId, up, down, onFocus, onOpen }: { focusId: number; up
     }
     return { anc, desc, spouses, spouseY, bounds }
   }, [tree, focusId, up, down])
-  const { svgRef, transform, center, zoomBy } = useZoom([focusId, up, down], layout.bounds)
+  // When the tree can't fit readably, show the focus person with their parents' column beside them
+  const { svgRef, transform, center, zoomBy } = useZoom([focusId, up, down], layout.bounds, [layout.anc.children ? -(CARD_W + 64) / 2 : 0, 0])
+  useFontsReady()
 
   // Elbow link between card edges; dir = -1 for ancestors (leftwards), 1 for descendants
   const link = (a: HierarchyPointNode<Node>, b: HierarchyPointNode<Node>, dir: number) => {
@@ -223,7 +328,7 @@ function Hourglass({ focusId, up, down, onFocus, onOpen }: { focusId: number; up
 
   return (
     <>
-      <svg ref={svgRef} className="h-full w-full cursor-grab touch-none active:cursor-grabbing">
+      <svg ref={svgRef} className="h-full w-full cursor-grab touch-none active:cursor-grabbing" onClick={(e) => e.target === e.currentTarget && onSelect(undefined)}>
         <g transform={transform.toString()}>
           <g fill="none" stroke="var(--border)" strokeWidth={2}>
             {layout.anc.links().map((l) => (
@@ -238,40 +343,57 @@ function Hourglass({ focusId, up, down, onFocus, onOpen }: { focusId: number; up
             return (
               <g key={`s${s.id}`}>
                 <line x1={0} x2={0} y1={(Math.sign(y) * CARD_H) / 2} y2={y - (Math.sign(y) * CARD_H) / 2} stroke="var(--accent)" strokeDasharray="4 4" strokeWidth={2} />
-                <PersonCard person={s} x={0} y={y} spouse onClick={onFocus} onOpen={onOpen} />
+                <PersonCard person={s} x={0} y={y} spouse selected={s.id === selectedId} onSelect={onSelect} />
               </g>
             )
           })}
           {layout.anc.descendants().map((n) => (
-            <PersonCard key={`a${n.data.id}-${n.depth}-${n.x}`} person={tree.people[n.data.id]} x={-n.y} y={n.x} focus={n.depth === 0} onClick={onFocus} onOpen={onOpen} />
+            <PersonCard key={`a${n.data.id}-${n.depth}-${n.x}`} person={tree.people[n.data.id]} x={-n.y} y={n.x} focus={n.depth === 0} selected={n.data.id === selectedId} onSelect={onSelect} />
           ))}
           {layout.desc.descendants().slice(1).map((n) => (
-            <PersonCard key={`d${n.data.id}`} person={tree.people[n.data.id]} x={n.y} y={n.x} onClick={onFocus} onOpen={onOpen} />
+            <PersonCard key={`d${n.data.id}`} person={tree.people[n.data.id]} x={n.y} y={n.x} selected={n.data.id === selectedId} onSelect={onSelect} />
           ))}
         </g>
       </svg>
-      <ZoomControls onIn={() => zoomBy(1.25)} onOut={() => zoomBy(0.8)} onCenter={() => center()} />
+      <ZoomControls onIn={() => zoomBy(1.25)} onOut={() => zoomBy(0.8)} onCenter={() => center()} onFit={() => center(true)} lifted={selectedId !== undefined} />
       <FocusPanel focusId={focusId} />
     </>
   )
 }
 
-function PersonCard({ person, x, y, focus, spouse, onClick, onOpen }: { person?: Person; x: number; y: number; focus?: boolean; spouse?: boolean; onClick: (id: number) => void; onOpen: (id: number) => void }) {
+function PersonCard({ person, x, y, focus, spouse, selected, onSelect }: { person?: Person; x: number; y: number; focus?: boolean; spouse?: boolean; selected?: boolean; onSelect: (id: number) => void }) {
   const { tree, displayName, isHidden } = useLoadedTree()
   const url = useMediaUrl(isHidden(person) ? undefined : primaryImageKey(tree.media, person))
   if (!person) return null
   const name = displayName(person)
-  const short = name.length > 22 ? `${name.slice(0, 21)}…` : name
+  // One line when it fits, otherwise two; the second is cut with an ellipsis rather than spilling out
+  const lines = wrapLabel(name, CARD_TEXT_W, nameWidth, 2)
+  const two = lines.length > 1
   const clipId = `clip-${person.id}-${Math.round(x)}-${Math.round(y)}`
   return (
     <g
       transform={`translate(${x - CARD_W / 2},${y - CARD_H / 2})`}
-      className="cursor-pointer"
-      onClick={() => onClick(person.id)}
-      onDoubleClick={() => onOpen(person.id)}
+      className="tree-node cursor-pointer"
+      role="button"
+      tabIndex={0}
+      aria-pressed={!!selected}
+      aria-label={`${name}${isHidden(person) ? '' : `, ${lifespanLabel(tree, person)}`}${focus ? ', center of the tree' : spouse ? ', spouse' : ''}`}
+      onClick={() => onSelect(person.id)}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return
+        e.preventDefault()
+        onSelect(person.id)
+      }}
     >
-      <title>{`${name}${isHidden(person) ? '' : ` (${lifespanLabel(tree, person)})`}`}</title>
-      <rect width={CARD_W} height={CARD_H} rx={14} fill={focus ? 'var(--accent-soft)' : 'var(--surface-2)'} stroke={focus ? 'var(--accent)' : spouse ? 'var(--accent)' : 'var(--border)'} strokeWidth={focus ? 2 : 1} strokeDasharray={spouse ? '4 3' : undefined} />
+      <rect
+        width={CARD_W}
+        height={CARD_H}
+        rx={14}
+        fill={focus || selected ? 'var(--accent-soft)' : 'var(--surface-2)'}
+        stroke={selected ? 'var(--accent-strong)' : focus || spouse ? 'var(--accent)' : 'var(--border)'}
+        strokeWidth={selected ? 3 : focus ? 2 : 1}
+        strokeDasharray={spouse && !selected ? '4 3' : undefined}
+      />
       <rect x={0} y={10} width={4} height={CARD_H - 20} rx={2} fill={sexColor(person)} />
       <clipPath id={clipId}>
         <circle cx={34} cy={CARD_H / 2} r={18} />
@@ -284,10 +406,15 @@ function PersonCard({ person, x, y, focus, spouse, onClick, onOpen }: { person?:
           {isHidden(person) ? '•' : `${person.given[0] ?? ''}${person.surname[0] ?? ''}`}
         </text>
       )}
-      <text x={60} y={27} fontSize={13} fontWeight={600} fill="var(--text)">
-        {short}
+      <title>{name}</title>
+      <text x={CARD_TEXT_X} y={two ? 20 : 27} fontSize={13} fontWeight={600} fill="var(--text)">
+        {lines.map((line, i) => (
+          <tspan key={i} x={CARD_TEXT_X} dy={i ? 15 : 0}>
+            {line}
+          </tspan>
+        ))}
       </text>
-      <text x={60} y={45} fontSize={11.5} fill="var(--muted)">
+      <text x={CARD_TEXT_X} y={two ? 52 : 45} fontSize={11.5} fill="var(--muted)">
         {isHidden(person) ? 'Living' : lifespanLabel(tree, person) || '—'}
       </text>
     </g>
@@ -314,7 +441,7 @@ function FocusPanel({ focusId }: { focusId: number }) {
 
 const RAMP = ['#cce3fd', '#9dc8f7', '#6aabf1', '#338ced', '#2370cd', '#1757ac', '#0e3d7e']
 
-function FanChart({ focusId, gens, colorBy, onFocus, onOpen }: { focusId: number; gens: number; colorBy: 'country' | 'century' | 'sex'; onFocus: (id: number) => void; onOpen: (id: number) => void }) {
+function FanChart({ focusId, gens, colorBy, selectedId, onSelect }: { focusId: number; gens: number; colorBy: 'country' | 'century' | 'sex'; selectedId?: number; onSelect: (id?: number) => void }) {
   const { tree, displayName, isHidden, countryOf } = useLoadedTree()
 
   // Stable country → color assignment by frequency across the whole tree
@@ -354,7 +481,8 @@ function FanChart({ focusId, gens, colorBy, onFocus, onOpen }: { focusId: number
   const span = (Math.PI * 4) / 3
   const start = -span / 2
   const R = radius(gens + 1)
-  const { svgRef, transform, center, zoomBy } = useZoom([focusId, gens], { x0: -R, x1: R, y0: -R + R / 3, y1: R / 2 + R / 3 })
+  // When the fan can't fit at a readable size, start on the center person with the inner rings above
+  const { svgRef, transform, center, zoomBy } = useZoom([focusId, gens], { x0: -R, x1: R, y0: -R + R / 3, y1: R / 2 + R / 3 }, [0, R / 3 - 90])
 
   const fillFor = (p: Person) => {
     if (colorBy === 'sex') return sexColor(p)
@@ -384,9 +512,12 @@ function FanChart({ focusId, gens, colorBy, onFocus, onOpen }: { focusId: number
           ]
 
   const focus = tree.people[focusId]
+  useFontsReady()
+  // The center circle is narrower near its top and bottom, so its lines get less than the full diameter
+  const centerLines = wrapLabel(displayName(focus), (inner - 6) * 2 - 26, nameWidth, 2)
   return (
     <>
-      <svg ref={svgRef} className="h-full w-full cursor-grab touch-none active:cursor-grabbing">
+      <svg ref={svgRef} className="h-full w-full cursor-grab touch-none active:cursor-grabbing" onClick={(e) => e.target === e.currentTarget && onSelect(undefined)}>
         <g transform={`${transform.toString()} translate(0, ${radius(gens + 1) / 3})`}>
           {segments
             .filter((s) => s.gen > 0)
@@ -403,17 +534,31 @@ function FanChart({ focusId, gens, colorBy, onFocus, onOpen }: { focusId: number
               const deg = (mid * 180) / Math.PI
               const radial = s.gen >= 4
               const name = displayName(p)
-              const room = radial ? ringW(s.gen) - 8 : ((a1 - a0) * rm) - 8
-              const maxChars = Math.max(0, Math.floor(room / 6.2))
-              const label = isHidden(p) ? 'Living' : name.length > maxChars ? (p.surname.length <= maxChars ? p.surname : name.slice(0, Math.max(0, maxChars - 1)) + '…') : name
+              const room = radial ? ringW(s.gen) - 10 : (a1 - a0) * rm - 10
+              const fontSize = s.gen <= 3 ? 12 : 10.5
+              // Measured at the card font size and scaled: full name, else surname, else a cut name
+              const width = (t: string) => (nameWidth(t) * fontSize) / 13
+              const label = isHidden(p) ? 'Living' : width(name) <= room ? name : p.surname && width(p.surname) <= room ? p.surname : ellipsize(name, room, width)
               const fill = fillFor(p)
               return (
-                <g key={`${s.gen}-${s.idx}`} className="cursor-pointer" onClick={() => onFocus(p.id)} onDoubleClick={() => onOpen(p.id)}>
-                  <title>{`${name} (${lifespanLabel(tree, p)})`}</title>
-                  <path d={d} fill={fill} stroke="var(--surface)" strokeWidth={2} className="transition-opacity hover:opacity-80" />
-                  {maxChars >= 3 && (
+                <g
+                  key={`${s.gen}-${s.idx}`}
+                  className="tree-node cursor-pointer"
+                  role="button"
+                  tabIndex={0}
+                  aria-pressed={p.id === selectedId}
+                  aria-label={`${name}${isHidden(p) ? '' : `, ${lifespanLabel(tree, p)}`}, generation ${s.gen}`}
+                  onClick={() => onSelect(p.id)}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Enter' && e.key !== ' ') return
+                    e.preventDefault()
+                    onSelect(p.id)
+                  }}
+                >
+                  <path d={d} fill={fill} stroke={p.id === selectedId ? 'var(--text)' : 'var(--surface)'} strokeWidth={p.id === selectedId ? 3 : 2} className="transition-opacity hover:opacity-80" />
+                  {room >= 22 && label !== '…' && (
                     <g transform={`rotate(${(mid * 180) / Math.PI - 90}) translate(${rm},0) rotate(${radial ? (deg < 0 ? 180 : 0) : 90})`}>
-                      <text textAnchor="middle" dy="0.35em" fontSize={s.gen <= 3 ? 12 : 10.5} fontWeight={s.gen <= 2 ? 600 : 500} fill="#fff" style={{ paintOrder: 'stroke', stroke: 'rgb(0 0 0 / 0.35)', strokeWidth: 2.5 }}>
+                      <text textAnchor="middle" dy="0.35em" fontSize={fontSize} fontWeight={s.gen <= 2 ? 600 : 500} fill="#fff" style={{ paintOrder: 'stroke', stroke: 'rgb(0 0 0 / 0.35)', strokeWidth: 2.5 }}>
                         {label}
                       </text>
                     </g>
@@ -421,16 +566,35 @@ function FanChart({ focusId, gens, colorBy, onFocus, onOpen }: { focusId: number
                 </g>
               )
             })}
-          <circle r={inner - 6} fill="var(--accent-soft)" stroke="var(--accent)" strokeWidth={2} />
-          <text textAnchor="middle" dy="-0.2em" fontSize={13} fontWeight={600} fill="var(--text)">
-            {displayName(focus).split(' ').slice(0, 2).join(' ')}
-          </text>
-          <text textAnchor="middle" dy="1.2em" fontSize={11} fill="var(--muted)">
-            {isHidden(focus) ? '' : lifespanLabel(tree, focus)}
-          </text>
+          <g
+            className="tree-node cursor-pointer"
+            role="button"
+            tabIndex={0}
+            aria-pressed={focusId === selectedId}
+            aria-label={`${displayName(focus)}, center of the chart`}
+            onClick={() => onSelect(focusId)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' && e.key !== ' ') return
+              e.preventDefault()
+              onSelect(focusId)
+            }}
+          >
+            <circle r={inner - 6} fill="var(--accent-soft)" stroke={focusId === selectedId ? 'var(--accent-strong)' : 'var(--accent)'} strokeWidth={focusId === selectedId ? 3 : 2} />
+            <title>{displayName(focus)}</title>
+            <text textAnchor="middle" y={centerLines.length > 1 ? -12 : -3} fontSize={13} fontWeight={600} fill="var(--text)">
+              {centerLines.map((line, i) => (
+                <tspan key={i} x={0} dy={i ? 15 : 0}>
+                  {line}
+                </tspan>
+              ))}
+            </text>
+            <text textAnchor="middle" y={centerLines.length > 1 ? 22 : 15} fontSize={11} fill="var(--muted)">
+              {isHidden(focus) ? '' : lifespanLabel(tree, focus)}
+            </text>
+          </g>
         </g>
       </svg>
-      <div className="absolute bottom-4 left-4 z-10 max-w-sm rounded-xl border border-line bg-surface/90 p-3 text-xs backdrop-blur">
+      <div className="absolute bottom-4 left-4 right-16 z-10 max-w-sm rounded-xl border border-line bg-surface/90 p-3 text-xs backdrop-blur">
         <div className="flex flex-wrap gap-x-4 gap-y-1.5">
           {legend.map((l) => (
             <span key={l.name} className="flex items-center gap-1.5 text-muted">
@@ -444,7 +608,7 @@ function FanChart({ focusId, gens, colorBy, onFocus, onOpen }: { focusId: number
           </span>
         </div>
       </div>
-      <ZoomControls onIn={() => zoomBy(1.25)} onOut={() => zoomBy(0.8)} onCenter={() => center()} />
+      <ZoomControls onIn={() => zoomBy(1.25)} onOut={() => zoomBy(0.8)} onCenter={() => center()} onFit={() => center(true)} lifted={selectedId !== undefined} />
     </>
   )
 }

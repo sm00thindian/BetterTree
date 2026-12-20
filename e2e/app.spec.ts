@@ -19,6 +19,8 @@ async function importFixture(page: Page) {
   await expect(page.getByText('Open a shared tree', { exact: true })).toBeVisible()
   await page.locator('input[type=file]').setInputFiles({ name: 'moss.rmtree', mimeType: 'application/octet-stream', buffer: await fixtureDb() })
   await expect(page.getByRole('heading', { name: /The Moss family/ })).toBeVisible()
+  // The import page navigates home once saving finishes; wait so a test's own navigation isn't overridden
+  await page.waitForURL(/#\/$/)
 }
 
 async function openNav(page: Page, name: string) {
@@ -30,14 +32,55 @@ async function openNav(page: Page, name: string) {
 test('import, browse and review', async ({ page }) => {
   await importFixture(page)
   await openNav(page, 'People')
-  await expect(page.getByText('Ivan Moss Jr.').first()).toBeVisible()
-  await page.getByText('Ivan Moss Jr.').first().click()
+  // People renders a table on wide screens and cards on phones; only one is visible
+  const ivan = page.locator('main').getByText('Ivan Moss Jr.').filter({ visible: true }).first()
+  await expect(ivan).toBeVisible()
+  await ivan.click()
   await expect(page.getByRole('heading', { name: 'Ivan Moss Jr.' })).toBeVisible()
   await expect(page.getByText('Life story')).toBeVisible()
   await openNav(page, 'Review')
   await expect(page.getByRole('heading', { name: 'Review' })).toBeVisible()
   await openNav(page, 'Family book')
   await expect(page.getByRole('heading', { name: 'The Moss Family' })).toBeVisible()
+})
+
+test('tree: selecting a person offers to re-center or open their profile', async ({ page }) => {
+  await importFixture(page)
+  await openNav(page, 'Family tree')
+  await page.getByRole('button', { name: /^Ivan Moss Jr\./ }).click()
+  const sheet = page.getByRole('group', { name: 'Selected: Ivan Moss Jr.' })
+  await expect(sheet).toBeVisible()
+  await sheet.getByRole('button', { name: 'Center here' }).click()
+  await expect(page.getByText('Centered on Ivan Moss Jr.')).toBeVisible()
+  await page.getByRole('button', { name: /^Ivan Moss Jr\./ }).click()
+  await page.getByRole('button', { name: 'Open profile' }).click()
+  await expect(page.getByRole('heading', { name: 'Ivan Moss Jr.' })).toBeVisible()
+})
+
+test('tree: names stay inside their cards', async ({ page }) => {
+  await importFixture(page)
+  await openNav(page, 'Family tree')
+  await expect(page.locator('.tree-node').first()).toBeVisible()
+  const spilled = await page.evaluate(() =>
+    [...document.querySelectorAll('.tree-node')].filter((g) => {
+      const card = g.querySelector('rect')!.getBoundingClientRect()
+      return [...g.querySelectorAll('text')].some((t) => t.getBoundingClientRect().right > card.right)
+    }).length,
+  )
+  expect(spilled).toBe(0)
+})
+
+test('phones: people are listed as cards and controls are finger-sized', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'phone', 'phone layout only')
+  await importFixture(page)
+  for (const name of ['Open menu', 'Search']) {
+    const box = (await page.getByRole('button', { name, exact: true }).boundingBox())!
+    expect(Math.min(box.width, box.height), name).toBeGreaterThanOrEqual(40)
+  }
+  await openNav(page, 'People')
+  await expect(page.locator('main table')).toBeHidden()
+  await page.locator('main ul a', { hasText: 'Ivan Moss Jr.' }).click()
+  await expect(page.getByRole('heading', { name: 'Ivan Moss Jr.' })).toBeVisible()
 })
 
 const mainScroll = (page: Page) => page.evaluate(() => document.querySelector('main')!.scrollTop)

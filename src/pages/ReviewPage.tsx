@@ -54,11 +54,11 @@ export function ReviewPage() {
       <div className="grid gap-4 xl:grid-cols-[300px_1fr]">
         <div className="min-w-0 space-y-4">
           <Card title="Checks" subtitle={openSummary(open)}>
-            <button onClick={() => setRule('all')} className={cx('mb-1 flex w-full justify-between rounded-lg px-2 py-1.5 text-sm', rule === 'all' ? 'bg-accent-soft text-accent-strong' : 'hover:bg-surface-2')}>
+            <button onClick={() => setRule('all')} className={cx('tap mb-1 flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-sm', rule === 'all' ? 'bg-accent-soft text-accent-strong' : 'hover:bg-surface-2')}>
               All checks <span className="tabular-nums">{open.total}</span>
             </button>
             {ruleOrder.map((r) => (
-              <button key={r} onClick={() => setRule(r)} className={cx('flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-sm', rule === r ? 'bg-accent-soft text-accent-strong' : 'hover:bg-surface-2')} title={RULES[r].hint}>
+              <button key={r} onClick={() => setRule(r)} className={cx('tap flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-sm', rule === r ? 'bg-accent-soft text-accent-strong' : 'hover:bg-surface-2')} title={RULES[r].hint}>
                 <span className="flex min-w-0 items-center gap-2">
                   <SeverityIcon severity={RULES[r].severity} />
                   <span className="truncate">{RULES[r].label}</span>
@@ -88,7 +88,7 @@ export function ReviewPage() {
               const done = reviewed.has(i.id)
               return (
                 <div key={i.id} className={cx('flex items-start gap-3 px-4 py-2 sm:items-center', done && 'opacity-50')}>
-                  <button onClick={() => toggleReviewed(i.id)} className="mt-2 shrink-0 text-muted hover:text-teal sm:mt-0" title={done ? 'Mark as open' : 'Mark as reviewed'} aria-label={done ? 'Mark as open' : 'Mark as reviewed'}>
+                  <button onClick={() => toggleReviewed(i.id)} className="tap -ml-2 inline-flex shrink-0 items-center justify-center rounded-lg text-muted hover:text-teal sm:ml-0" title={done ? 'Mark as open' : 'Mark as reviewed'} aria-label={done ? 'Mark as open' : 'Mark as reviewed'}>
                     {done ? <CheckCircle2 size={19} className="text-teal" /> : <Circle size={19} />}
                   </button>
                   {/* Stacked on phones, side by side from sm up */}

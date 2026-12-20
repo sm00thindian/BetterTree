@@ -110,7 +110,7 @@ export function Layout() {
         <div className="flex items-center gap-2.5 px-5 pb-3 pt-5">
           <Logo size={30} />
           <div className="font-display text-lg font-semibold leading-none">BetterTree</div>
-          <button className="ml-auto lg:hidden" onClick={() => setMenuOpen(false)} aria-label="Close menu">
+          <button className="-mr-2 ml-auto inline-flex size-10 items-center justify-center rounded-lg lg:hidden" onClick={() => setMenuOpen(false)} aria-label="Close menu">
             <X size={18} />
           </button>
         </div>
@@ -219,13 +219,13 @@ export function Layout() {
       {menuOpen && <div className="fixed inset-0 z-30 bg-black/40 lg:hidden" onClick={() => setMenuOpen(false)} />}
 
       <main ref={mainRef} className="scroll-thin min-w-0 flex-1 overflow-y-auto">
-        <div className="sticky top-0 z-20 flex items-center gap-3 border-b border-line bg-bg/80 px-4 py-3 backdrop-blur lg:hidden">
-          <button onClick={() => setMenuOpen(true)} aria-label="Open menu">
+        <div className="sticky top-0 z-20 flex items-center gap-2 border-b border-line bg-bg/80 px-2 py-1.5 backdrop-blur lg:hidden">
+          <button className="inline-flex size-10 items-center justify-center rounded-lg" onClick={() => setMenuOpen(true)} aria-label="Open menu">
             <Menu size={20} />
           </button>
           <Logo size={22} />
           <span className="font-display font-semibold">BetterTree</span>
-          <button className="ml-auto" onClick={() => setSearchOpen(true)} aria-label="Search">
+          <button className="ml-auto inline-flex size-10 items-center justify-center rounded-lg" onClick={() => setSearchOpen(true)} aria-label="Search">
             <Search size={18} />
           </button>
         </div>

@@ -2,14 +2,14 @@ import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { ArrowDownUp, Download, Search } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
-import { Badge, Button, Meter, PageHeader, PersonChip, cx } from '../components/ui'
-import { ancestorsOf, birthDate, birthOf, deathDate, deathOf, isLikelyLiving, relationship, searchPeople } from '../lib/tree'
+import { Avatar, Badge, Button, Meter, PageHeader, PersonChip, cx } from '../components/ui'
+import { ancestorsOf, birthDate, birthOf, deathDate, deathOf, isLikelyLiving, lifespanLabel, relationship, searchPeople } from '../lib/tree'
 import { century, countBy } from '../lib/stats'
 
 type SortKey = 'name' | 'birth' | 'complete'
 
 export function PeoplePage() {
-  const { tree, homeId, completenessById, issues, reviewed, isHidden } = useLoadedTree()
+  const { tree, homeId, completenessById, issues, reviewed, isHidden, displayName } = useLoadedTree()
   const [params, setParams] = useSearchParams()
   const [q, setQ] = useState('')
   const [sort, setSort] = useState<SortKey>('birth')
@@ -114,14 +114,14 @@ export function PeoplePage() {
             </option>
           ))}
         </select>
-        <div className="flex gap-1">
+        <div className="flex flex-wrap gap-1">
           {[
             ['all', 'Everyone'],
             ['ancestors', 'Direct ancestors'],
             ['issues', 'Has issues'],
             ['living', 'Possibly living'],
           ].map(([v, l]) => (
-            <button key={v} onClick={() => setParam('scope', v === 'all' ? '' : v)} className={cx('rounded-lg px-3 py-1.5 text-sm', scope === v ? 'bg-accent-soft text-accent-strong' : 'text-muted hover:bg-surface-2')}>
+            <button key={v} onClick={() => setParam('scope', v === 'all' ? '' : v)} className={cx('tap rounded-lg px-3 py-1.5 text-sm', scope === v ? 'bg-accent-soft text-accent-strong' : 'text-muted hover:bg-surface-2')}>
               {l}
             </button>
           ))}
@@ -136,7 +136,39 @@ export function PeoplePage() {
         </label>
       </div>
 
-      <div className="card overflow-x-auto">
+      {/* Phones get one card per person; the table needs about 900px */}
+      <ul className="card divide-y divide-line/60 md:hidden">
+        {visible.map((p) => {
+          const hidden = isHidden(p)
+          const born = tree.places[birthOf(tree, p)?.placeId ?? -1]?.name
+          const rel = rels.get(p.id)
+          const n = issueCount.get(p.id)
+          return (
+            <li key={p.id}>
+              <Link to={`/person/${p.id}`} className="flex items-center gap-3 p-3 active:bg-surface-2">
+                <Avatar person={p} size={42} />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-medium">{displayName(p)}</div>
+                  {!hidden && (
+                    <>
+                      <div className="truncate text-sm text-muted">{[lifespanLabel(tree, p) || (isLikelyLiving(tree, p) ? 'Living' : ''), born].filter(Boolean).join(' · ') || 'No dates recorded'}</div>
+                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                        {rel && <span className="text-xs text-muted">{rel}</span>}
+                        {ancestors.has(p.id) && <Badge tone="accent">Direct</Badge>}
+                        {n ? <Badge tone="rose">{n} issue{n > 1 ? 's' : ''}</Badge> : null}
+                      </div>
+                    </>
+                  )}
+                </div>
+                <Meter value={completenessById[p.id] ?? 0} compact />
+              </Link>
+            </li>
+          )
+        })}
+        {!visible.length && <li className="p-6 text-center text-sm text-muted">Nobody matches these filters.</li>}
+      </ul>
+
+      <div className="card hidden overflow-x-auto md:block">
         <table className="w-full min-w-[900px] text-sm">
           <thead>
             <tr className="border-b border-line text-left text-xs uppercase tracking-wider text-muted">
@@ -194,14 +226,15 @@ export function PeoplePage() {
             })}
           </tbody>
         </table>
-        {rows.length > limit && (
-          <div className="border-t border-line p-3 text-center">
-            <Button variant="ghost" onClick={() => setLimit((l) => l + 200)}>
-              Show more ({(rows.length - limit).toLocaleString()} remaining)
-            </Button>
-          </div>
-        )}
+        {!visible.length && <div className="p-6 text-center text-sm text-muted">Nobody matches these filters.</div>}
       </div>
+      {rows.length > limit && (
+        <div className="mt-3 text-center">
+          <Button variant="ghost" onClick={() => setLimit((l) => l + 200)}>
+            Show more ({(rows.length - limit).toLocaleString()} remaining)
+          </Button>
+        </div>
+      )}
     </>
   )
 }

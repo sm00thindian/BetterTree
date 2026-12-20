@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest'
+import { ellipsize, wrapLabel } from '../text'
+
+// A stand-in for canvas text metrics: capitals are wider than lower-case letters.
+const measure = (s: string) => [...s].reduce((w, ch) => w + (ch === ' ' ? 3 : /[A-Z]/.test(ch) ? 10 : 6), 0)
+
+describe('ellipsize', () => {
+  it('leaves text that fits alone', () => {
+    expect(ellipsize('Ivan Moss', 100, measure)).toBe('Ivan Moss')
+  })
+  it('cuts by width, not by character count', () => {
+    const lower = ellipsize('abcdefghijklmnop', 60, measure)
+    const upper = ellipsize('ABCDEFGHIJKLMNOP', 60, measure)
+    expect(measure(lower)).toBeLessThanOrEqual(60)
+    expect(measure(upper)).toBeLessThanOrEqual(60)
+    expect(upper.length).toBeLessThan(lower.length)
+    expect(lower.endsWith('…')).toBe(true)
+  })
+})
+
+describe('wrapLabel', () => {
+  it('keeps a short name on one line', () => {
+    expect(wrapLabel('Ivan Moss', 120, measure)).toEqual(['Ivan Moss'])
+  })
+  it('breaks a long name at a word boundary', () => {
+    expect(wrapLabel('Bartholomew Maximilian Moss', 120, measure)).toEqual(['Bartholomew', 'Maximilian Moss'])
+  })
+  it('never returns a line wider than the box', () => {
+    for (const name of ['BARTHOLOMEW Maximilian MOSS (Di Castelnuovo)', 'Wolfeschlegelsteinhausenbergerdorff', 'A B C D E F G H I J K L M N O P Q R S T U V']) {
+      const lines = wrapLabel(name, 120, measure)
+      expect(lines.length).toBeLessThanOrEqual(2)
+      for (const line of lines) expect(measure(line)).toBeLessThanOrEqual(120)
+    }
+  })
+  it('marks what was cut from the last line', () => {
+    const lines = wrapLabel('BARTHOLOMEW Maximilian MOSS (Di Castelnuovo)', 120, measure)
+    expect(lines[1].endsWith('…')).toBe(true)
+  })
+  it('handles empty text', () => {
+    expect(wrapLabel('  ', 120, measure)).toEqual([])
+  })
+})
