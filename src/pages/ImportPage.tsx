@@ -7,6 +7,7 @@ import { newTreeId } from '../lib/storage'
 import { installPlatform } from '../lib/install'
 import { Logo } from '../components/Logo'
 import { Button, cx } from '../components/ui'
+import { FeedbackLink } from '../components/FeedbackLink'
 import { InstallHint } from '../components/InstallHint'
 import { useDocumentTitle } from '../components/useDocumentTitle'
 
@@ -273,7 +274,11 @@ export function ImportPage() {
           BetterTree is free, its code is public, and it is not affiliated with RootsMagic, Inc.{' '}
           <a href="https://github.com/sm00thindian/BetterTree" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent-strong hover:underline">
             Source code and help <ExternalLink size={12} />
-          </a>
+          </a>{' '}
+          ·{' '}
+          <FeedbackLink page="Landing page" className="text-accent-strong hover:underline">
+            Send feedback
+          </FeedbackLink>
         </p>
       </div>
     </div>

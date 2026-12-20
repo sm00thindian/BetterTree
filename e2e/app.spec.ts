@@ -196,6 +196,24 @@ test('search: finds places, surnames, sources and pages, and remembers recent pr
   await expect(page.getByRole('dialog', { name: 'Search' })).toBeHidden()
 })
 
+test('feedback: offered on the landing page and in the sidebar, without tree details', async ({ page }) => {
+  // The address is a local build setting, so this passes with or without one
+  const safe = (href: string | null) => {
+    expect(href).toMatch(/^(mailto:|https:\/\/github\.com\/)/)
+    if (href!.startsWith('mailto:')) {
+      const body = decodeURIComponent(href!.split('&body=')[1])
+      expect(body).toMatch(/Page: (Landing page|Overview)/)
+      expect(body).not.toMatch(/Moss|Lee|#\//)
+    }
+  }
+  await page.goto('/')
+  safe(await page.getByRole('link', { name: 'Send feedback' }).getAttribute('href'))
+  await importFixture(page)
+  const menu = page.getByRole('button', { name: 'Open menu' })
+  if (await menu.isVisible()) await menu.click()
+  safe(await page.getByRole('link', { name: 'Send feedback' }).getAttribute('href'))
+})
+
 test('landing: a file that is not a backup is explained inside the drop zone', async ({ page }) => {
   await page.goto('/')
   await page.locator('input[type=file]').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') })

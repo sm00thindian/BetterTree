@@ -61,6 +61,16 @@ npm run lint         # oxlint
 npm run build        # static site in dist/
 ```
 
+### Feedback address
+
+"Send feedback" in the sidebar and on the landing page opens the visitor's mail app with a short template (page name and browser only, nothing from the tree). Set where it goes in a git-ignored `.env.local`:
+
+```sh
+cp .env.example .env.local   # then edit VITE_FEEDBACK_EMAIL
+```
+
+The address is read at build time, so it is part of the published site but never committed. Without it the link opens this repository's issue tracker.
+
 ## Sharing with family
 
 Exploring your own tree needs nothing but the site. **Sharing** it with relatives needs a copy of the site that you control, because a shared tree is a set of encrypted files published alongside the app. The site above only carries its owner's family trees. Setting up your own copy is free:
