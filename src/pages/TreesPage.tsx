@@ -191,11 +191,17 @@ function SharePanel({ meta }: { meta: TreeMeta }) {
           <div className="rounded-xl border border-teal/40 bg-teal/10 p-4">
             <div className="font-medium text-teal">Pack created: {done}</div>
             <ol className="mt-2 list-decimal space-y-1 pl-5 text-muted">
-              <li>Send the zip to whoever runs this site, or deploy it yourself:</li>
               <li>
-                <code className="rounded bg-surface-3 px-1.5 py-0.5 text-xs text-ink">npm run deploy -- ~/Downloads/{done}</code>
+                The pack has to be published on a copy of this site that you control. If a relative runs one for your family, send them the zip. To set up your own for free, follow{' '}
+                <a href="https://github.com/sm00thindian/BetterTree#sharing-with-family" target="_blank" rel="noreferrer" className="text-accent-strong hover:underline">
+                  Sharing with family
+                </a>
+                .
               </li>
-              <li>Share the passcode with family separately, for example by text or in person.</li>
+              <li>
+                Whoever runs the site publishes it with <code className="rounded bg-surface-3 px-1.5 py-0.5 text-xs text-ink">npm run deploy -- ~/Downloads/{done}</code>
+              </li>
+              <li>Send family the site’s link, and the passcode separately, for example by text or in person.</li>
             </ol>
           </div>
         )}

@@ -7,6 +7,7 @@ import { useLoadedTree } from '../state/TreeContext'
 import { Card, ChartTooltip, Meter, PageHeader, PersonChip, SeverityBadge, Stat, SERIES } from '../components/ui'
 import { HeritageBar } from '../components/HeritageBar'
 import { SetupChecklist } from '../components/SetupChecklist'
+import { InstallHint } from '../components/InstallHint'
 import { countBy, decade, generationDepth, heritageBreakdown, mean } from '../lib/stats'
 import { birthYear } from '../lib/tree'
 import { RULES, openCounts, openSummary } from '../lib/quality'
@@ -80,6 +81,7 @@ export function Overview() {
         }
       />
 
+      <InstallHint className="mb-4" />
       <SetupChecklist />
 
       <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">

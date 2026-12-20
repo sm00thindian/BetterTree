@@ -1,16 +1,20 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
-import { ArrowLeft, ArrowRight, FileArchive, Globe2, KeyRound, Loader2, Lock, Sparkles, UploadCloud } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ExternalLink, FileArchive, Globe2, KeyRound, Loader2, Lock, Sparkles, UploadCloud } from 'lucide-react'
 import { useTree } from '../state/TreeContext'
 import type { ImportMessage } from '../workers/import.worker'
 import { newTreeId } from '../lib/storage'
+import { installPlatform } from '../lib/install'
 import { Logo } from '../components/Logo'
 import { Button, cx } from '../components/ui'
+import { InstallHint } from '../components/InstallHint'
+import { useDocumentTitle } from '../components/useDocumentTitle'
 
-/** Landing page: unlock a shared tree with its passcode, or open your own backup locally. */
+/** Landing page: open your own RootsMagic backup locally, or unlock a tree a relative shared with its passcode. */
 export function ImportPage() {
   const { tree, trees, refresh, unlock, switchTree } = useTree()
   const navigate = useNavigate()
+  useDocumentTitle(tree ? 'Add a tree' : undefined)
   const [drag, setDrag] = useState(false)
   const [progress, setProgress] = useState<{ stage: string; pct: number }>()
   const [error, setError] = useState<string>()
@@ -79,8 +83,10 @@ export function ImportPage() {
           Your family story, <span className="text-gradient">beautifully explored.</span>
         </h1>
         <p className="mt-4 max-w-2xl text-base text-muted md:text-lg">
-          Explore interactive trees, migration maps, life stories in historical context, and a data-quality review. Invited family can open a shared tree with its passcode.
+          A free, private way to explore a RootsMagic family tree: interactive trees, migration maps, life stories set in history, and a review of your data. Open your own backup, or a tree a relative shared with you.
         </p>
+
+        <InstallHint className="mt-6" />
 
         <div className="mt-8 grid gap-4 md:mt-10 md:grid-cols-2">
           <form
@@ -146,7 +152,8 @@ export function ImportPage() {
           >
             <input
               type="file"
-              accept=".rmbackup,.rmtree,.zip"
+              // Phone file pickers can grey out extensions they don't know, so only desktops get the filter; the name is checked either way
+              accept={installPlatform(navigator.userAgent, navigator.maxTouchPoints, false) === 'none' ? '.rmbackup,.rmtree,.zip' : undefined}
               className="hidden"
               onChange={(e) => {
                 const f = e.target.files?.[0]
@@ -167,7 +174,8 @@ export function ImportPage() {
                   <UploadCloud size={26} />
                 </div>
                 <div className="mt-3 text-lg font-semibold">Open your own RootsMagic backup</div>
-                <div className="mt-1 max-w-xs text-sm text-muted">Drop a .rmbackup here or tap to choose one. It’s processed on this device and never uploaded.</div>
+                <div className="mt-1 max-w-xs text-sm text-muted">Drop a .rmbackup here or tap to choose one. It’s read on this device and never uploaded.</div>
+                <div className="mt-2 text-xs text-muted">No account or sign-up. New to this? See the three steps below.</div>
               </>
             )}
           </label>
@@ -211,8 +219,53 @@ export function ImportPage() {
             </div>
           ))}
         </div>
+        <section aria-labelledby="how-title" className="mt-10">
+          <h2 id="how-title" className="font-display text-2xl font-semibold">Using your own RootsMagic tree</h2>
+          <ol className="mt-4 grid gap-4 md:grid-cols-3">
+            {[
+              {
+                title: 'Make a backup in RootsMagic',
+                text: (
+                  <>
+                    Open the <b className="font-medium text-ink">File</b> page and choose <b className="font-medium text-ink">Backup</b>. Tick <b className="font-medium text-ink">Backup media files</b> to bring your photos and record images. RootsMagic saves one <span className="whitespace-nowrap">.rmbackup</span> file. Works with RootsMagic 8 and later.
+                  </>
+                ),
+              },
+              {
+                title: 'Open it here',
+                text: (
+                  <>
+                    Drop the file on the box above, or tap the box to choose it. On a phone or tablet, save the backup to iCloud Drive, Google Drive or Dropbox first, then pick it from there. A <span className="whitespace-nowrap">.rmtree</span> database also works, without photos.
+                  </>
+                ),
+              },
+              {
+                title: 'Explore, then share if you like',
+                text: (
+                  <>
+                    Your tree stays in this browser until you remove it, and RootsMagic is never changed. To update it, make a new backup and open that. Sharing with family is optional and uses a passcode-encrypted copy.
+                  </>
+                ),
+              },
+            ].map((s, i) => (
+              <li key={s.title} className="card flex gap-3 p-5">
+                <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent-soft text-sm font-semibold text-accent-strong" aria-hidden>
+                  {i + 1}
+                </span>
+                <div>
+                  <div className="font-semibold">{s.title}</div>
+                  <p className="mt-1 text-sm text-muted">{s.text}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </section>
+
         <p className="mt-8 text-sm text-muted">
-          In RootsMagic, use <em>File → Backup</em> to create a .rmbackup file.
+          BetterTree is free, its code is public, and it is not affiliated with RootsMagic, Inc.{' '}
+          <a href="https://github.com/sm00thindian/BetterTree" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent-strong hover:underline">
+            Source code and help <ExternalLink size={12} />
+          </a>
         </p>
       </div>
     </div>

@@ -29,6 +29,37 @@ async function openNav(page: Page, name: string) {
   await page.getByRole('navigation').getByRole('link', { name }).click()
 }
 
+test('landing: explains the RootsMagic steps and is installable', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Using your own RootsMagic tree' })).toBeVisible()
+  await expect(page.getByText('Make a backup in RootsMagic')).toBeVisible()
+  // The manifest and every icon it names are served
+  const res = await page.request.get('/manifest.webmanifest')
+  expect(res.ok()).toBe(true)
+  const manifest = (await res.json()) as { display: string; icons: { src: string }[] }
+  expect(manifest.display).toBe('standalone')
+  expect(manifest.icons.length).toBeGreaterThanOrEqual(3)
+  for (const icon of manifest.icons) expect((await page.request.get(`/${icon.src}`)).ok(), icon.src).toBe(true)
+  await expect(page.locator('link[rel="manifest"]')).toHaveCount(1)
+  await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveCount(1)
+})
+
+test('landing: phones are offered a Home Screen shortcut, desktops are not', async ({ page }, testInfo) => {
+  await page.goto('/')
+  await expect(page.getByText('Open a shared tree', { exact: true })).toBeVisible()
+  const hint = page.getByRole('region', { name: 'Add BetterTree to your Home Screen' })
+  if (testInfo.project.name !== 'phone') {
+    await expect(hint).toHaveCount(0)
+    return
+  }
+  await expect(hint).toBeVisible()
+  await hint.getByRole('button', { name: 'Dismiss' }).click()
+  await expect(hint).toHaveCount(0)
+  await page.reload()
+  await expect(page.getByText('Open a shared tree', { exact: true })).toBeVisible()
+  await expect(hint).toHaveCount(0)
+})
+
 test('import, browse and review', async ({ page }) => {
   await importFixture(page)
   await openNav(page, 'People')
