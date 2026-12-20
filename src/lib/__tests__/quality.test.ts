@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { TreeBuilder, yearDate } from './fixtures'
-import { analyzeQuality, placeVariants } from '../quality'
+import { analyzeQuality, openCounts, openSummary, placeVariants, type Issue } from '../quality'
 import { placeKey } from '../places'
 
 const rules = (t: ReturnType<typeof analyzeQuality>) => t.map((i) => i.rule)
@@ -41,5 +41,18 @@ describe('analyzeQuality', () => {
     for (const [id, name] of [[1, 'Ste Anne, Quebec, Canada'], [2, 'Sainte-Anne, Québec, Canada'], [3, 'Other, Ohio, USA']] as const)
       b.t.places[id] = { id, name, parts: name.split(', '), key: placeKey(name) }
     expect(placeVariants(b.t)).toHaveLength(1)
+  })
+})
+
+describe('openCounts', () => {
+  const issue = (id: string, severity: Issue['severity']): Issue => ({ id, rule: 'no-birth', severity, personId: 1, message: '' })
+  const issues = [issue('a', 'critical'), issue('b', 'warning'), issue('c', 'warning'), issue('d', 'info'), issue('e', 'info')]
+  it('separates findings to fix from suggestions and skips reviewed ones', () => {
+    const c = openCounts(issues, new Set(['b', 'e']))
+    expect(c).toMatchObject({ critical: 1, warning: 1, info: 1, toFix: 2, suggestions: 1, total: 3 })
+    expect(openSummary(c)).toBe('2 to fix · 1 suggestion')
+  })
+  it('says so when nothing is open', () => {
+    expect(openSummary(openCounts(issues, new Set(['a', 'b', 'c', 'd', 'e'])))).toBe('Nothing open')
   })
 })

@@ -40,6 +40,52 @@ test('import, browse and review', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'The Moss Family' })).toBeVisible()
 })
 
+const mainScroll = (page: Page) => page.evaluate(() => document.querySelector('main')!.scrollTop)
+
+test('a new page starts at the top and Back returns to where you were', async ({ page }) => {
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 500 })
+  await importFixture(page)
+  await page.evaluate(() => document.querySelector('main')!.scrollTo(0, 240))
+  await expect.poll(() => mainScroll(page)).toBe(240)
+  await openNav(page, 'People')
+  await expect(page.getByRole('heading', { name: 'People' })).toBeVisible()
+  expect(await mainScroll(page)).toBe(0)
+  await page.goBack()
+  await expect(page.getByRole('heading', { name: /The Moss family/ })).toBeVisible()
+  await expect.poll(() => mainScroll(page)).toBe(240)
+})
+
+test('no page scrolls sideways', async ({ page }) => {
+  await importFixture(page)
+  const overflow = () => page.evaluate(() => document.querySelector('main')!.scrollWidth - document.querySelector('main')!.clientWidth)
+  for (const route of ['', 'tree', 'people', 'person/1', 'map', 'timeline', 'review', 'media', 'sources', 'book', 'trees']) {
+    await page.goto(`/#/${route}`)
+    await expect(page.locator('main h1').first()).toBeVisible()
+    await expect.poll(overflow, `/${route}`).toBeLessThanOrEqual(0)
+  }
+  await page.goto('/#/insights')
+  for (const tab of ['Social', 'Culture', 'Geography', 'Correlations']) {
+    await page.getByRole('button', { name: tab, exact: true }).click()
+    await expect.poll(overflow, `insights ${tab}`).toBeLessThanOrEqual(0)
+  }
+})
+
+test('the tree switcher closes on Escape and on a click outside', async ({ page }) => {
+  await importFixture(page)
+  const menuButton = page.getByRole('button', { name: 'Open menu' })
+  if (await menuButton.isVisible()) await menuButton.click()
+  const trigger = page.locator('button[aria-haspopup="menu"]')
+  await trigger.click()
+  await expect(page.getByRole('menu')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('menu')).toBeHidden()
+  await expect(trigger).toBeFocused()
+  await trigger.click()
+  await expect(page.getByRole('menu')).toBeVisible()
+  await page.locator('aside').getByText('BetterTree').click()
+  await expect(page.getByRole('menu')).toBeHidden()
+})
+
 test('shareable pack unlocks with its passcode only', async ({ page, browser }) => {
   test.slow()
   await importFixture(page)

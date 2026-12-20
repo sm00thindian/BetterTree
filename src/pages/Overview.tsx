@@ -8,7 +8,7 @@ import { Card, ChartTooltip, Meter, PageHeader, PersonChip, SeverityBadge, Stat,
 import { HeritageBar } from '../components/HeritageBar'
 import { countBy, decade, generationDepth, heritageBreakdown, mean } from '../lib/stats'
 import { birthYear } from '../lib/tree'
-import { RULES } from '../lib/quality'
+import { RULES, openCounts, openSummary } from '../lib/quality'
 
 export function Overview() {
   const { tree, homeId, issues, reviewed, completenessById, countryOf, displayName, isHidden, activeMeta } = useLoadedTree()
@@ -48,8 +48,7 @@ export function Overview() {
 
   const heritage = useMemo(() => (homeId ? heritageBreakdown(tree, homeId, (id) => countryOf(id)) : []), [tree, homeId, countryOf])
   const open = issues.filter((i) => !reviewed.has(i.id))
-  const sev = { critical: 0, warning: 0, info: 0 }
-  for (const i of open) sev[i.severity]++
+  const sev = openCounts(issues, reviewed)
   const topRules = Object.entries(
     open.filter((i) => i.severity !== 'info').reduce<Record<string, number>>((m, i) => ((m[i.rule] = (m[i.rule] ?? 0) + 1), m), {}),
   ).sort((a, b) => b[1] - a[1])
@@ -107,7 +106,7 @@ export function Overview() {
 
         <Card
           title="Tree health"
-          subtitle={`${open.length} open findings`}
+          subtitle={openSummary(sev)}
           actions={
             <Link to="/review" className="inline-flex items-center gap-1 text-sm text-accent-strong hover:underline">
               Review <ArrowRight size={14} />

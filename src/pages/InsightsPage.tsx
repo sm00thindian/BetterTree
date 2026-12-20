@@ -557,7 +557,7 @@ function Correlations() {
 
   return (
     <div className="grid gap-4 xl:grid-cols-[minmax(0,520px)_1fr]">
-      <Card title="Correlation matrix" subtitle="Pearson r between per-person measures. Click a cell to explore it.">
+      <Card title="Correlation matrix" subtitle="Pearson r between per-person measures. Click a cell to explore it." className="min-w-0">
         <div className="overflow-x-auto">
           <table className="text-xs">
             <thead>
@@ -598,35 +598,35 @@ function Correlations() {
             </tbody>
           </table>
         </div>
-        <div className="mt-3 flex items-center gap-2 text-xs text-muted">
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted">
           <span>−1</span>
           <div className="h-2 w-40 rounded-full" style={{ background: 'linear-gradient(90deg, var(--series-8), var(--surface-3), var(--series-1))' }} />
           <span>+1</span>
-          <span className="ml-2">Correlation is not causation, and small samples are noisy.</span>
+          <span className="sm:ml-2">Correlation is not causation, and small samples are noisy.</span>
         </div>
       </Card>
       <Card
+        className="min-w-0"
         title={`${label(yKey)} vs. ${label(xKey)}`}
         subtitle={`${pts.length} people · r = ${Number.isFinite(r) ? r.toFixed(2) : '—'}, ${strength(r)} ${r > 0 ? 'positive' : r < 0 ? 'negative' : ''} relationship`}
-        actions={
-          <div className="flex gap-2 text-sm">
-            <select value={yKey} onChange={(e) => setY(e.target.value as keyof PersonFeatures)} className="rounded-lg border border-line bg-surface-2 px-2 py-1">
-              {FEATURES.map((f) => (
-                <option key={f.key} value={f.key}>
-                  Y: {f.label}
-                </option>
-              ))}
-            </select>
-            <select value={xKey} onChange={(e) => setX(e.target.value as keyof PersonFeatures)} className="rounded-lg border border-line bg-surface-2 px-2 py-1">
-              {FEATURES.map((f) => (
-                <option key={f.key} value={f.key}>
-                  X: {f.label}
-                </option>
-              ))}
-            </select>
-          </div>
-        }
       >
+        {/* Axis pickers sit on their own row so the title never gets squeezed */}
+        <div className="mb-3 flex flex-wrap gap-2 text-sm">
+          <select value={yKey} onChange={(e) => setY(e.target.value as keyof PersonFeatures)} className="h-9 min-w-0 max-w-full rounded-lg border border-line bg-surface-2 px-2">
+            {FEATURES.map((f) => (
+              <option key={f.key} value={f.key}>
+                Y: {f.label}
+              </option>
+            ))}
+          </select>
+          <select value={xKey} onChange={(e) => setX(e.target.value as keyof PersonFeatures)} className="h-9 min-w-0 max-w-full rounded-lg border border-line bg-surface-2 px-2">
+            {FEATURES.map((f) => (
+              <option key={f.key} value={f.key}>
+                X: {f.label}
+              </option>
+            ))}
+          </select>
+        </div>
         <div className="h-[420px]">
           <ResponsiveContainer>
             <ScatterChart margin={{ left: 0, right: 16, top: 8, bottom: 16 }}>

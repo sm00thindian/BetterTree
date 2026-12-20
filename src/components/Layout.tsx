@@ -27,8 +27,10 @@ import {
 } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
 import { searchPeople } from '../lib/tree'
+import { openCounts } from '../lib/quality'
 import { Avatar, cx } from './ui'
 import { Logo } from './Logo'
+import { useScrollMemory } from './useScrollMemory'
 
 const NAV = [
   { to: '/', label: 'Overview', icon: LayoutDashboard },
@@ -51,7 +53,11 @@ export function Layout() {
   const [searchOpen, setSearchOpen] = useState(false)
   const location = useLocation()
   const navigate = useNavigate()
-  const openIssues = issues.filter((i) => i.severity !== 'info' && !reviewed.has(i.id)).length
+  const toFix = openCounts(issues, reviewed).toFix
+  const mainRef = useRef<HTMLElement>(null)
+  const switcherRef = useRef<HTMLDivElement>(null)
+  const switcherButtonRef = useRef<HTMLButtonElement>(null)
+  useScrollMemory(mainRef)
 
   // Close menus on navigation (adjusting state during render, not in an effect)
   const [path, setPath] = useState(location.pathname)
@@ -60,6 +66,25 @@ export function Layout() {
     setMenuOpen(false)
     setSwitcher(false)
   }
+  // The tree switcher closes on Escape (returning focus) and on a click outside it
+  useEffect(() => {
+    if (!switcher) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      setSwitcher(false)
+      switcherButtonRef.current?.focus()
+    }
+    const onDown = (e: PointerEvent) => {
+      if (!switcherRef.current?.contains(e.target as Node)) setSwitcher(false)
+    }
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('pointerdown', onDown)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('pointerdown', onDown)
+    }
+  }, [switcher])
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -89,8 +114,9 @@ export function Layout() {
             <X size={18} />
           </button>
         </div>
-        <div className="relative mx-4 mb-3">
+        <div ref={switcherRef} className="relative mx-4 mb-3">
           <button
+            ref={switcherButtonRef}
             onClick={() => setSwitcher((v) => !v)}
             className="flex w-full items-center gap-2.5 rounded-xl border border-line bg-surface-2 px-3 py-2 text-left transition hover:bg-surface-3"
             aria-haspopup="menu"
@@ -156,8 +182,11 @@ export function Layout() {
             >
               <Icon size={17} />
               {label}
-              {to === '/review' && openIssues > 0 && (
-                <span className="ml-auto rounded-full bg-rose/15 px-2 text-[11px] font-semibold text-rose">{openIssues}</span>
+              {to === '/review' && toFix > 0 && (
+                <span className="ml-auto rounded-full bg-rose/15 px-2 text-[11px] font-semibold text-rose" title={`${toFix} to fix`}>
+                  {toFix}
+                  <span className="sr-only"> to fix</span>
+                </span>
               )}
             </NavLink>
           ))}
@@ -189,7 +218,7 @@ export function Layout() {
       </aside>
       {menuOpen && <div className="fixed inset-0 z-30 bg-black/40 lg:hidden" onClick={() => setMenuOpen(false)} />}
 
-      <main className="scroll-thin min-w-0 flex-1 overflow-y-auto">
+      <main ref={mainRef} className="scroll-thin min-w-0 flex-1 overflow-y-auto">
         <div className="sticky top-0 z-20 flex items-center gap-3 border-b border-line bg-bg/80 px-4 py-3 backdrop-blur lg:hidden">
           <button onClick={() => setMenuOpen(true)} aria-label="Open menu">
             <Menu size={20} />
