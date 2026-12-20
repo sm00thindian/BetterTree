@@ -134,7 +134,7 @@ export function PeoplePage() {
             ['issues', 'Has issues'],
             ['living', 'Possibly living'],
           ].map(([v, l]) => (
-            <button key={v} onClick={() => setParam('scope', v === 'all' ? '' : v)} className={cx('tap rounded-lg px-3 py-1.5 text-sm', scope === v ? 'bg-accent-soft text-accent-strong' : 'text-muted hover:bg-surface-2')}>
+            <button key={v} onClick={() => setParam('scope', v === 'all' ? '' : v)} aria-pressed={scope === v} className={cx('tap rounded-lg px-3 py-1.5 text-sm', scope === v ? 'bg-accent-soft text-accent-strong' : 'text-muted hover:bg-surface-2')}>
               {l}
             </button>
           ))}

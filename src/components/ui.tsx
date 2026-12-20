@@ -101,6 +101,7 @@ export function Segmented<T extends string>({ value, onChange, options }: { valu
         <button
           key={o.value}
           type="button"
+          aria-pressed={value === o.value}
           onClick={() => onChange(o.value)}
           className={cx(
             'tap rounded-lg px-3 py-1.5 text-sm font-medium transition',

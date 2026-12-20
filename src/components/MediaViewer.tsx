@@ -1,9 +1,10 @@
-import { useEffect, useMemo, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { BookOpen, CalendarDays, ChevronLeft, ChevronRight, ExternalLink, FileText, Image as ImageIcon, MapPin, ScrollText, Users, X } from 'lucide-react'
 import type { Media, TreeData } from '../lib/model'
 import { useLoadedTree, useMediaUrl } from '../state/TreeContext'
 import { PersonChip, cx } from './ui'
+import { useFocusTrap } from './useFocusTrap'
 
 export const CATEGORY_INFO: Record<Media['category'], { label: string; icon: typeof ImageIcon; blurb: string }> = {
   portrait: { label: 'Photos', icon: ImageIcon, blurb: 'Pictures attached to people, families or life events' },
@@ -134,9 +135,11 @@ export function MediaLightbox({ items, index, onIndex, onClose, contextOf }: { i
     return () => window.removeEventListener('keydown', onKey)
   }, [index, items.length, onIndex, onClose])
   const people = m.personIds.map((id) => tree.people[id]).filter((p) => p && !isHidden(p))
+  const dialogRef = useRef<HTMLDivElement>(null)
+  useFocusTrap(dialogRef)
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-black/90 backdrop-blur md:flex-row" role="dialog" aria-modal="true" aria-label={mediaTitle(m, ctx)}>
+    <div ref={dialogRef} tabIndex={-1} className="fixed inset-0 z-50 flex flex-col bg-black/90 backdrop-blur md:flex-row" role="dialog" aria-modal="true" aria-label={mediaTitle(m, ctx)}>
       <div className="relative flex min-h-0 flex-1 items-center justify-center p-2 md:p-6" onClick={onClose}>
         {m.kind === 'image' ? (
           (url ?? thumb) && <img src={url ?? thumb} alt={mediaTitle(m, ctx)} className="max-h-full max-w-full rounded-lg object-contain" onClick={(e) => e.stopPropagation()} />

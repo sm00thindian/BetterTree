@@ -50,6 +50,22 @@ export function Layout() {
     }
   }, [switcher])
 
+  // Below lg the sidebar is a drawer: while closed it is off screen, so it must not take focus
+  const [wide, setWide] = useState(() => window.matchMedia('(min-width: 1024px)').matches)
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 1024px)')
+    const onChange = () => setWide(mq.matches)
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
+  // Escape closes the drawer, unless the tree switcher or search is open and takes it first
+  useEffect(() => {
+    if (!menuOpen || switcher || searchOpen) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMenuOpen(false)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [menuOpen, switcher, searchOpen])
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -67,6 +83,7 @@ export function Layout() {
   return (
     <div className="aurora flex h-full">
       <aside
+        inert={!wide && !menuOpen}
         className={cx(
           'fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-line bg-surface/95 backdrop-blur transition-transform lg:static lg:translate-x-0',
           menuOpen ? 'translate-x-0' : '-translate-x-full',

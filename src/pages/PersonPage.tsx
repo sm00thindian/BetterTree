@@ -87,7 +87,7 @@ export function PersonPage() {
 
   // HashRouter keeps the in-page anchor in the router location, not window.location.hash
   useEffect(() => {
-    if (hash === '#issues') document.getElementById('issues')?.scrollIntoView({ behavior: 'smooth' })
+    if (hash === '#issues') document.getElementById('issues')?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
   }, [id, hash])
 
   const timeline = useMemo(() => {
