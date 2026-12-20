@@ -65,7 +65,7 @@ export function Overview() {
         actions={
           <div className="flex flex-wrap gap-2">
             {home && (
-              <Link to={`/tree/${home.id}`} className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-medium text-white shadow-lg shadow-accent/20 hover:bg-accent-strong">
+              <Link to={`/tree/${home.id}`} className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-medium text-on-accent shadow-lg shadow-accent/20 hover:bg-accent-strong">
                 <GitFork size={16} /> Open tree
               </Link>
             )}

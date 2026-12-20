@@ -399,7 +399,7 @@ function Culture() {
                     <td key={i} className="p-0.5">
                       <div
                         title={`${g.surname}, ${d.centuries[i]}s: ${v}`}
-                        className={cx('flex h-8 items-center justify-center rounded-md text-xs tabular-nums', v ? 'text-white' : 'text-faint')}
+                        className={cx('flex h-8 items-center justify-center rounded-md text-xs tabular-nums', !v ? 'text-faint' : v / d.gridMax >= 0.75 ? 'text-on-series' : 'text-ink')}
                         style={{ background: v ? `color-mix(in srgb, var(--series-1) ${25 + 75 * (v / d.gridMax)}%, var(--surface-2))` : 'var(--surface-2)' }}
                       >
                         {v || ''}

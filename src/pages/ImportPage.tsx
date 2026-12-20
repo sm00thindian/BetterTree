@@ -106,13 +106,13 @@ export function ImportPage() {
               onChange={(e) => setCode(e.target.value)}
               placeholder="Passcode"
               aria-label="Passcode"
-              className="mt-5 h-12 rounded-xl border border-line bg-surface-2 px-4 text-base outline-none focus:border-accent"
+              className="mt-5 h-12 rounded-xl border border-line bg-surface-2 px-4 text-base"
             />
             {codeError && <div className="mt-2 text-sm text-rose">{codeError}</div>}
             <button
               type="submit"
               disabled={!!unlocking || !code.trim()}
-              className="mt-4 inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-accent font-medium text-white shadow-lg shadow-accent/20 transition hover:bg-accent-strong disabled:opacity-50"
+              className="mt-4 inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-accent font-medium text-on-accent shadow-lg shadow-accent/20 transition hover:bg-accent-strong disabled:opacity-50"
             >
               {unlocking ? (
                 <>

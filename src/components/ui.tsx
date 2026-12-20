@@ -77,7 +77,7 @@ export function Button({
       onClick={onClick}
       className={cx(
         'inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50',
-        variant === 'primary' && 'bg-accent text-white shadow-lg shadow-accent/20 hover:bg-accent-strong',
+        variant === 'primary' && 'bg-accent text-on-accent shadow-lg shadow-accent/20 hover:bg-accent-strong',
         variant === 'secondary' && 'border border-line bg-surface-2 hover:bg-surface-3',
         variant === 'ghost' && 'text-muted hover:bg-surface-2 hover:text-ink',
       )}
@@ -190,7 +190,8 @@ export function PersonChip({ person, sub, size = 36 }: { person?: Person; sub?: 
 }
 
 export function Meter({ value, label }: { value: number; label?: string }) {
-  const color = value >= 75 ? 'var(--teal)' : value >= 45 ? 'var(--amber)' : 'var(--rose)'
+  // Fills, not text: the chart palette stays vivid in both themes
+  const color = value >= 75 ? 'var(--series-3)' : value >= 45 ? 'var(--series-4)' : 'var(--series-8)'
   return (
     <div className="flex items-center gap-2" title={label ?? `${value}% complete`}>
       <div className="h-1.5 w-16 overflow-hidden rounded-full bg-surface-3">

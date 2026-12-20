@@ -255,7 +255,7 @@ function SearchPalette({ onClose }: { onClose: () => void }) {
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-4 pt-[12vh] backdrop-blur-sm" onClick={onClose}>
       <div className="card w-full max-w-xl overflow-hidden shadow-2xl" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center gap-3 border-b border-line px-4">
+        <div className="field flex items-center gap-3 rounded-t-2xl border-b border-line px-4">
           <Search size={18} className="text-muted" />
           <input
             ref={inputRef}
@@ -271,7 +271,7 @@ function SearchPalette({ onClose }: { onClose: () => void }) {
               else if (e.key === 'Enter' && results[active]) go(results[active].id)
             }}
             placeholder="Name, maiden name or birth year…"
-            className="h-14 flex-1 bg-transparent text-base outline-none placeholder:text-faint"
+            aria-label="Search people" className="h-14 flex-1 bg-transparent text-base placeholder:text-faint"
           />
           <kbd className="rounded-md border border-line px-1.5 text-[10px] text-muted">esc</kbd>
         </div>

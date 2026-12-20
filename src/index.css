@@ -16,9 +16,13 @@
   --border: #263152;
   --text: #e8ebf5;
   --muted: #8d97b5;
-  --faint: #5d6788;
+  --faint: #8089a8;
   --accent: #8b7cf6;
   --accent-strong: #a79bff;
+  /* Text on a solid accent fill. Dark text here: white on this violet is only 3.3:1. */
+  --on-accent: #0b0f1c;
+  /* Text on a near-solid --series-1 fill (heat cells) */
+  --on-series: #0b0f1c;
   --accent-soft: rgb(139 124 246 / 0.16);
   --teal: #2dd4bf;
   --amber: #f5b14c;
@@ -51,13 +55,16 @@
   --border: #dde2ef;
   --text: #161b2e;
   --muted: #5b6482;
-  --faint: #8d95ae;
+  --faint: #646c8c;
   --accent: #6a4ce2;
   --accent-strong: #5636d4;
+  --on-accent: #ffffff;
+  --on-series: #161b2e;
   --accent-soft: rgb(106 76 226 / 0.1);
-  --teal: #0d9488;
-  --amber: #c47f0a;
-  --rose: #d6435f;
+  /* Dark enough to read as text on white and on their own 15% tints (4.5:1) */
+  --teal: #0a756c;
+  --amber: #8f5d00;
+  --rose: #be2c48;
   --male: #257de0;
   --female: #d9468a;
   --unknown-sex: #8d95ae;
@@ -91,6 +98,8 @@
   --color-accent: var(--accent);
   --color-accent-strong: var(--accent-strong);
   --color-accent-soft: var(--accent-soft);
+  --color-on-accent: var(--on-accent);
+  --color-on-series: var(--on-series);
   --color-teal: var(--teal);
   --color-amber: var(--amber);
   --color-rose: var(--rose);
@@ -113,6 +122,23 @@ body {
   color: var(--text);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+}
+
+/*
+ * One focus ring for everything interactive. These rules are deliberately not
+ * in a cascade layer, so they win over utilities such as outline-none.
+ */
+:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+}
+/* A text field drawn by its wrapper (icon + input) rings the wrapper instead */
+.field:focus-within {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: -1px;
+}
+.field :focus-visible {
+  outline: none;
 }
 
 /* Soft aurora behind the app chrome */
