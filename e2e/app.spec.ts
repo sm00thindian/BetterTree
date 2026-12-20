@@ -34,6 +34,8 @@ test('landing: explains the RootsMagic steps and is installable', async ({ page 
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Using your own RootsMagic tree' })).toBeVisible()
   await expect(page.getByText('Make a backup in RootsMagic')).toBeVisible()
+  await expect(page.getByText('Tested with RootsMagic 12')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Licenses' })).toHaveAttribute('href', './THIRD-PARTY-LICENSES.txt')
   // The manifest and every icon it names are served
   const res = await page.request.get('/manifest.webmanifest')
   expect(res.ok()).toBe(true)

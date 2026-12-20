@@ -271,14 +271,18 @@ export function ImportPage() {
         </section>
 
         <p className="mt-8 text-sm text-muted">
-          BetterTree is free, its code is public, and it is not affiliated with RootsMagic, Inc.{' '}
+          BetterTree is free and open source, and is not affiliated with RootsMagic, Inc.{' '}
           <a href="https://github.com/sm00thindian/BetterTree" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent-strong hover:underline">
             Source code and help <ExternalLink size={12} />
           </a>{' '}
           ·{' '}
           <FeedbackLink page="Landing page" className="text-accent-strong hover:underline">
             Send feedback
-          </FeedbackLink>
+          </FeedbackLink>{' '}
+          ·{' '}
+          <a href="./THIRD-PARTY-LICENSES.txt" target="_blank" rel="noreferrer" className="text-accent-strong hover:underline">
+            Licenses
+          </a>
         </p>
       </div>
     </div>
