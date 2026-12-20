@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { ArrowDownUp, Download, Search } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
+import { liveSearchParams, useUrlText } from '../components/urlState'
 import { Avatar, Badge, Button, Meter, PageHeader, PersonChip, cx } from '../components/ui'
 import { ancestorsOf, birthDate, birthOf, deathDate, deathOf, isLikelyLiving, lifespanLabel, relationship, searchPeople } from '../lib/tree'
 import { century, countBy } from '../lib/stats'
@@ -15,6 +16,7 @@ export function PeoplePage() {
   const [params, setParams] = useSearchParams()
   // Every filter lives in the URL, so Back from a profile returns to the same list
   const q = params.get('q') ?? ''
+  const [qText, setQText] = useUrlText(q)
   const sortParam = params.get('sort')
   const sort: SortKey = sortParam === 'name' || sortParam === 'complete' ? sortParam : 'birth'
   const limit = Math.max(PAGE, Number(params.get('limit')) || PAGE)
@@ -23,7 +25,7 @@ export function PeoplePage() {
   const scope = params.get('scope') ?? 'all'
 
   const setParam = (k: string, v: string) => {
-    const next = new URLSearchParams(params)
+    const next = liveSearchParams()
     if (v) next.set(k, v)
     else next.delete(k)
     // A different filter starts the list from the top again
@@ -101,7 +103,13 @@ export function PeoplePage() {
       <div className="card mb-4 flex flex-wrap items-center gap-3 p-3">
         <div className="field flex min-w-[220px] flex-1 items-center gap-2 rounded-xl border border-line bg-surface-2 px-3">
           <Search size={15} className="text-muted" />
-          <input value={q} onChange={(e) => setParam('q', e.target.value)} placeholder="Filter by name or year" aria-label="Filter by name or year" className="h-9 flex-1 bg-transparent text-sm placeholder:text-faint" />
+          <input
+            value={qText}
+            onChange={(e) => {
+              setQText(e.target.value)
+              setParam('q', e.target.value)
+            }}
+            placeholder="Filter by name or year" aria-label="Filter by name or year" className="h-9 flex-1 bg-transparent text-sm placeholder:text-faint" />
         </div>
         <select value={surname} onChange={(e) => setParam('surname', e.target.value)} className="h-9 min-w-0 max-w-full rounded-xl border border-line bg-surface-2 px-3 text-sm">
           <option value="">All surnames</option>

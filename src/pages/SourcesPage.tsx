@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { ExternalLink, Search } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
+import { useUrlText } from '../components/urlState'
 import { Badge, Card, PageHeader, PersonChip, Stat } from '../components/ui'
 import { personHasSources } from '../lib/quality'
 import type { Person } from '../lib/model'
@@ -11,7 +12,11 @@ export function SourcesPage() {
   // The search text lives in the URL, so search results can link straight to a source
   const [params, setParams] = useSearchParams()
   const q = params.get('q') ?? ''
-  const setQ = (v: string) => setParams(v ? { q: v } : {}, { replace: true })
+  const [qText, setQText] = useUrlText(q)
+  const setQ = (v: string) => {
+    setQText(v)
+    setParams(v ? { q: v } : {}, { replace: true })
+  }
   const [openId, setOpenId] = useState<number>()
 
   // citationId → people it supports (directly or through their events)
@@ -53,7 +58,7 @@ export function SourcesPage() {
       </div>
       <div className="card field mb-4 flex items-center gap-2 px-3">
         <Search size={15} className="text-muted" />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search sources" aria-label="Search sources" className="h-11 flex-1 bg-transparent text-sm placeholder:text-faint" />
+        <input value={qText} onChange={(e) => setQ(e.target.value)} placeholder="Search sources" aria-label="Search sources" className="h-11 flex-1 bg-transparent text-sm placeholder:text-faint" />
       </div>
       <div className="space-y-2">
         {sources.map(({ s, people }) => (

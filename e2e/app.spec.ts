@@ -100,7 +100,8 @@ test('navigation: profiles sit under People, have a back link and name the tab',
   await openNav(page, 'People')
   await expect(page).toHaveTitle('People · BetterTree')
   // Filters are kept in the URL
-  await page.getByLabel('Filter by name or year').fill('ivan')
+  // Typed and changed back to back: the second change must not drop the first
+  await page.getByLabel('Filter by name or year').pressSequentially('ivan')
   await page.getByLabel('Sort by').selectOption('name')
   await expect(page).toHaveURL(/q=ivan/)
   await expect(page).toHaveURL(/sort=name/)
