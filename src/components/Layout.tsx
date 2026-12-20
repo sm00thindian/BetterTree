@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
-import { ChevronsUpDown, Eye, EyeOff, FileArchive, Lock, Menu, Moon, Plus, Search, Sun, X } from 'lucide-react'
+import { ChevronsUpDown, Eye, EyeOff, FileArchive, Lock, Menu, MessageSquare, Moon, Plus, Search, Sun, X } from 'lucide-react'
+import { FeedbackLink } from './FeedbackLink'
 import { useLoadedTree } from '../state/TreeContext'
 import { openCounts } from '../lib/quality'
 import { cx } from './ui'
@@ -203,6 +204,10 @@ export function Layout() {
             {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
             {theme === 'dark' ? 'Daylight theme' : 'Midnight theme'}
           </button>
+          <FeedbackLink className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm text-muted transition hover:bg-surface-2 hover:text-ink">
+            <MessageSquare size={17} />
+            Send feedback
+          </FeedbackLink>
         </div>
       </aside>
       {menuOpen && <div className="fixed inset-0 z-30 bg-black/40 lg:hidden" onClick={() => setMenuOpen(false)} />}
