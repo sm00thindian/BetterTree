@@ -236,7 +236,7 @@ export function ImportPage() {
                 title: 'Make a backup in RootsMagic',
                 text: (
                   <>
-                    Open the <b className="font-medium text-ink">File</b> page and choose <b className="font-medium text-ink">Backup</b>. Tick <b className="font-medium text-ink">Backup media files</b> to bring your photos and record images. RootsMagic saves one <span className="whitespace-nowrap">.rmbackup</span> file. Works with RootsMagic 8 and later.
+                    Open the <b className="font-medium text-ink">File</b> page and choose <b className="font-medium text-ink">Backup</b>. Tick <b className="font-medium text-ink">Backup media files</b> to bring your photos and record images. RootsMagic saves one <span className="whitespace-nowrap">.rmbackup</span> file. Tested with RootsMagic 12. Versions 8 to 11 use the same file format and may work, with no guarantee. Version 7 and earlier are not supported.
                   </>
                 ),
               },
