@@ -304,7 +304,7 @@ export function PersonPage() {
                 <ul className="space-y-2">
                   {myIssues.map((i) => (
                     <li key={i.id} className={cx('flex items-start gap-3 rounded-xl border border-line p-3', reviewed.has(i.id) && 'opacity-50')}>
-                      <button onClick={() => toggleReviewed(i.id)} className="mt-0.5 text-muted hover:text-teal" title={reviewed.has(i.id) ? 'Mark as open' : 'Mark as reviewed'}>
+                      <button onClick={() => toggleReviewed(i.id)} className="tap -m-2 inline-flex shrink-0 items-center justify-center rounded-lg text-muted hover:text-teal" title={reviewed.has(i.id) ? 'Mark as open' : 'Mark as reviewed'} aria-label={reviewed.has(i.id) ? 'Mark as open' : 'Mark as reviewed'}>
                         {reviewed.has(i.id) ? <CheckCircle2 size={18} className="text-teal" /> : <Circle size={18} />}
                       </button>
                       <div className="min-w-0">

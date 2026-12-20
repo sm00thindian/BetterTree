@@ -201,7 +201,7 @@ export function MapPage() {
           </MapContainer>
 
           <div className="absolute bottom-4 left-4 right-4 z-[500] flex flex-wrap items-center gap-3 rounded-xl border border-line bg-surface/90 px-3 py-2 text-sm backdrop-blur md:right-auto md:min-w-[460px]">
-            <button onClick={play} disabled={playing} className="rounded-lg bg-accent p-1.5 text-on-accent disabled:opacity-60" aria-label="Play through time">
+            <button onClick={play} disabled={playing} className="tap inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent text-on-accent disabled:opacity-60" aria-label="Play through time">
               {playing ? <Pause size={14} /> : <Play size={14} />}
             </button>
             <span className="text-muted">Up to</span>
@@ -318,7 +318,7 @@ function PlacePanel({ placeId, onClose }: { placeId: number; onClose: () => void
       title={place.name}
       subtitle={g ? `${g.label}${g.approximate ? ' (approximate)' : ''}` : undefined}
       actions={
-        <button onClick={onClose} className="text-muted hover:text-ink" aria-label="Close">
+        <button onClick={onClose} className="tap -m-1.5 inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-surface-2 hover:text-ink" aria-label="Close">
           <X size={16} />
         </button>
       }

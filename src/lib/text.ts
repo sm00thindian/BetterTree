@@ -27,3 +27,38 @@ export function parseDetailPairs(details: string): Record<string, string> {
   }
   return out
 }
+
+/** Longest prefix of `text` that fits `maxWidth` with an ellipsis appended. */
+export function ellipsize(text: string, maxWidth: number, measure: (s: string) => number): string {
+  if (measure(text) <= maxWidth) return text
+  let lo = 0
+  let hi = text.length
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2)
+    if (measure(`${text.slice(0, mid).trimEnd()}…`) <= maxWidth) lo = mid
+    else hi = mid - 1
+  }
+  return lo > 0 ? `${text.slice(0, lo).trimEnd()}…` : '…'
+}
+
+/**
+ * Break a label into at most `maxLines` lines that each fit `maxWidth`, at word
+ * boundaries. Whatever doesn't fit on the last line is cut with an ellipsis, so
+ * the result never overflows. `measure` returns the rendered width of a string.
+ */
+export function wrapLabel(text: string, maxWidth: number, measure: (s: string) => number, maxLines = 2): string[] {
+  const words = text.trim().split(/\s+/).filter(Boolean)
+  const lines: string[] = []
+  let i = 0
+  while (i < words.length && lines.length < maxLines) {
+    if (lines.length === maxLines - 1) {
+      lines.push(ellipsize(words.slice(i).join(' '), maxWidth, measure))
+      break
+    }
+    let line = words[i++]
+    while (i < words.length && measure(`${line} ${words[i]}`) <= maxWidth) line += ` ${words[i++]}`
+    // A single word wider than the line is cut with an ellipsis
+    lines.push(ellipsize(line, maxWidth, measure))
+  }
+  return lines
+}

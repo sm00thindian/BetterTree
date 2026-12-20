@@ -1,6 +1,7 @@
 import { THIS_YEAR } from '../lib/now'
 import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
+import { Landmark, X } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
 import { Card, PageHeader, Segmented, cx } from '../components/ui'
 import { ancestorsOf, birthDate, deathDate, isLikelyLiving } from '../lib/tree'
@@ -8,8 +9,10 @@ import { CATEGORY_LABEL, HISTORY, type HistoryCategory } from '../data/history'
 
 type Scope = 'ancestors' | 'everyone'
 
-const ROW = 22
-const LABEL_W = 220
+const ROW = 26
+const AXIS_H = 28
+/** Years shown for someone with no death date who is not thought to be living */
+const UNKNOWN_SPAN = 60
 
 export function TimelinePage() {
   const { tree, homeId, displayName, isHidden, countryOf } = useLoadedTree()
@@ -17,6 +20,7 @@ export function TimelinePage() {
   const [scope, setScope] = useState<Scope>('ancestors')
   const [cats, setCats] = useState<Set<HistoryCategory>>(new Set(['war', 'epidemic', 'migration']))
   const [hover, setHover] = useState<string>()
+  const [picked, setPicked] = useState<string>()
 
   const rows = useMemo(() => {
     const anc = homeId ? ancestorsOf(tree, homeId) : new Map<number, number>()
@@ -46,14 +50,20 @@ export function TimelinePage() {
   }, [rows, tree, countryOf])
 
   if (!rows.length) return <Card title="Timeline">No dated people to show.</Card>
+  const endOf = (r: (typeof rows)[number]) => Math.min(THIS_YEAR, r.d ?? r.b + UNKNOWN_SPAN)
   const minY = Math.floor(Math.min(...rows.map((r) => r.b)) / 25) * 25
-  const maxY = Math.ceil(THIS_YEAR / 25) * 25
-  const W = Math.max(900, (maxY - minY) * 4)
-  const x = (y: number) => LABEL_W + ((y - minY) / (maxY - minY)) * (W - LABEL_W - 20)
-  const H = rows.length * ROW + 40
+  // The axis ends where the last life shown ends, not at today
+  const maxY = Math.max(minY + 50, Math.ceil(Math.max(...rows.map(endOf)) / 25) * 25)
+  const W = Math.max(640, (maxY - minY) * 4)
+  const x = (y: number) => 12 + ((y - minY) / (maxY - minY)) * (W - 32)
+  const H = rows.length * ROW + 8
   const ticks: number[] = []
   for (let y = minY; y <= maxY; y += 25) ticks.push(y)
-  const history = HISTORY.filter((h) => cats.has(h.category) && (h.regions.includes('World') || h.regions.some((r) => countries.has(r))) && h.year >= minY)
+  const history = HISTORY.filter(
+    (h) => cats.has(h.category) && (h.regions.includes('World') || h.regions.some((r) => countries.has(r))) && (h.endYear ?? h.year) >= minY && h.year <= maxY,
+  )
+  const idOf = (h: (typeof HISTORY)[number]) => `${h.year}${h.title}`
+  const shown = history.find((h) => idOf(h) === (hover ?? picked)) ?? history.find((h) => idOf(h) === picked)
 
   return (
     <>
@@ -71,72 +81,127 @@ export function TimelinePage() {
           />
         }
       />
-      <div className="mb-4 flex flex-wrap gap-2">
+      <div className="mb-3 flex flex-wrap gap-2">
         {(Object.keys(CATEGORY_LABEL) as HistoryCategory[]).map((c) => (
           <button
             key={c}
+            aria-pressed={cats.has(c)}
             onClick={() => setCats((prev) => {
               const n = new Set(prev)
               if (n.has(c)) n.delete(c)
               else n.add(c)
               return n
             })}
-            className={cx('rounded-full border px-3 py-1 text-sm transition', cats.has(c) ? 'border-amber/60 bg-amber/15 text-amber' : 'border-line text-muted hover:text-ink')}
+            className={cx('tap rounded-full border px-3 py-1 text-sm transition', cats.has(c) ? 'border-amber/60 bg-amber/15 text-amber' : 'border-line text-muted hover:text-ink')}
           >
             {CATEGORY_LABEL[c]}
           </button>
         ))}
       </div>
-      <div className="card scroll-thin overflow-auto">
-        <svg width={W} height={H} className="block">
-          {ticks.map((t) => (
-            <g key={t}>
-              <line x1={x(t)} x2={x(t)} y1={24} y2={H} stroke="var(--grid)" />
-              <text x={x(t)} y={16} textAnchor="middle" fontSize={11} fill="var(--muted)">
-                {t}
-              </text>
-            </g>
-          ))}
-          {history.map((h) => {
-            const x0 = x(h.year)
-            const x1 = Math.max(x(h.endYear ?? h.year) , x0 + 3)
-            const id = `${h.year}${h.title}`
-            return (
-              <g key={id} onMouseEnter={() => setHover(id)} onMouseLeave={() => setHover(undefined)}>
-                <rect x={x0} y={24} width={x1 - x0} height={H - 24} fill="var(--amber)" opacity={hover === id ? 0.22 : 0.09} />
-                <title>{`${h.year}${h.endYear ? `–${h.endYear}` : ''}: ${h.title}. ${h.blurb}`}</title>
-              </g>
-            )
-          })}
-          {rows.map((r, i) => {
-            const y = 30 + i * ROW
-            const end = r.d ?? r.b + 60
-            return (
-              <g key={r.p.id} className="cursor-pointer" onClick={() => navigate(`/person/${r.p.id}`)}>
-                <rect x={0} y={y - 3} width={W} height={ROW} fill="transparent" className="hover:fill-[var(--surface-2)]" />
-                <text x={12} y={y + 11} fontSize={12} fill="var(--text)">
-                  {displayName(r.p).length > 30 ? displayName(r.p).slice(0, 29) + '…' : displayName(r.p)}
-                </text>
-                <rect
-                  x={x(r.b)}
-                  y={y + 2}
-                  width={Math.max(4, x(end) - x(r.b))}
-                  height={ROW - 9}
-                  rx={4}
-                  fill={r.p.sex === 'F' ? 'var(--female)' : r.p.sex === 'M' ? 'var(--male)' : 'var(--unknown-sex)'}
-                  opacity={r.estimatedEnd && r.d === undefined ? 0.35 : 0.9}
-                />
-                <title>{`${displayName(r.p)}: ${r.b}–${r.d ?? '?'}`}</title>
-              </g>
-            )
-          })}
-        </svg>
+
+      {/* What the selected band is: readable on touch, where there is no hover */}
+      <div className="mb-3 flex min-h-11 items-center gap-3 rounded-xl border border-line bg-surface px-3 py-2 text-sm" aria-live="polite">
+        <Landmark size={16} className="shrink-0 text-amber" />
+        {shown ? (
+          <>
+            <div className="min-w-0 flex-1">
+              <span className="font-display font-semibold tabular-nums">{shown.endYear ? `${shown.year}–${shown.endYear}` : shown.year}</span>{' '}
+              <span className="font-medium">{shown.title}</span>
+              <span className="text-muted"> · {shown.blurb}</span>
+            </div>
+            {picked && idOf(shown) === picked && (
+              <button onClick={() => setPicked(undefined)} className="tap -my-1 inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-surface-2 hover:text-ink" aria-label="Clear selected event">
+                <X size={16} />
+              </button>
+            )}
+          </>
+        ) : (
+          <span className="text-muted">{history.length ? 'Select a shaded band to see the event behind it.' : 'Turn on a category above to see historical events.'}</span>
+        )}
       </div>
-      <div className="mt-3 flex flex-wrap gap-5 text-xs text-muted">
+
+      {/* Scrolls both ways inside the card so the names and the year axis can stay pinned */}
+      <div className="card scroll-thin max-h-[calc(100dvh-17rem)] min-h-[320px] overflow-auto" tabIndex={0} role="group" aria-label="Lifelines chart">
+        <div className="w-max [--label:8.5rem] sm:[--label:14rem]">
+          <div className="sticky top-0 z-20 flex border-b border-line bg-surface">
+            <div className="sticky left-0 z-30 w-[var(--label)] shrink-0 border-r border-line bg-surface px-3 text-xs font-medium uppercase leading-7 tracking-wider text-muted">
+              {rows.length.toLocaleString()} people
+            </div>
+            <svg width={W} height={AXIS_H} className="block shrink-0" aria-hidden>
+              {ticks.map((t) => (
+                <text key={t} x={x(t)} y={18} textAnchor="middle" fontSize={11} fill="var(--muted)">
+                  {t}
+                </text>
+              ))}
+            </svg>
+          </div>
+          <div className="flex">
+            <ul className="sticky left-0 z-10 w-[var(--label)] shrink-0 border-r border-line bg-surface py-1">
+              {rows.map((r) => (
+                <li key={r.p.id} style={{ height: ROW }}>
+                  <Link
+                    to={`/person/${r.p.id}`}
+                    className="flex h-full items-center truncate px-3 text-xs hover:bg-surface-2 hover:text-accent-strong"
+                    title={`${displayName(r.p)}: ${r.b}–${r.d ?? '?'}`}
+                  >
+                    <span className="truncate">{displayName(r.p)}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            <svg width={W} height={H} className="block shrink-0">
+              {ticks.map((t) => (
+                <line key={t} x1={x(t)} x2={x(t)} y1={0} y2={H} stroke="var(--grid)" />
+              ))}
+              {history.map((h) => {
+                const x0 = x(Math.max(h.year, minY))
+                const x1 = Math.max(x(Math.min(h.endYear ?? h.year, maxY)), x0 + 4)
+                const id = idOf(h)
+                const on = id === hover || id === picked
+                return (
+                  <rect
+                    key={id}
+                    x={x0}
+                    y={0}
+                    width={x1 - x0}
+                    height={H}
+                    fill="var(--amber)"
+                    opacity={on ? 0.28 : 0.1}
+                    className="cursor-pointer"
+                    onMouseEnter={() => setHover(id)}
+                    onMouseLeave={() => setHover(undefined)}
+                    onClick={() => setPicked(picked === id ? undefined : id)}
+                  />
+                )
+              })}
+              {rows.map((r, i) => {
+                const y = 4 + i * ROW
+                return (
+                  <rect
+                    key={r.p.id}
+                    x={x(r.b)}
+                    y={y + 6}
+                    width={Math.max(4, x(endOf(r)) - x(r.b))}
+                    height={ROW - 12}
+                    rx={4}
+                    fill={r.p.sex === 'F' ? 'var(--female)' : r.p.sex === 'M' ? 'var(--male)' : 'var(--unknown-sex)'}
+                    opacity={r.estimatedEnd && r.d === undefined ? 0.35 : 0.9}
+                    className="cursor-pointer hover:opacity-100"
+                    onClick={() => navigate(`/person/${r.p.id}`)}
+                  >
+                    <title>{`${displayName(r.p)}: ${r.b}–${r.d ?? '?'}`}</title>
+                  </rect>
+                )
+              })}
+            </svg>
+          </div>
+        </div>
+      </div>
+      <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted">
         <span className="flex items-center gap-1.5"><span className="h-2.5 w-5 rounded bg-male" /> Male</span>
         <span className="flex items-center gap-1.5"><span className="h-2.5 w-5 rounded bg-female" /> Female</span>
-        <span className="flex items-center gap-1.5"><span className="h-2.5 w-5 rounded bg-male opacity-35" /> Death date unknown (shown as 60 years)</span>
-        <span className="flex items-center gap-1.5"><span className="h-2.5 w-5 rounded bg-amber/30" /> Historical event (hover for details)</span>
+        <span className="flex items-center gap-1.5"><span className="h-2.5 w-5 rounded bg-male opacity-35" /> Death date unknown (shown as {UNKNOWN_SPAN} years)</span>
+        <span className="flex items-center gap-1.5"><span className="h-2.5 w-5 rounded bg-amber/30" /> Historical event (select for details)</span>
       </div>
     </>
   )

@@ -141,6 +141,25 @@ body {
   outline: none;
 }
 
+/* Touch screens get 40px hit areas; the icons inside stay the same size */
+@media (pointer: coarse) {
+  .tap {
+    min-width: 2.5rem;
+    min-height: 2.5rem;
+  }
+}
+
+/* People in the tree and fan chart are SVG groups acting as buttons */
+.tree-node:focus {
+  outline: none;
+}
+.tree-node:focus-visible > rect:first-of-type,
+.tree-node:focus-visible > path,
+.tree-node:focus-visible > circle {
+  stroke: var(--accent-strong);
+  stroke-width: 3px;
+}
+
 /* Soft aurora behind the app chrome */
 .aurora {
   background:

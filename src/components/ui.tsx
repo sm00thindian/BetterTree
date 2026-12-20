@@ -61,6 +61,7 @@ export function Button({
   disabled,
   title,
   type = 'button',
+  grow,
 }: {
   children: ReactNode
   onClick?: () => void
@@ -68,6 +69,8 @@ export function Button({
   disabled?: boolean
   title?: string
   type?: 'button' | 'submit'
+  /** Share the row's width equally with sibling buttons */
+  grow?: boolean
 }) {
   return (
     <button
@@ -76,7 +79,8 @@ export function Button({
       disabled={disabled}
       onClick={onClick}
       className={cx(
-        'inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50',
+        'tap inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50',
+        grow && 'flex-1 justify-center',
         variant === 'primary' && 'bg-accent text-on-accent shadow-lg shadow-accent/20 hover:bg-accent-strong',
         variant === 'secondary' && 'border border-line bg-surface-2 hover:bg-surface-3',
         variant === 'ghost' && 'text-muted hover:bg-surface-2 hover:text-ink',
@@ -96,7 +100,7 @@ export function Segmented<T extends string>({ value, onChange, options }: { valu
           type="button"
           onClick={() => onChange(o.value)}
           className={cx(
-            'rounded-lg px-3 py-1.5 text-sm font-medium transition',
+            'tap rounded-lg px-3 py-1.5 text-sm font-medium transition',
             value === o.value ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink',
           )}
         >
@@ -189,15 +193,17 @@ export function PersonChip({ person, sub, size = 36 }: { person?: Person; sub?: 
   )
 }
 
-export function Meter({ value, label }: { value: number; label?: string }) {
+export function Meter({ value, label, compact }: { value: number; label?: string; compact?: boolean }) {
   // Fills, not text: the chart palette stays vivid in both themes
   const color = value >= 75 ? 'var(--series-3)' : value >= 45 ? 'var(--series-4)' : 'var(--series-8)'
   return (
-    <div className="flex items-center gap-2" title={label ?? `${value}% complete`}>
-      <div className="h-1.5 w-16 overflow-hidden rounded-full bg-surface-3">
+    <div className={cx('flex shrink-0 items-center gap-2', compact && 'flex-col-reverse gap-1')} title={label ?? `${value}% complete`}>
+      <div className={cx('h-1.5 overflow-hidden rounded-full bg-surface-3', compact ? 'w-10' : 'w-16')}>
         <div className="h-full rounded-full" style={{ width: `${value}%`, background: color }} />
       </div>
-      <span className="w-8 text-xs tabular-nums text-muted">{value}%</span>
+      <span className={cx('text-xs tabular-nums text-muted', !compact && 'w-8')}>
+        {value}%<span className="sr-only"> complete</span>
+      </span>
     </div>
   )
 }
