@@ -37,16 +37,23 @@ All are optional, keyless and called only from your browser:
 
 Historical context comes from a curated dataset bundled with the app (`src/data/history.ts`).
 
-## Getting started
+## Use it
+
+Open **https://sm00thindian.github.io/BetterTree/** in any modern browser. There is no account and nothing to install.
+
+1. **Make a backup in RootsMagic.** Open the **File** page and choose **Backup**. Tick **Backup media files** to bring your photos and record images. RootsMagic saves one `.rmbackup` file. This works with RootsMagic 8 and later.
+2. **Open it in BetterTree.** Drop the file on the landing page, or tap the box to choose it. On a phone or tablet, save the backup to iCloud Drive, Google Drive or Dropbox first and pick it from there. A bare `.rmtree` file also works, but without photos.
+3. **Explore.** The tree stays in that browser until you remove it. BetterTree only reads the backup; it never changes your RootsMagic database. To update the tree, make a new backup and open that.
+
+**On a phone or tablet** the site offers to add itself to the Home Screen, so it opens from its own icon like an app. On Android, use the **Add to Home Screen** button. On iPhone and iPad, tap **Share** in Safari, then **Add to Home Screen**; the Home Screen app keeps its own copy of your trees, so add it first and open your tree from there.
+
+BetterTree is an independent project and is not affiliated with RootsMagic, Inc.
+
+## Develop
 
 ```sh
 npm install
 npm run dev          # http://localhost:5173
-```
-
-In RootsMagic, use **File → Backup** to create a `.rmbackup`, then drop it on the import screen. A bare `.rmtree` file also works, but without photos.
-
-```sh
 npm test             # unit tests (vitest)
 npm run test:e2e     # browser tests (Playwright, uses your installed Chrome)
 npm run typecheck    # tsc -b
@@ -56,9 +63,15 @@ npm run build        # static site in dist/
 
 ## Sharing with family
 
-The public site is a static page on GitHub Pages. It is invite-only because the tree data is **encrypted with the passcode**, not hidden behind a login screen. Without the passcode the published files are random bytes.
+Exploring your own tree needs nothing but the site. **Sharing** it with relatives needs a copy of the site that you control, because a shared tree is a set of encrypted files published alongside the app. The site above only carries its owner's family trees. Setting up your own copy is free:
 
-1. Import your backup in the app, then go to **Trees → Create shareable pack**. Choose a passcode of four or more random words. The browser encrypts the tree and photos (AES-256-GCM, key from PBKDF2-SHA256 with 600,000 iterations) and downloads `bettertree-pack-<id>.zip`.
+1. Fork this repository on GitHub and clone your fork. Install [Node.js](https://nodejs.org/), then run `npm install`.
+2. Create a pack and publish it as described below. The first `npm run deploy` creates the `gh-pages` branch.
+3. In your fork's **Settings → Pages**, choose **Deploy from a branch** and the `gh-pages` branch. Your site is then at `https://<your-user>.github.io/<your-fork>/`.
+
+The site is a static page on GitHub Pages. It is invite-only because the tree data is **encrypted with the passcode**, not hidden behind a login screen. Without the passcode the published files are random bytes.
+
+1. Import your backup in the app, then go to **Trees & sharing → Create shareable pack**. Choose a passcode of four or more random words. The browser encrypts the tree and photos (AES-256-GCM, key from PBKDF2-SHA256 with 600,000 iterations) and downloads `bettertree-pack-<id>.zip`.
 2. Publish it:
    ```sh
    npm run deploy -- ~/Downloads/bettertree-pack-<id>.zip
@@ -76,7 +89,7 @@ Things to know:
 ## Privacy
 
 - Family data files (`*.rmbackup`, `*.rmtree`, `artifacts/`) and packs (`published/`, `bettertree-pack-*.zip`) are git-ignored. Never commit them.
-- Trees live in the browser’s IndexedDB for this site. Remove one from **Trees**.
+- Trees live in the browser’s IndexedDB for this site. Remove one from **Trees & sharing**.
 
 ## Tech
 

@@ -48,4 +48,5 @@ npm run deploy -- <pack.zip>                  # publish site + packs to the gh-p
 - Respect `isHidden(p)` and `displayName(p)` wherever a person's name, photo or dates are shown.
 - Family data (`artifacts/`, `*.rmbackup`, `*.rmtree`) and packs (`published/`) are git-ignored and must never be committed, used in fixtures, or copied into the repo. The repo is public.
 - The sidebar and the search palette share `components/nav.ts`. A nav label is also its page's `PageHeader` title, which names the browser tab; pages without a `PageHeader` call `useDocumentTitle`. List filters live in the URL so Back restores them.
+- Home Screen shortcut: `public/manifest.webmanifest` plus the `apple-*` tags in `index.html`. There is no service worker, so the app is not offline-capable. `lib/install.ts` captures Android's install event from `main.tsx`; `components/InstallHint.tsx` shows on phones and tablets only. Icons and `og.png` are generated art from the logo and a fictional tree, never real data.
 - Keep render functions pure: use `TODAY`/`THIS_YEAR` from `lib/now.ts` instead of `new Date()`.
