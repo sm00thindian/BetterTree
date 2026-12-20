@@ -41,7 +41,7 @@ Historical context comes from a curated dataset bundled with the app (`src/data/
 
 Open **https://sm00thindian.github.io/BetterTree/** in any modern browser. There is no account and nothing to install.
 
-1. **Make a backup in RootsMagic.** Open the **File** page and choose **Backup**. Tick **Backup media files** to bring your photos and record images. RootsMagic saves one `.rmbackup` file. This works with RootsMagic 8 and later.
+1. **Make a backup in RootsMagic.** Open the **File** page and choose **Backup**. Tick **Backup media files** to bring your photos and record images. RootsMagic saves one `.rmbackup` file. Tested with RootsMagic 12. Versions 8 to 11 use the same file format and may work, with no guarantee. Version 7 and earlier are not supported.
 2. **Open it in BetterTree.** Drop the file on the landing page, or tap the box to choose it. On a phone or tablet, save the backup to iCloud Drive, Google Drive or Dropbox first and pick it from there. A bare `.rmtree` file also works, but without photos.
 3. **Explore.** The tree stays in that browser until you remove it. BetterTree only reads the backup; it never changes your RootsMagic database. To update the tree, make a new backup and open that.
 
