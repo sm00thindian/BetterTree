@@ -24,6 +24,8 @@ export interface Issue {
   severity: Severity
   personId: number
   message: string
+  /** Other people the finding is about (a child, a possible duplicate). The message may name them. */
+  relatedIds?: number[]
 }
 
 export type RuleId =
@@ -106,8 +108,8 @@ export function personHasSources(t: TreeData, p: Person) {
 
 export function analyzeQuality(t: TreeData, now = new Date().getFullYear()): Issue[] {
   const issues: Issue[] = []
-  const add = (rule: RuleId, p: Person, message: string, suffix = '') =>
-    issues.push({ id: `${rule}:${p.id}${suffix}`, rule, severity: RULES[rule].severity, personId: p.id, message })
+  const add = (rule: RuleId, p: Person, message: string, suffix = '', related?: Person) =>
+    issues.push({ id: `${rule}:${p.id}${suffix}`, rule, severity: RULES[rule].severity, personId: p.id, message, ...(related ? { relatedIds: [related.id] } : {}) })
 
   for (const p of Object.values(t.people)) {
     const b = birthDate(t, p)
@@ -126,15 +128,15 @@ export function analyzeQuality(t: TreeData, now = new Date().getFullYear()): Iss
       if (bE !== undefined && bL !== undefined) {
         const maxAge = cL - bE
         const minAge = cE - bL
-        if (maxAge < 13) add('parent-too-young', p, `≈${Math.max(0, Math.floor(maxAge))} at birth of ${c.fullName}`, `:${c.id}`)
+        if (maxAge < 13) add('parent-too-young', p, `≈${Math.max(0, Math.floor(maxAge))} at birth of ${c.fullName}`, `:${c.id}`, c)
         else if ((p.sex === 'F' && minAge > 50) || (p.sex !== 'F' && minAge > 70))
-          add('parent-too-old', p, `≈${Math.floor(minAge)} at birth of ${c.fullName}`, `:${c.id}`)
+          add('parent-too-old', p, `≈${Math.floor(minAge)} at birth of ${c.fullName}`, `:${c.id}`, c)
       }
       if (dL !== undefined) {
         if (p.sex === 'F' && cE > dL)
-          add('born-after-mother-death', p, `${c.fullName} born ${cb!.display}, mother died ${d!.display}`, `:${c.id}`)
+          add('born-after-mother-death', p, `${c.fullName} born ${cb!.display}, mother died ${d!.display}`, `:${c.id}`, c)
         if (p.sex === 'M' && cE - dL > 0.85)
-          add('born-long-after-father-death', p, `${c.fullName} born ${cb!.display}, father died ${d!.display}`, `:${c.id}`)
+          add('born-long-after-father-death', p, `${c.fullName} born ${cb!.display}, father died ${d!.display}`, `:${c.id}`, c)
       }
     }
 
@@ -184,7 +186,7 @@ export function analyzeQuality(t: TreeData, now = new Date().getFullYear()): Iss
         const yc = birthYear(t, c)
         if (ya !== undefined && yc !== undefined && Math.abs(ya - yc) > 2) continue
         if (ya === undefined && yc === undefined && (ageAtDeath(t, a) ?? -1) !== (ageAtDeath(t, c) ?? -1)) continue
-        add('possible-duplicate', a, `Matches #${c.id} ${c.fullName}${yc ? ` (b. ${yc})` : ''}`, `:${c.id}`)
+        add('possible-duplicate', a, `Matches #${c.id} ${c.fullName}${yc ? ` (b. ${yc})` : ''}`, `:${c.id}`, c)
       }
   }
   return issues

@@ -26,7 +26,7 @@ async function importFixture(page: Page) {
 async function openNav(page: Page, name: string) {
   const menu = page.getByRole('button', { name: 'Open menu' })
   if (await menu.isVisible()) await menu.click()
-  await page.getByRole('link', { name }).click()
+  await page.getByRole('navigation').getByRole('link', { name }).click()
 }
 
 test('import, browse and review', async ({ page }) => {
@@ -42,6 +42,56 @@ test('import, browse and review', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Review' })).toBeVisible()
   await openNav(page, 'Family book')
   await expect(page.getByRole('heading', { name: 'The Moss Family' })).toBeVisible()
+})
+
+test('profile: the life story leads with the person and shows sources per event', async ({ page }) => {
+  await importFixture(page)
+  await page.goto('/#/person/1')
+  await expect(page.getByRole('heading', { name: 'Ivan Moss Jr.' })).toBeVisible()
+  // History is collapsed to one line until asked for
+  const history = page.getByRole('button', { name: /historical events? during this life/ })
+  await expect(history).toBeVisible()
+  await expect(page.getByRole('checkbox', { name: 'Historical context' })).not.toBeChecked()
+  // A sourced event opens its citations in place
+  const story = page.locator('section', { hasText: 'Life story' }).first()
+  await story.getByRole('button', { name: '1 source' }).first().click()
+  await expect(story.getByText('1911 Census of Canada')).toBeVisible()
+  // Turning history on is remembered
+  await history.click()
+  await expect(page.getByRole('checkbox', { name: 'Historical context' })).toBeChecked()
+  await page.reload()
+  await expect(page.getByRole('checkbox', { name: 'Historical context' })).toBeChecked()
+})
+
+test('review: a whole check can be marked reviewed and undone', async ({ page }) => {
+  await importFixture(page)
+  await openNav(page, 'Review')
+  await expect(page.getByRole('heading', { name: 'Review' })).toBeVisible()
+  // Checks are a list on wide screens and a picker on narrow ones
+  const picker = page.getByLabel('Check', { exact: true })
+  if (await picker.isVisible()) await picker.selectOption({ index: 1 })
+  else await page.locator('[data-checks] button').nth(1).click()
+  await page.getByRole('button', { name: /^Mark (all \d+ )?reviewed$/ }).click()
+  await expect(page.getByRole('status')).toContainText(/Marked \d+ findings? in/)
+  await expect(page.getByText('Nothing left to review here.')).toBeVisible()
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(page.getByText('Nothing left to review here.')).toBeHidden()
+  // Grouping by person keeps every finding, under one heading per person
+  await page.getByRole('button', { name: 'By person' }).click()
+  await expect(page.locator('main').getByRole('button', { name: 'Mark as reviewed' }).first()).toBeVisible()
+})
+
+test('overview: the setup checklist tracks progress and can be dismissed', async ({ page }) => {
+  await importFixture(page)
+  const checklist = page.getByRole('region', { name: 'Get the most from this tree' })
+  await expect(checklist).toBeVisible()
+  await checklist.getByRole('button', { name: 'Keep as home' }).click()
+  await expect(checklist.getByText('Confirm the home person · Done')).toBeVisible()
+  await checklist.getByRole('button', { name: 'Hide setup checklist' }).click()
+  await expect(checklist).toBeHidden()
+  await page.reload()
+  await expect(page.getByRole('heading', { name: /The Moss family/ })).toBeVisible()
+  await expect(checklist).toBeHidden()
 })
 
 test('tree: selecting a person offers to re-center or open their profile', async ({ page }) => {

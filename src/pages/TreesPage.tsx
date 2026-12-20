@@ -94,7 +94,7 @@ export function TreesPage() {
 }
 
 function SharePanel({ meta }: { meta: TreeMeta }) {
-  const { tree, geo } = useTree()
+  const { tree, geo, markShared } = useTree()
   const [open, setOpen] = useState(false)
   const [p1, setP1] = useState('')
   const [p2, setP2] = useState('')
@@ -127,6 +127,7 @@ function SharePanel({ meta }: { meta: TreeMeta }) {
     a.click()
     setProgress(undefined)
     setDone(a.download)
+    markShared()
     setP1('')
     setP2('')
   }

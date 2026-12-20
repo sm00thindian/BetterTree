@@ -49,6 +49,12 @@ interface TreeCtx {
   completenessById: Record<number, number>
   reviewed: Set<string>
   toggleReviewed: (issueId: string) => void
+  /** Mark several findings reviewed (or open again) in one step */
+  setReviewedMany: (issueIds: string[], value: boolean) => void
+  /** Progress through the first-run checklist for trees imported on this device */
+  setup: { homeChosen: boolean; shared: boolean; dismissed: boolean }
+  markShared: () => void
+  dismissSetup: () => void
   theme: Theme
   setTheme: (t: Theme) => void
   hideLiving: boolean
@@ -75,6 +81,7 @@ export function TreeProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true)
   const [homeOverride, setHomeOverride] = useState<number | undefined>()
   const [reviewed, setReviewed] = useState<Set<string>>(new Set())
+  const [setupPrefs, setSetupPrefs] = useState({ shared: false, dismissed: false })
   const [theme, setThemeState] = useState<Theme>(() => readPref('theme', 'dark'))
   const [hideLiving, setHideLivingState] = useState<boolean>(() => readPref('hideLiving', false))
   const [geo, setGeo] = useState<GeoState>({ byPlace: {}, running: false, done: 0, total: 0 })
@@ -124,6 +131,7 @@ export function TreeProvider({ children }: { children: ReactNode }) {
     setGeo({ byPlace, running: false, done: 0, total: 0 })
     setHomeOverride(readPref(`home:${meta.id}`, undefined))
     setReviewed(new Set(readPref<string[]>(`reviewed:${meta.id}`, [])))
+    setSetupPrefs({ shared: readPref(`shared:${meta.id}`, false), dismissed: readPref<string>(`setup:${meta.id}`, '') === 'dismissed' })
     setActiveId(meta.id)
     writePref('activeTree', meta.id)
     setTree(t)
@@ -159,6 +167,8 @@ export function TreeProvider({ children }: { children: ReactNode }) {
       await deleteTree(id)
       writePref(`home:${id}`, undefined)
       writePref(`reviewed:${id}`, undefined)
+      writePref(`shared:${id}`, undefined)
+      writePref(`setup:${id}`, undefined)
       const list = await listTrees()
       setTrees(list)
       if (id === activeId) await open(list[list.length - 1]?.id, list)
@@ -212,6 +222,30 @@ export function TreeProvider({ children }: { children: ReactNode }) {
     },
     [activeId],
   )
+
+  const setReviewedMany = useCallback(
+    (ids: string[], value: boolean) => {
+      setReviewed((prev) => {
+        const next = new Set(prev)
+        for (const id of ids) {
+          if (value) next.add(id)
+          else next.delete(id)
+        }
+        if (activeId) writePref(`reviewed:${activeId}`, [...next])
+        return next
+      })
+    },
+    [activeId],
+  )
+
+  const markShared = useCallback(() => {
+    setSetupPrefs((s) => ({ ...s, shared: true }))
+    if (activeId) writePref(`shared:${activeId}`, true)
+  }, [activeId])
+  const dismissSetup = useCallback(() => {
+    setSetupPrefs((s) => ({ ...s, dismissed: true }))
+    if (activeId) writePref(`setup:${activeId}`, 'dismissed')
+  }, [activeId])
 
   const isHidden = useCallback((p?: Person) => !!(p && tree && hideLiving && isLikelyLiving(tree, p)), [tree, hideLiving])
   const displayName = useCallback((p?: Person) => (!p ? 'Unknown' : isHidden(p) ? 'Living person' : p.fullName), [isHidden])
@@ -281,6 +315,10 @@ export function TreeProvider({ children }: { children: ReactNode }) {
     completenessById,
     reviewed,
     toggleReviewed,
+    setReviewedMany,
+    setup: { homeChosen: !!(homeOverride && tree?.people[homeOverride]), ...setupPrefs },
+    markShared,
+    dismissSetup,
     theme,
     setTheme: setThemeState,
     hideLiving,

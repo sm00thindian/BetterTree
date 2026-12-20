@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
-import { BookOpen, CheckCircle2, Circle, ExternalLink, GitFork, Globe2, Home, Landmark, Loader2, MapPin, ScrollText, Sparkles } from 'lucide-react'
+import { BookOpen, CheckCircle2, ChevronDown, Circle, ExternalLink, GitFork, Globe2, Home, Landmark, Loader2, MapPin, ScrollText, Sparkles } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
 import { MediaLightbox, MediaTile, describeMedia } from '../components/MediaViewer'
-import type { Media, Person, TreeEvent } from '../lib/model'
+import type { Citation, Media, Person, TreeEvent } from '../lib/model'
+import { THIS_YEAR } from '../lib/now'
+import { readPref, writePref } from '../lib/storage'
 import {
   birthDate,
   childrenOf,
@@ -23,6 +25,7 @@ import { localHistory, type LocalEvent } from '../lib/localhistory'
 import { parseDetailPairs } from '../lib/text'
 import { Avatar, Badge, Button, Card, Empty, Meter, PersonChip, SeverityBadge, cx } from '../components/ui'
 import { LifeMap } from '../components/LifeMap'
+import { FindingDetail } from '../components/Finding'
 
 interface TimelineItem {
   key: string
@@ -36,6 +39,8 @@ interface TimelineItem {
   kind: 'self' | 'family' | 'history'
   icon?: ReactNode
   age?: number
+  /** Citations for a recorded event (empty = unsourced); absent for derived and history entries */
+  citationIds?: number[]
 }
 
 export function PersonPage() {
@@ -43,7 +48,14 @@ export function PersonPage() {
   const { hash } = useLocation()
   const { tree, homeId, setHomeId, completenessById, issues, reviewed, toggleReviewed, isHidden, displayName, countryOf, geo } = useLoadedTree()
   const p = tree.people[Number(id)]
-  const [showHistory, setShowHistory] = useState(true)
+  // Off by default so a profile leads with the person's own events; the choice is remembered
+  const [showHistory, setShowHistoryState] = useState(() => readPref('lifeHistory', false))
+  const setShowHistory = (v: boolean) => {
+    setShowHistoryState(v)
+    writePref('lifeHistory', v)
+  }
+  /** Life-story event whose sources are expanded */
+  const [citesOpen, setCitesOpen] = useState<string>()
   const [local, setLocal] = useState<{ forId: number; state: 'loading' | 'done' | 'error'; events: LocalEvent[]; error?: string }>()
   const localEvents = local?.forId === p?.id ? local : undefined
 
@@ -108,6 +120,7 @@ export function PersonPage() {
         place: [e.site, tree.places[e.placeId ?? -1]?.name].filter(Boolean).join(', '),
         kind,
         age: age(e.date.sort),
+        citationIds: e.citationIds,
       })
     }
     for (const eid of person.eventIds) push(tree.events[eid], 'self', tree.events[eid].type)
@@ -133,7 +146,7 @@ export function PersonPage() {
         items.push({ key: `pd${par.id}`, sort: pd.sort, year: pd.year!, title: `${par.sex === 'F' ? 'Mother' : 'Father'} ${displayName(par)} died`, detail: pd.display, kind: 'family', age: age(pd.sort) })
     }
     if (b?.year !== undefined) {
-      const end = d?.year ?? (isLikelyLiving(tree, person) ? new Date().getFullYear() : b.year + 80)
+      const end = d?.year ?? (isLikelyLiving(tree, person) ? THIS_YEAR : b.year + 80)
       const countries = new Set<string>()
       for (const eid of person.eventIds) {
         const c = countryOf(tree.events[eid].placeId)
@@ -169,6 +182,8 @@ export function PersonPage() {
   if (occupation && !facts.has('Occupation')) facts.set('Occupation', occupation)
   const media = p.mediaIds.map((m) => tree.media[m]).filter((m) => m?.blobKey)
   const visibleTimeline = timeline.filter((t) => showHistory || t.kind !== 'history')
+  const historyCount = timeline.filter((t) => t.kind === 'history').length
+  const kinds = new Set(visibleTimeline.map((t) => t.kind))
 
   return (
     <>
@@ -217,7 +232,7 @@ export function PersonPage() {
         <div className="space-y-4">
           <Card
             title="Life story"
-            subtitle="Personal and family events alongside the history they lived through"
+            subtitle={showHistory ? 'Personal and family events alongside the history they lived through' : 'Personal and family events'}
             actions={
               <label className="flex items-center gap-2 text-sm text-muted">
                 <input type="checkbox" checked={showHistory} onChange={(e) => setShowHistory(e.target.checked)} className="accent-[var(--accent)]" />
@@ -247,16 +262,45 @@ export function PersonPage() {
                         {t.place}
                       </div>
                     )}
+                    {t.citationIds &&
+                      (t.citationIds.length ? (
+                        <button
+                          onClick={() => setCitesOpen(citesOpen === t.key ? undefined : t.key)}
+                          aria-expanded={citesOpen === t.key}
+                          className="tap mt-1.5 inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface-2 px-2 py-0.5 text-xs font-medium text-muted hover:text-ink"
+                        >
+                          <BookOpen size={12} /> {t.citationIds.length} source{t.citationIds.length === 1 ? '' : 's'}
+                          <ChevronDown size={12} className={cx('transition', citesOpen === t.key && 'rotate-180')} />
+                        </button>
+                      ) : (
+                        <div className="mt-1.5 flex items-center gap-1.5 text-xs text-faint">
+                          <BookOpen size={12} /> No source cited
+                        </div>
+                      ))}
+                    {citesOpen === t.key && (
+                      <ul className="mt-2 space-y-2.5 border-l-2 border-line pl-3 text-sm">
+                        {t.citationIds!.map((c) => tree.citations[c] && <CitationItem key={c} citation={tree.citations[c]} />)}
+                      </ul>
+                    )}
                   </li>
                 ))}
               </ol>
             ) : (
               <Empty>No dated events recorded.</Empty>
             )}
-            <div className="mt-4 flex gap-4 border-t border-line pt-3 text-xs text-muted">
-              <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-accent" /> Own life events</span>
-              <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-teal" /> Family events</span>
-              <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-amber" /> Historical context</span>
+            {!showHistory && historyCount > 0 && (
+              <button onClick={() => setShowHistory(true)} className="tap mt-4 flex w-full items-center gap-2 rounded-xl border border-dashed border-line px-3 py-2 text-left text-sm text-muted hover:border-accent/60 hover:text-ink">
+                <Landmark size={14} className="shrink-0 text-amber" />
+                <span className="min-w-0 flex-1">
+                  {historyCount} historical event{historyCount === 1 ? '' : 's'} during this life
+                </span>
+                <span className="font-medium text-accent-strong">Show</span>
+              </button>
+            )}
+            <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 border-t border-line pt-3 text-xs text-muted">
+              {kinds.has('self') && <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-accent" /> Own life events</span>}
+              {kinds.has('family') && <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-teal" /> Family events</span>}
+              {kinds.has('history') && <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-amber" /> Historical context</span>}
             </div>
           </Card>
 
@@ -312,7 +356,7 @@ export function PersonPage() {
                           <span className="font-medium">{RULES[i.rule].label}</span>
                           <SeverityBadge severity={i.severity} />
                         </div>
-                        <div className="text-sm text-muted">{i.message}</div>
+                        <FindingDetail issue={i} />
                       </div>
                     </li>
                   ))}
@@ -321,6 +365,20 @@ export function PersonPage() {
                 <p className="flex items-center gap-2 text-sm text-teal">
                   <CheckCircle2 size={16} /> No problems found.
                 </p>
+              )}
+            </Card>
+          </div>
+
+          <div id="sources" className="scroll-mt-20">
+            <Card title="Sources" subtitle={`${citations.length} citation${citations.length === 1 ? '' : 's'} for this person and their events`} actions={<BookOpen size={16} className="text-muted" />}>
+              {citations.length ? (
+                <ul className="scroll-thin max-h-96 space-y-3 overflow-y-auto text-sm">
+                  {citations.map((c) => (
+                    <CitationItem key={c.id} citation={c} />
+                  ))}
+                </ul>
+              ) : (
+                <Empty>No sources cited. A good research target.</Empty>
               )}
             </Card>
           </div>
@@ -340,7 +398,7 @@ export function PersonPage() {
                 <Button
                   onClick={async () => {
                     const b = birthDate(tree, p)?.year
-                    const d = deathDate(tree, p)?.year ?? (b !== undefined ? Math.min(new Date().getFullYear(), b + 90) : undefined)
+                    const d = deathDate(tree, p)?.year ?? (b !== undefined ? Math.min(THIS_YEAR, b + 90) : undefined)
                     if (b === undefined) return setLocal({ forId: p.id, state: 'error', events: [], error: 'A birth year is needed.' })
                     setLocal({ forId: p.id, state: 'loading', events: [] })
                     try {
@@ -401,28 +459,25 @@ export function PersonPage() {
             </ul>
           </Card>
 
-          <Card title="Sources" subtitle={`${citations.length} citations`} actions={<BookOpen size={16} className="text-muted" />}>
-            {citations.length ? (
-              <ul className="space-y-3 text-sm">
-                {citations.map((c) => (
-                  <li key={c.id}>
-                    <div className="font-medium">{tree.sources[c.sourceId]?.name ?? 'Unknown source'}</div>
-                    {c.page && <div className="line-clamp-2 text-xs text-muted">{c.page}</div>}
-                    {c.urls.slice(0, 2).map((u) => (
-                      <a key={u.url} href={u.url} target="_blank" rel="noreferrer" className="mt-0.5 flex items-center gap-1 text-xs text-accent-strong hover:underline">
-                        <ExternalLink size={11} /> {u.name || 'Record link'}
-                      </a>
-                    ))}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <Empty>No sources cited. A good research target.</Empty>
-            )}
-          </Card>
         </div>
       </div>
     </>
+  )
+}
+
+/** One citation: its source, where in the source, and any online record links. */
+function CitationItem({ citation: c }: { citation: Citation }) {
+  const { tree } = useLoadedTree()
+  return (
+    <li>
+      <div className="font-medium">{tree.sources[c.sourceId]?.name ?? 'Unknown source'}</div>
+      {c.page && <div className="line-clamp-2 text-xs text-muted">{c.page}</div>}
+      {c.urls.slice(0, 2).map((u) => (
+        <a key={u.url} href={u.url} target="_blank" rel="noreferrer" className="mt-0.5 flex items-center gap-1 text-xs text-accent-strong hover:underline">
+          <ExternalLink size={11} /> {u.name || 'Record link'}
+        </a>
+      ))}
+    </li>
   )
 }
 
