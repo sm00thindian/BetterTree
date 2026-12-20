@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { hierarchy, tree as d3tree, type HierarchyPointNode } from 'd3-hierarchy'
 import { select } from 'd3-selection'
-import { zoom, zoomIdentity, type ZoomBehavior } from 'd3-zoom'
+import { zoom, zoomIdentity, zoomTransform, type ZoomBehavior } from 'd3-zoom'
 import { arc } from 'd3-shape'
 import { Home, Locate, Maximize2, Minus, Plus, UserRound, X } from 'lucide-react'
 import { useLoadedTree, useMediaUrl } from '../state/TreeContext'
@@ -272,7 +272,56 @@ function useZoom(deps: unknown[], bounds: Box, anchor: [number, number] = [0, 0]
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps)
   const zoomBy = (k: number) => svgRef.current && zoomRef.current && select(svgRef.current).call(zoomRef.current.scaleBy, k)
-  return { svgRef, transform, center, zoomBy }
+  /** Shift the view by a number of screen pixels */
+  const panBy = (dx: number, dy: number) => {
+    const svg = svgRef.current
+    if (!svg || !zoomRef.current) return
+    const k = zoomTransform(svg).k
+    select(svg).call(zoomRef.current.translateBy, dx / k, dy / k)
+  }
+  return { svgRef, transform, center, zoomBy, panBy }
+}
+
+const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
+const CHART_HELP = 'Use the arrow keys to move between people and Enter to select one.'
+
+/**
+ * Arrow keys move focus to the nearest person in that direction, as drawn on
+ * screen, and pan the canvas when that person is out of view. Only one person
+ * is a Tab stop, so Tab passes through the chart instead of visiting everyone.
+ */
+function moveFocus(e: React.KeyboardEvent<SVGSVGElement>, panBy: (dx: number, dy: number) => void) {
+  const dir = ARROWS[e.key]
+  const from = (e.target as Element).closest('.tree-node')
+  if (!dir || !from) return
+  e.preventDefault()
+  const middle = (el: Element) => {
+    const r = el.getBoundingClientRect()
+    return [r.left + r.width / 2, r.top + r.height / 2]
+  }
+  const [fx, fy] = middle(from)
+  let best: SVGGElement | undefined
+  let bestScore = Infinity
+  for (const el of e.currentTarget.querySelectorAll<SVGGElement>('.tree-node')) {
+    if (el === from) continue
+    const [x, y] = middle(el)
+    const along = (x - fx) * dir[0] + (y - fy) * dir[1]
+    if (along <= 1) continue
+    // Prefer people straight ahead over closer ones off to the side
+    const score = along + 3 * (Math.abs((x - fx) * dir[1]) + Math.abs((y - fy) * dir[0]))
+    if (score < bestScore) {
+      bestScore = score
+      best = el
+    }
+  }
+  if (!best) return
+  best.focus({ preventScroll: true })
+  const view = e.currentTarget.getBoundingClientRect()
+  const r = best.getBoundingClientRect()
+  const pad = 24
+  const dx = r.left < view.left + pad ? view.left + pad - r.left : r.right > view.right - pad ? view.right - pad - r.right : 0
+  const dy = r.top < view.top + pad ? view.top + pad - r.top : r.bottom > view.bottom - pad ? view.bottom - pad - r.bottom : 0
+  if (dx || dy) panBy(dx, dy)
 }
 
 function ZoomControls({ onIn, onOut, onCenter, onFit, lifted }: { onIn: () => void; onOut: () => void; onCenter: () => void; onFit: () => void; lifted?: boolean }) {
@@ -315,7 +364,7 @@ function Hourglass({ focusId, up, down, selectedId, onSelect }: { focusId: numbe
     return { anc, desc, spouses, spouseY, bounds }
   }, [tree, focusId, up, down])
   // When the tree can't fit readably, show the focus person with their parents' column beside them
-  const { svgRef, transform, center, zoomBy } = useZoom([focusId, up, down], layout.bounds, [layout.anc.children ? -(CARD_W + 64) / 2 : 0, 0])
+  const { svgRef, transform, center, zoomBy, panBy } = useZoom([focusId, up, down], layout.bounds, [layout.anc.children ? -(CARD_W + 64) / 2 : 0, 0])
   useFontsReady()
 
   // Elbow link between card edges; dir = -1 for ancestors (leftwards), 1 for descendants
@@ -328,7 +377,7 @@ function Hourglass({ focusId, up, down, selectedId, onSelect }: { focusId: numbe
 
   return (
     <>
-      <svg ref={svgRef} className="h-full w-full cursor-grab touch-none active:cursor-grabbing" onClick={(e) => e.target === e.currentTarget && onSelect(undefined)}>
+      <svg ref={svgRef} role="group" aria-label={`Family tree. ${CHART_HELP}`} onKeyDown={(e) => moveFocus(e, panBy)} className="h-full w-full cursor-grab touch-none active:cursor-grabbing" onClick={(e) => e.target === e.currentTarget && onSelect(undefined)}>
         <g transform={transform.toString()}>
           <g fill="none" stroke="var(--border)" strokeWidth={2}>
             {layout.anc.links().map((l) => (
@@ -375,7 +424,7 @@ function PersonCard({ person, x, y, focus, spouse, selected, onSelect }: { perso
       transform={`translate(${x - CARD_W / 2},${y - CARD_H / 2})`}
       className="tree-node cursor-pointer"
       role="button"
-      tabIndex={0}
+      tabIndex={focus ? 0 : -1}
       aria-pressed={!!selected}
       aria-label={`${name}${isHidden(person) ? '' : `, ${lifespanLabel(tree, person)}`}${focus ? ', center of the tree' : spouse ? ', spouse' : ''}`}
       onClick={() => onSelect(person.id)}
@@ -482,7 +531,7 @@ function FanChart({ focusId, gens, colorBy, selectedId, onSelect }: { focusId: n
   const start = -span / 2
   const R = radius(gens + 1)
   // When the fan can't fit at a readable size, start on the center person with the inner rings above
-  const { svgRef, transform, center, zoomBy } = useZoom([focusId, gens], { x0: -R, x1: R, y0: -R + R / 3, y1: R / 2 + R / 3 }, [0, R / 3 - 90])
+  const { svgRef, transform, center, zoomBy, panBy } = useZoom([focusId, gens], { x0: -R, x1: R, y0: -R + R / 3, y1: R / 2 + R / 3 }, [0, R / 3 - 90])
 
   const fillFor = (p: Person) => {
     if (colorBy === 'sex') return sexColor(p)
@@ -517,7 +566,7 @@ function FanChart({ focusId, gens, colorBy, selectedId, onSelect }: { focusId: n
   const centerLines = wrapLabel(displayName(focus), (inner - 6) * 2 - 26, nameWidth, 2)
   return (
     <>
-      <svg ref={svgRef} className="h-full w-full cursor-grab touch-none active:cursor-grabbing" onClick={(e) => e.target === e.currentTarget && onSelect(undefined)}>
+      <svg ref={svgRef} role="group" aria-label={`Fan chart. ${CHART_HELP}`} onKeyDown={(e) => moveFocus(e, panBy)} className="h-full w-full cursor-grab touch-none active:cursor-grabbing" onClick={(e) => e.target === e.currentTarget && onSelect(undefined)}>
         <g transform={`${transform.toString()} translate(0, ${radius(gens + 1) / 3})`}>
           {segments
             .filter((s) => s.gen > 0)
@@ -545,7 +594,7 @@ function FanChart({ focusId, gens, colorBy, selectedId, onSelect }: { focusId: n
                   key={`${s.gen}-${s.idx}`}
                   className="tree-node cursor-pointer"
                   role="button"
-                  tabIndex={0}
+                  tabIndex={-1}
                   aria-pressed={p.id === selectedId}
                   aria-label={`${name}${isHidden(p) ? '' : `, ${lifespanLabel(tree, p)}`}, generation ${s.gen}`}
                   onClick={() => onSelect(p.id)}

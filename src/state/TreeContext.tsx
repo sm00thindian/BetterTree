@@ -82,7 +82,8 @@ export function TreeProvider({ children }: { children: ReactNode }) {
   const [homeOverride, setHomeOverride] = useState<number | undefined>()
   const [reviewed, setReviewed] = useState<Set<string>>(new Set())
   const [setupPrefs, setSetupPrefs] = useState({ shared: false, dismissed: false })
-  const [theme, setThemeState] = useState<Theme>(() => readPref('theme', 'dark'))
+  // Until the person picks a theme, follow the system's light or dark setting
+  const [theme, setThemeState] = useState<Theme>(() => readPref<Theme | undefined>('theme', undefined) ?? (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'))
   const [hideLiving, setHideLivingState] = useState<boolean>(() => readPref('hideLiving', false))
   const [geo, setGeo] = useState<GeoState>({ byPlace: {}, running: false, done: 0, total: 0 })
   const abortRef = useRef<AbortController | null>(null)
@@ -90,8 +91,12 @@ export function TreeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     document.documentElement.dataset.theme = theme
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#0a0e1a' : '#f5f6fb')
-    writePref('theme', theme)
   }, [theme])
+  // Only an explicit choice is saved, so the system setting keeps applying otherwise
+  const setTheme = useCallback((t: Theme) => {
+    setThemeState(t)
+    writePref('theme', t)
+  }, [])
 
   const open = useCallback(async (id: string | undefined, list: TreeMeta[]) => {
     abortRef.current?.abort()
@@ -321,7 +326,7 @@ export function TreeProvider({ children }: { children: ReactNode }) {
     markShared,
     dismissSetup,
     theme,
-    setTheme: setThemeState,
+    setTheme,
     hideLiving,
     setHideLiving: (v) => {
       setHideLivingState(v)

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import initSqlJs from 'sql.js'
-import { unzipSync } from 'fflate'
+import { unzipSync, zipSync } from 'fflate'
+import { createHash } from 'node:crypto'
 import { SCHEMA } from '../src/lib/__tests__/schema'
 
 // End-to-end: import a (fictional) RootsMagic database, browse, create an
@@ -193,6 +194,86 @@ test('search: finds places, surnames, sources and pages, and remembers recent pr
   await open()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog', { name: 'Search' })).toBeHidden()
+})
+
+test('tree: arrow keys move between relatives and Enter selects', async ({ page }) => {
+  await importFixture(page)
+  await openNav(page, 'Family tree')
+  // One Tab stop for the whole chart: the person at its center
+  const center = page.getByRole('button', { name: /center of the tree/ })
+  await expect(center).toBeVisible()
+  await center.focus()
+  const focused = () => page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? '')
+  await page.keyboard.press('ArrowLeft')
+  expect(await focused()).toMatch(/^(Ivan Moss Jr\.|Ruth Lee)/)
+  const parent = await focused()
+  await page.keyboard.press('ArrowRight')
+  expect(await focused()).toMatch(/center of the tree/)
+  await page.keyboard.press('ArrowLeft')
+  expect(await focused()).toBe(parent)
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('group', { name: /^Selected: (Ivan Moss Jr\.|Ruth Lee)/ })).toBeVisible()
+  // The fan chart works the same way
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Fan chart' }).click()
+  await page.getByRole('button', { name: /center of the chart/ }).focus()
+  await page.keyboard.press('ArrowUp')
+  expect(await focused()).toMatch(/generation 1/)
+})
+
+test('media: the lightbox keeps keyboard focus inside and gives it back', async ({ page }) => {
+  // A backup with one tiny image, stored under the key RootsMagic would give it
+  const SQL = await initSqlJs()
+  const db = new SQL.Database()
+  db.exec(SCHEMA)
+  const [mediaPath, mediaFile] = db.exec('SELECT MediaPath, MediaFile FROM MultimediaTable WHERE MediaID = 1')[0].values[0] as string[]
+  // Upper-case MD5 of "<MediaPath>\<MediaFile>", as in a real .rmbackup
+  const key = createHash('md5').update(`${mediaPath}\\${mediaFile}`).digest('hex').toUpperCase()
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
+  const backup = zipSync({ 'moss.rmtree': db.export(), [`media/${key}.jpg`]: new Uint8Array(png) })
+  await page.goto('/')
+  await page.locator('input[type=file]').setInputFiles({ name: 'moss.rmbackup', mimeType: 'application/octet-stream', buffer: Buffer.from(backup) })
+  await expect(page.getByRole('heading', { name: /The Moss family/ })).toBeVisible()
+  await page.waitForURL(/#\/$/)
+  await openNav(page, 'Media')
+  const tile = page.locator('main button', { has: page.locator('img') }).first()
+  await expect(tile).toBeVisible()
+  await tile.focus()
+  await page.keyboard.press('Enter')
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toBeVisible()
+  for (let i = 0; i < 5; i++) {
+    await page.keyboard.press('Tab')
+    expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true)
+  }
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(tile).toBeFocused()
+})
+
+test('preferences: the first visit follows the system theme, and a choice sticks', async ({ browser }) => {
+  const context = await browser.newContext({ colorScheme: 'light' })
+  const page = await context.newPage()
+  await importFixture(page)
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  const menu = page.getByRole('button', { name: 'Open menu' })
+  if (await menu.isVisible()) await menu.click()
+  await page.getByRole('button', { name: 'Midnight theme' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await context.close()
+})
+
+test('phones: the closed menu is out of the tab order', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'phone', 'the sidebar is a drawer only on narrow screens')
+  await importFixture(page)
+  const drawer = page.locator('aside').first()
+  await expect(drawer).toHaveAttribute('inert', '')
+  await page.getByRole('button', { name: 'Open menu' }).click()
+  await expect(drawer).not.toHaveAttribute('inert', '')
+  await page.keyboard.press('Escape')
+  await expect(drawer).toHaveAttribute('inert', '')
 })
 
 test('tree: selecting a person offers to re-center or open their profile', async ({ page }) => {
