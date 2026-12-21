@@ -82,6 +82,42 @@ test('landing: phones are offered a Home Screen shortcut, desktops are not', asy
   await expect(hint).toHaveCount(0)
 })
 
+test('heritage: recorded groups count, and record evidence only when asked', async ({ page }) => {
+  const SQL = await initSqlJs()
+  const db = new SQL.Database()
+  db.exec(SCHEMA)
+  // Fictional: a custom Tribe fact on Ivan, and Ruth cited in a (made-up) roll
+  db.exec(`
+    INSERT INTO FactTypeTable VALUES (1000, 'Tribe');
+    INSERT INTO EventTable VALUES (6,1000,0,1,0,0,'.',1,'Wenonah Band','');
+    INSERT INTO SourceTable VALUES (2,'Register of the Half-Breed Menominee, 1849','');
+    INSERT INTO CitationTable VALUES (2,2,'p. 3','');
+    INSERT INTO CitationLinkTable VALUES (3,2,0,2);
+  `)
+  await page.goto('/')
+  await page.locator('label input[type=file]').setInputFiles({ name: 'moss.rmtree', mimeType: 'application/octet-stream', buffer: Buffer.from(db.export()) })
+  await expect(page.getByRole('heading', { name: /The Moss family/ })).toBeVisible()
+  await page.waitForURL(/#\/$/)
+
+  const card = page.locator('section', { has: page.getByRole('heading', { name: 'Documented heritage' }) })
+  await expect(card.getByRole('img', { name: /Wenonah Band 50%, Not recorded 50%/ })).toBeVisible()
+  const toggle = card.getByRole('checkbox', { name: /Include ancestors named in Indigenous records \(1 person\)/ })
+  await expect(toggle).not.toBeChecked()
+  await toggle.check()
+  await expect(card.getByRole('img', { name: /Wenonah Band 50%, Menominee \(from records\) 50%/ })).toBeVisible()
+  await card.getByRole('button', { name: 'Who these come from' }).click()
+  await expect(card.getByText(/Named in Register of the Half-Breed Menominee/)).toBeVisible()
+  // The choice is the viewer's and is remembered
+  await page.reload()
+  await expect(card.getByRole('checkbox', { name: /Include ancestors named/ })).toBeChecked()
+
+  await page.goto('/#/person/1')
+  await expect(page.getByText('Tribe:')).toBeVisible()
+  await expect(page.getByText('Wenonah Band')).toBeVisible()
+  await page.goto('/#/person/2')
+  await expect(page.getByText(/Named in Indigenous records:.*Half-Breed Menominee/)).toBeVisible()
+})
+
 test('import, browse and review', async ({ page }) => {
   await importFixture(page)
   await openNav(page, 'People')
