@@ -4,6 +4,7 @@ import { AlertOctagon, AlertTriangle, Info } from 'lucide-react'
 import type { Media, Person, TreeData } from '../lib/model'
 import type { Severity } from '../lib/quality'
 import { lifespanLabel } from '../lib/tree'
+import { isPortrait } from '../lib/mediakind'
 import { useLoadedTree, useMediaUrl } from '../state/TreeContext'
 import { useDocumentTitle } from './useDocumentTitle'
 
@@ -168,12 +169,12 @@ export function sexColor(p?: Person) {
   return p?.sex === 'M' ? 'var(--male)' : p?.sex === 'F' ? 'var(--female)' : 'var(--unknown-sex)'
 }
 
-/** Preview key of a person's first portrait-type photo (never a census page). `skip` leaves photos out, such as ones that also show a hidden person. */
+/** Preview key of a person's first photo of them (never a record image or a gravestone). `skip` leaves photos out, such as ones that also show a hidden person. */
 export function primaryImageKey(media: TreeData['media'], p?: Person, skip?: (m: Media) => boolean) {
   if (!p) return undefined
   for (const id of p.mediaIds) {
     const m = media[id]
-    if (m?.kind === 'image' && m.category === 'portrait' && m.blobKey && !skip?.(m)) return m.thumbKey ?? m.blobKey
+    if (m && isPortrait(m) && m.blobKey && !skip?.(m)) return m.thumbKey ?? m.blobKey
   }
   return undefined
 }

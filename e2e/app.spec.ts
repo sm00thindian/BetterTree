@@ -25,12 +25,13 @@ async function importFixture(page: Page) {
 }
 
 /** Import a backup with one tiny image, stored under the key RootsMagic would give it */
-async function importBackupWithPhoto(page: Page, media?: { file: string; bytes: Uint8Array }) {
+async function importBackupWithPhoto(page: Page, media?: { file?: string; bytes?: Uint8Array; caption?: string }) {
   const SQL = await initSqlJs()
   const db = new SQL.Database()
   db.exec(SCHEMA)
-  // A test can put a different file in the photo's place
-  if (media) db.run('UPDATE MultimediaTable SET MediaFile = ? WHERE MediaID = 1', [media.file])
+  // A test can put a different file in the photo's place, or give it another caption
+  if (media?.file) db.run('UPDATE MultimediaTable SET MediaFile = ? WHERE MediaID = 1', [media.file])
+  if (media?.caption) db.run('UPDATE MultimediaTable SET Caption = ? WHERE MediaID = 1', [media.caption])
   const [mediaPath, mediaFile] = db.exec('SELECT MediaPath, MediaFile FROM MultimediaTable WHERE MediaID = 1')[0].values[0] as string[]
   // Upper-case MD5 of "<MediaPath>\<MediaFile>", as in a real .rmbackup
   const key = createHash('md5').update(`${mediaPath}\\${mediaFile}`).digest('hex').toUpperCase()
@@ -372,6 +373,45 @@ test('media: the lightbox keeps keyboard focus inside and gives it back', async 
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
   await expect(tile).toBeFocused()
+})
+
+test('media: a record image attached to a person is filed by what it records, and that can be changed', async ({ page }) => {
+  // Fictional: a scan of a baptism entry attached straight to Ivan, the way many trees hold their records
+  await importBackupWithPhoto(page, { caption: '1920 baptism - Ivan Moss' })
+  const avatar = page.locator('main .rounded-full img')
+
+  // It is a record of a baptism, not a photo of him, and is not used as his picture
+  await page.goto('/#/media?cat=record')
+  await expect(page.getByRole('heading', { name: /^Baptism records/ })).toBeVisible()
+  await page.goto('/#/media?cat=portrait')
+  await expect(page.getByText('Nothing matches.')).toBeVisible()
+  await page.goto('/#/person/1')
+  await expect(page.getByRole('heading', { name: 'Ivan Moss Jr.' })).toBeVisible()
+  const tile = page.locator('main button.break-inside-avoid', { hasText: 'Baptism record' })
+  await expect(tile).toBeVisible()
+  await expect(avatar).toHaveCount(0)
+
+  // The viewer says what it was filed as and lets the reader correct it
+  await tile.click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('Baptism record for Ivan Moss Jr.')).toBeVisible()
+  const filedAs = dialog.getByLabel('Filed as')
+  await expect(filedAs).toHaveValue('Baptism')
+  await filedAs.selectOption('photo')
+  // It stays in view after being re-filed
+  await expect(dialog.getByText('Photo of Ivan Moss Jr.')).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Reset' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(avatar.filter({ visible: true }).first()).toBeVisible()
+
+  // The choice is kept on this device
+  await page.reload()
+  await expect(avatar.filter({ visible: true }).first()).toBeVisible()
+  await page.goto('/#/media?cat=portrait')
+  await page.locator('main button.break-inside-avoid', { hasText: 'Photo' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Reset' }).click()
+  await expect(page.getByRole('dialog').getByLabel('Filed as')).toHaveValue('Baptism')
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Reset' })).toHaveCount(0)
 })
 
 test('media: a saved web page is shown without running it, and its link only downloads', async ({ page }) => {

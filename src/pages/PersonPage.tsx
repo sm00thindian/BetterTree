@@ -585,7 +585,8 @@ function SurnameCard({ surname }: { surname: string }) {
 
 function PersonMedia({ media }: { media: Media[] }) {
   const { tree, displayName } = useLoadedTree()
-  const [open, setOpen] = useState<number>()
+  // The list as it was when the viewer opened, so a picture that is re-filed stays in view
+  const [open, setOpen] = useState<{ items: Media[]; index: number }>()
   const contextOf = useCallback((m: Media) => describeMedia(tree, m, (id) => displayName(tree.people[id])), [tree, displayName])
   const sorted = useMemo(() => [...media].sort((a, b) => (a.category === 'portrait' ? 0 : 1) - (b.category === 'portrait' ? 0 : 1)), [media])
   const photos = sorted.filter((m) => m.category === 'portrait').length
@@ -593,10 +594,10 @@ function PersonMedia({ media }: { media: Media[] }) {
     <Card title="Photos & records" subtitle={`${photos} photo${photos === 1 ? '' : 's'}, ${sorted.length - photos} record or document image${sorted.length - photos === 1 ? '' : 's'}`}>
       <div className="columns-2 gap-3 sm:columns-3">
         {sorted.map((m, i) => (
-          <MediaTile key={m.id} m={m} ctx={contextOf(m)} onOpen={() => setOpen(i)} />
+          <MediaTile key={m.id} m={m} ctx={contextOf(m)} onOpen={() => setOpen({ items: sorted, index: i })} />
         ))}
       </div>
-      {open !== undefined && <MediaLightbox items={sorted} index={open} onIndex={setOpen} onClose={() => setOpen(undefined)} contextOf={contextOf} />}
+      {open && <MediaLightbox items={open.items} index={open.index} onIndex={(index) => setOpen({ items: open.items, index })} onClose={() => setOpen(undefined)} contextOf={contextOf} />}
     </Card>
   )
 }

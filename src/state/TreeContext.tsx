@@ -20,6 +20,7 @@ import { geocodePlaces, geoKey, loadGeocodeCache, locatablePlaces, type GeoResul
 import { isLikelyLiving } from '../lib/tree'
 import { decodeHtml } from '../lib/text'
 import { fetchPublishedMedia, openPackFile, unlockPublished } from '../lib/pack'
+import { applyMediaRules, choiceOf, withChoices, type MediaChoice } from '../lib/mediakind'
 
 type Theme = 'dark' | 'light'
 
@@ -67,6 +68,10 @@ interface TreeCtx {
   isHidden: (p?: Person) => boolean
   /** True for a photo or record that shows or documents a hidden (living) person, whoever's page it is on */
   isMediaHidden: (m: Media) => boolean
+  /** What this viewer has said pictures are, by media id, where that differs from the rules */
+  mediaChoices: Record<number, MediaChoice>
+  /** Say what a picture is (a photo, a baptism record…), or pass nothing to go back to the rules */
+  setMediaChoice: (mediaId: number, choice?: MediaChoice) => void
   geo: GeoState
   startGeocoding: () => void
   stopGeocoding: () => void
@@ -93,7 +98,10 @@ const pageBlobs = new Map<string, Blob>()
 export function TreeProvider({ children }: { children: ReactNode }) {
   const [trees, setTrees] = useState<TreeMeta[]>([])
   const [activeId, setActiveId] = useState<string | undefined>(() => readPref('activeTree', undefined))
-  const [tree, setTree] = useState<TreeData>()
+  // The tree as stored, and what this viewer has said its pictures are. Pages read the two combined.
+  const [baseTree, setTree] = useState<TreeData>()
+  const [mediaChoices, setMediaChoices] = useState<Record<number, MediaChoice>>({})
+  const tree = useMemo(() => (baseTree ? withChoices(baseTree, mediaChoices) : undefined), [baseTree, mediaChoices])
   const [loading, setLoading] = useState(true)
   const [homeOverride, setHomeOverride] = useState<number | undefined>()
   const [reviewed, setReviewed] = useState<Set<string>>(new Set())
@@ -128,6 +136,8 @@ export function TreeProvider({ children }: { children: ReactNode }) {
       return
     }
     t.id = meta.id
+    // Categories are worked out again on every open, so a tree or pack saved before a rule existed gets it too
+    applyMediaRules(t)
     urlCache.clear()
     openableUrls.clear()
     pageBlobs.clear()
@@ -155,6 +165,7 @@ export function TreeProvider({ children }: { children: ReactNode }) {
     setHomeOverride(readPref(`home:${meta.id}`, undefined))
     setReviewed(new Set(readPref<string[]>(`reviewed:${meta.id}`, [])))
     setSetupPrefs({ shared: readPref(`shared:${meta.id}`, false), dismissed: readPref<string>(`setup:${meta.id}`, '') === 'dismissed' })
+    setMediaChoices(readPref(`mediakind:${meta.id}`, {}))
     setActiveId(meta.id)
     writePref('activeTree', meta.id)
     setTree(t)
@@ -194,6 +205,7 @@ export function TreeProvider({ children }: { children: ReactNode }) {
       writePref(`setup:${id}`, undefined)
       writePref(`recent:${id}`, undefined)
       writePref(`dna:${id}`, undefined)
+      writePref(`mediakind:${id}`, undefined)
       const list = await listTrees()
       setTrees(list)
       if (id === activeId) await open(list[list.length - 1]?.id, list)
@@ -259,12 +271,13 @@ export function TreeProvider({ children }: { children: ReactNode }) {
     [activeId],
   )
 
-  const issues = useMemo(() => (tree ? analyzeQuality(tree) : []), [tree])
+  // Neither reads what a picture is, so they are worked out from the stored tree and not again each time a picture is re-labelled
+  const issues = useMemo(() => (baseTree ? analyzeQuality(baseTree) : []), [baseTree])
   const completenessById = useMemo(() => {
     const out: Record<number, number> = {}
-    if (tree) for (const p of Object.values(tree.people)) out[p.id] = completeness(tree, p)
+    if (baseTree) for (const p of Object.values(baseTree.people)) out[p.id] = completeness(baseTree, p)
     return out
-  }, [tree])
+  }, [baseTree])
 
   const toggleReviewed = useCallback(
     (id: string) => {
@@ -292,6 +305,21 @@ export function TreeProvider({ children }: { children: ReactNode }) {
       })
     },
     [activeId],
+  )
+
+  const setMediaChoice = useCallback(
+    (mediaId: number, choice?: MediaChoice) => {
+      const stored = baseTree?.media[mediaId]
+      // Choosing what the tree already says is the same as having no choice of one's own
+      const differs = choice && stored && choiceOf(stored) !== choice
+      setMediaChoices((prev) => {
+        const { [mediaId]: _, ...rest } = prev
+        const next = differs ? { ...rest, [mediaId]: choice } : rest
+        if (activeId) writePref(`mediakind:${activeId}`, Object.keys(next).length ? next : undefined)
+        return next
+      })
+    },
+    [activeId, baseTree],
   )
 
   const markShared = useCallback(() => {
@@ -387,6 +415,8 @@ export function TreeProvider({ children }: { children: ReactNode }) {
     displayName,
     isHidden,
     isMediaHidden,
+    mediaChoices,
+    setMediaChoice,
     geo,
     startGeocoding,
     stopGeocoding,
