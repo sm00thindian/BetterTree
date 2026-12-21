@@ -5,6 +5,7 @@ import { Landmark, X } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
 import { Card, PageHeader, Segmented, cx } from '../components/ui'
 import { ancestorsOf, birthDate, deathDate, isLikelyLiving } from '../lib/tree'
+import { maxOf, minOf } from '../lib/stats'
 import { CATEGORY_LABEL, HISTORY, type HistoryCategory } from '../data/history'
 
 type Scope = 'ancestors' | 'everyone'
@@ -51,9 +52,9 @@ export function TimelinePage() {
 
   if (!rows.length) return <Card title="Timeline">No dated people to show.</Card>
   const endOf = (r: (typeof rows)[number]) => Math.min(THIS_YEAR, r.d ?? r.b + UNKNOWN_SPAN)
-  const minY = Math.floor(Math.min(...rows.map((r) => r.b)) / 25) * 25
+  const minY = Math.floor(minOf(rows.map((r) => r.b)) / 25) * 25
   // The axis ends where the last life shown ends, not at today
-  const maxY = Math.max(minY + 50, Math.ceil(Math.max(...rows.map(endOf)) / 25) * 25)
+  const maxY = Math.max(minY + 50, Math.ceil(maxOf(rows.map(endOf)) / 25) * 25)
   const W = Math.max(640, (maxY - minY) * 4)
   const x = (y: number) => 12 + ((y - minY) / (maxY - minY)) * (W - 32)
   const H = rows.length * ROW + 8

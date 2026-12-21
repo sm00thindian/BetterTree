@@ -48,15 +48,20 @@ export function researchLinks(t: TreeData, p: Person): ResearchLink[] {
       url: `https://www.wikitree.com/index.php?${q({ title: 'Special:SearchPerson', wpFirst: given, wpLast: surname })}`,
     },
   ]
-  if (by && by < 1963) {
-    links.push({
-      name: 'Chronicling America',
-      description: 'Library of Congress historic newspapers (1756–1963)',
-      url: `https://www.loc.gov/collections/chronicling-america/?${q({
-        q: `"${given} ${surname}"`,
-        dates: `${Math.max(1756, by)}/${Math.min(1963, (dy ?? by + 90) + 1)}`,
-      })}`,
-    })
+  if (by) {
+    const from = Math.max(1756, by)
+    const to = Math.min(1963, (dy ?? by + 90) + 1)
+    // Only for a life that overlaps the collection's years, or the date range would run backwards
+    if (from <= to) {
+      links.push({
+        name: 'Chronicling America',
+        description: 'Library of Congress historic newspapers (1756–1963)',
+        url: `https://www.loc.gov/collections/chronicling-america/?${q({
+          q: `"${given} ${surname}"`,
+          dates: `${from}/${to}`,
+        })}`,
+      })
+    }
   }
   return links
 }

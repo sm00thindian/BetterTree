@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { Person, TreeData } from '../lib/model'
+import type { Media, Person, TreeData } from '../lib/model'
 import {
   deleteTree,
   listTrees,
@@ -16,8 +16,9 @@ import {
   type TreeMeta,
 } from '../lib/storage'
 import { analyzeQuality, completeness, type Issue } from '../lib/quality'
-import { geocodePlaces, geoKey, loadGeocodeCache, type GeoResult } from '../lib/geocode'
+import { geocodePlaces, geoKey, loadGeocodeCache, locatablePlaces, type GeoResult } from '../lib/geocode'
 import { isLikelyLiving } from '../lib/tree'
+import { decodeHtml } from '../lib/text'
 import { fetchPublishedMedia, openPackFile, unlockPublished } from '../lib/pack'
 
 type Theme = 'dark' | 'light'
@@ -64,6 +65,8 @@ interface TreeCtx {
   setHideLiving: (v: boolean) => void
   displayName: (p?: Person) => string
   isHidden: (p?: Person) => boolean
+  /** True for a photo or record that shows or documents a hidden (living) person, whoever's page it is on */
+  isMediaHidden: (m: Media) => boolean
   geo: GeoState
   startGeocoding: () => void
   stopGeocoding: () => void
@@ -76,6 +79,16 @@ const Ctx = createContext<TreeCtx | null>(null)
 // Media resolution is module-level so <img> hooks don't need the whole context.
 let resolveMedia: (key: string) => Promise<Blob | undefined> = async () => undefined
 const urlCache = new Map<string, Promise<string | undefined>>()
+/**
+ * The only types a media URL may carry: pictures and PDFs. A blob URL opened in
+ * a tab is a page of this site, so a saved web page (or anything unrecognised
+ * in a shared pack, whatever it claims to be) could run scripts that read every
+ * tree stored on this device. Everything else gets a URL that only downloads.
+ */
+const OPENABLE_TYPES = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/bmp', 'application/pdf'])
+const openableUrls = new Set<string>()
+/** Saved web pages by the download-only URL given out for them, so the viewer can show their text in a sandboxed frame */
+const pageBlobs = new Map<string, Blob>()
 
 export function TreeProvider({ children }: { children: ReactNode }) {
   const [trees, setTrees] = useState<TreeMeta[]>([])
@@ -116,6 +129,8 @@ export function TreeProvider({ children }: { children: ReactNode }) {
     }
     t.id = meta.id
     urlCache.clear()
+    openableUrls.clear()
+    pageBlobs.clear()
     if (meta.source === 'published') {
       const key = await loadTreeKey(meta.id)
       resolveMedia = async (k) => {
@@ -206,13 +221,30 @@ export function TreeProvider({ children }: { children: ReactNode }) {
   const openPack = useCallback(
     async (file: File, passcode: string, onProgress?: (m: string) => void) => {
       onProgress?.('Reading file')
-      const hit = await openPackFile(new Uint8Array(await file.arrayBuffer()), passcode, saveMediaBatch, onProgress)
-      if (!hit) return false
-      const existing = (await listTrees()).find((m) => m.id === hit.id)
-      // Stored like a tree unlocked from the site, but with every photo already on this device and no key to fetch more
-      await saveTree({ ...hit.tree, id: hit.id }, 'published', existing?.name)
-      await refresh(hit.id)
-      return true
+      const touched = new Set<string>()
+      try {
+        const hit = await openPackFile(
+          new Uint8Array(await file.arrayBuffer()),
+          passcode,
+          (id, entries) => {
+            touched.add(id)
+            return saveMediaBatch(id, entries)
+          },
+          onProgress,
+        )
+        if (!hit) return false
+        touched.add(hit.id)
+        const existing = (await listTrees()).find((m) => m.id === hit.id)
+        // Stored like a tree unlocked from the site, but with every photo already on this device and no key to fetch more
+        await saveTree({ ...hit.tree, id: hit.id }, 'published', existing?.name)
+        await refresh(hit.id)
+        return true
+      } catch (err) {
+        // A pack that fails part-way (no space left, a damaged file) must not leave photos behind with no tree to remove them by
+        const now = new Set((await listTrees().catch(() => [])).map((m) => m.id))
+        for (const id of touched) if (!now.has(id)) await deleteTree(id).catch(() => {})
+        throw err
+      }
     },
     [refresh],
   )
@@ -272,13 +304,14 @@ export function TreeProvider({ children }: { children: ReactNode }) {
 
   const isHidden = useCallback((p?: Person) => !!(p && tree && hideLiving && isLikelyLiving(tree, p)), [tree, hideLiving])
   const displayName = useCallback((p?: Person) => (!p ? 'Unknown' : isHidden(p) ? 'Living person' : p.fullName), [isHidden])
+  const isMediaHidden = useCallback((m: Media) => !!tree && m.personIds.some((id) => isHidden(tree.people[id])), [tree, isHidden])
 
   const startGeocoding = useCallback(() => {
     if (!tree || abortRef.current) return
     const uses = new Map<number, number>()
     for (const e of Object.values(tree.events)) if (e.placeId) uses.set(e.placeId, (uses.get(e.placeId) ?? 0) + 1)
-    const todo = Object.values(tree.places)
-      .filter((pl) => geo.byPlace[pl.id] === undefined && pl.name.trim())
+    const todo = locatablePlaces(tree)
+      .filter((pl) => geo.byPlace[pl.id] === undefined)
       .sort((a, b) => (uses.get(b.id) ?? 0) - (uses.get(a.id) ?? 0))
     if (!todo.length) return
     const ac = new AbortController()
@@ -352,6 +385,7 @@ export function TreeProvider({ children }: { children: ReactNode }) {
     },
     displayName,
     isHidden,
+    isMediaHidden,
     geo,
     startGeocoding,
     stopGeocoding,
@@ -378,8 +412,48 @@ export function useLoadedTree() {
 export const getMediaBlob = (key: string) => resolveMedia(key)
 
 function urlFor(key: string) {
-  if (!urlCache.has(key)) urlCache.set(key, resolveMedia(key).then((b) => (b ? URL.createObjectURL(b) : undefined)))
-  return urlCache.get(key)!
+  let pending = urlCache.get(key)
+  if (!pending) {
+    pending = resolveMedia(key).then((b) => {
+      if (!b) return undefined
+      const openable = OPENABLE_TYPES.has(b.type)
+      const url = URL.createObjectURL(openable ? b : new Blob([b], { type: 'application/octet-stream' }))
+      if (openable) openableUrls.add(url)
+      else if (b.type === 'text/html') pageBlobs.set(url, b)
+      return url
+    })
+    urlCache.set(key, pending)
+  }
+  // A failed download (offline, a server error) counts as missing and is not remembered, so the photo is tried again the next time it is shown
+  return pending.catch(() => {
+    if (urlCache.get(key) === pending) urlCache.delete(key)
+    return undefined
+  })
+}
+
+/** Whether an object URL from `useMediaUrl` shows something when opened or framed (a picture or a PDF). Any other URL only downloads. */
+export const canOpenInTab = (url: string) => openableUrls.has(url)
+
+/**
+ * Text of the saved web page behind an object URL from `useMediaUrl`, for a
+ * sandboxed `<iframe srcDoc>`. A web page's own URL only downloads (see
+ * OPENABLE_TYPES), so this is the only way one is shown. Undefined while
+ * loading and for media that is not a web page.
+ */
+export function useMediaHtml(url?: string) {
+  const [state, setState] = useState<{ for?: string; html?: string }>({})
+  useEffect(() => {
+    let alive = true
+    void (async () => {
+      const page = url ? pageBlobs.get(url) : undefined
+      const html = page ? decodeHtml(new Uint8Array(await page.arrayBuffer())) : undefined
+      if (alive) setState({ for: url, html })
+    })()
+    return () => {
+      alive = false
+    }
+  }, [url])
+  return state.for === url ? state.html : undefined
 }
 
 /** Object URL for a media item; tries `key` first, then `fallbackKey` (e.g. thumbnail → original). */

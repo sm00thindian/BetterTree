@@ -9,13 +9,25 @@ export function cleanText(s: string): string {
     .replace(/&(#\d+|#x[0-9a-f]+|[a-z]+);/gi, (m, e: string) => {
       if (e[0] === '#') {
         const code = e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)
-        return Number.isFinite(code) ? String.fromCodePoint(code) : m
+        // Out-of-range numbers are left as written: String.fromCodePoint throws on them
+        return Number.isFinite(code) && code <= 0x10ffff ? String.fromCodePoint(code) : m
       }
       return ENTITIES[e.toLowerCase()] ?? m
     })
     .replace(/[ \t]+/g, ' ')
     .replace(/\n{3,}/g, '\n\n')
     .trim()
+}
+
+/** Text of a saved web page, read in the encoding its own <meta charset> names (UTF-8 when it names none or an unknown one). */
+export function decodeHtml(bytes: Uint8Array): string {
+  const head = new TextDecoder('latin1').decode(bytes.subarray(0, 2048))
+  const charset = /charset\s*=\s*["']?([\w-]+)/i.exec(head)?.[1]
+  try {
+    return new TextDecoder(charset ?? 'utf-8').decode(bytes)
+  } catch {
+    return new TextDecoder().decode(bytes)
+  }
 }
 
 /** Parse "Key: Value; Key: Value" detail strings that Ancestry census imports produce. */

@@ -1,8 +1,24 @@
 import { describe, expect, it } from 'vitest'
-import { ellipsize, formatBytes, wrapLabel } from '../text'
+import { cleanText, decodeHtml, ellipsize, formatBytes, wrapLabel } from '../text'
 
 // A stand-in for canvas text metrics: capitals are wider than lower-case letters.
 const measure = (s: string) => [...s].reduce((w, ch) => w + (ch === ' ' ? 3 : /[A-Z]/.test(ch) ? 10 : 6), 0)
+
+describe('cleanText', () => {
+  it('decodes entities and leaves impossible ones as written', () => {
+    expect(cleanText('Tom &amp; Ann&#8217;s <b>farm</b>')).toBe('Tom & Ann’s farm')
+    expect(cleanText('odd &#99999999; text')).toBe('odd &#99999999; text')
+  })
+})
+
+describe('decodeHtml', () => {
+  it('reads a page in the encoding it declares, and as UTF-8 otherwise', () => {
+    const latin = Uint8Array.from([...'<meta charset="windows-1252"><p>caf'].map((c) => c.charCodeAt(0)).concat(0xe9))
+    expect(decodeHtml(latin)).toContain('café')
+    expect(decodeHtml(new TextEncoder().encode('<p>café</p>'))).toBe('<p>café</p>')
+    expect(decodeHtml(new TextEncoder().encode('<meta charset="no-such-set"><p>café</p>'))).toContain('café')
+  })
+})
 
 describe('ellipsize', () => {
   it('leaves text that fits alone', () => {

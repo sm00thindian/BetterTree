@@ -50,7 +50,7 @@ export function PersonPage() {
   const { id } = useParams()
   const { hash } = useLocation()
   const navigate = useNavigate()
-  const { tree, homeId, setHomeId, completenessById, issues, reviewed, toggleReviewed, isHidden, displayName, countryOf, geo, activeMeta } = useLoadedTree()
+  const { tree, homeId, setHomeId, completenessById, issues, reviewed, toggleReviewed, isHidden, isMediaHidden, displayName, countryOf, geo, activeMeta } = useLoadedTree()
   const p = tree.people[Number(id)]
   const hidden = isHidden(p)
   // displayName masks a hidden person, so their name never reaches the tab title or history
@@ -213,7 +213,7 @@ export function PersonPage() {
   for (const eid of p.eventIds) for (const [k, v] of Object.entries(parseDetailPairs(tree.events[eid].details))) if (['Religion', 'Occupation', 'Marital Status'].includes(k) && !facts.has(k)) facts.set(k, v)
   const occupation = p.eventIds.map((e) => tree.events[e]).find((e) => e.type === 'Occupation')?.details
   if (occupation && !facts.has('Occupation')) facts.set('Occupation', occupation)
-  const media = p.mediaIds.map((m) => tree.media[m]).filter((m) => m?.blobKey)
+  const media = p.mediaIds.map((m) => tree.media[m]).filter((m) => m?.blobKey && !isMediaHidden(m))
   const visibleTimeline = timeline.filter((t) => showHistory || t.kind !== 'history')
   const historyCount = timeline.filter((t) => t.kind === 'history').length
   const kinds = new Set(visibleTimeline.map((t) => t.kind))

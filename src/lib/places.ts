@@ -136,6 +136,26 @@ export function placeKey(name: string): string {
   return `${fold(parts[0])}|${country}`
 }
 
+/** Parts of a place name in a form two spellings can be compared in: abbreviations expanded, filler words and accents dropped, one name per country. */
+function comparableParts(name: string): string[] {
+  return splitPlace(geocodeQuery(name))
+    .map((p) => COUNTRY_ALIASES[p.toLowerCase().replace(/\.$/, '')]?.toLowerCase() ?? fold(p))
+    .filter(Boolean)
+}
+
+/**
+ * Whether two place names can be the same locality. A placeKey holds only the
+ * first part and the country, so "Salem, Massachusetts" and "Salem, Oregon"
+ * share one. Here every part of the shorter name must also be in the longer:
+ * "Salem, Massachusetts" matches "Salem, Essex, Massachusetts, USA", not "Salem, Oregon, USA".
+ */
+export function sameLocality(a: string, b: string): boolean {
+  const pa = comparableParts(a)
+  const pb = comparableParts(b)
+  const [small, large] = pa.length <= pb.length ? [pa, new Set(pb)] : [pb, new Set(pa)]
+  return small.every((p) => large.has(p))
+}
+
 /** Cleaned query for geocoding: expands abbreviations and drops trailing junk. */
 export function geocodeQuery(name: string): string {
   const expand: Record<string, string> = {

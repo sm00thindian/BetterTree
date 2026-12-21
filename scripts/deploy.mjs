@@ -21,6 +21,7 @@ import { unzipSync } from 'fflate'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const treesDir = join(root, 'published', 'trees')
+const PACK_ID = '[a-z0-9]{6,32}'
 const args = process.argv.slice(2)
 const dryRun = args.includes('--dry-run')
 const run = (cmd, a, opts = {}) => execFileSync(cmd, a, { stdio: 'inherit', cwd: root, ...opts })
@@ -65,8 +66,12 @@ for (let i = 0; i < args.length; i++) {
   } else {
     const files = unzipSync(readFileSync(resolve(arg)))
     const packIds = [...new Set(Object.keys(files).map((f) => f.split('/')[0]))]
+    // Only a pack's own encrypted files are published. Anything else, such as a web page, would be served from the site's own address.
+    const packFile = new RegExp(`^${PACK_ID}/(manifest\\.json|tree\\.bin|[mt]/\\d+\\.bin)$`)
+    const stray = Object.keys(files).find((name) => !name.endsWith('/') && !packFile.test(name))
+    if (stray) fail(`Unexpected file "${stray}" in ${basename(arg)}. A BetterTree pack holds only manifest.json, tree.bin and numbered m/ and t/ files.`)
     for (const id of packIds) {
-      if (!/^[a-z0-9]{6,32}$/.test(id)) fail(`Unexpected folder "${id}" in ${basename(arg)}. Is this a BetterTree pack?`)
+      if (!new RegExp(`^${PACK_ID}$`).test(id)) fail(`Unexpected folder "${id}" in ${basename(arg)}. Is this a BetterTree pack?`)
       const manifest = files[`${id}/manifest.json`]
       if (!manifest || JSON.parse(new TextDecoder().decode(manifest)).v !== 1) fail(`${basename(arg)} is not a BetterTree pack.`)
       if (Object.keys(files).some((name) => name.includes('..'))) fail(`Unsafe path in ${basename(arg)}.`)

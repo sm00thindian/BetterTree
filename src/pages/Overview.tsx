@@ -8,7 +8,7 @@ import { ButtonLink, Card, ChartTooltip, Meter, PageHeader, PersonChip, Severity
 import { HeritageBar } from '../components/HeritageBar'
 import { SetupChecklist } from '../components/SetupChecklist'
 import { InstallHint } from '../components/InstallHint'
-import { countBy, decade, generationDepth, heritageBreakdown, mean } from '../lib/stats'
+import { countBy, decade, generationDepth, heritageBreakdown, maxOf, mean, minOf } from '../lib/stats'
 import { birthYear } from '../lib/tree'
 import { RULES, openCounts, openSummary } from '../lib/quality'
 
@@ -19,8 +19,8 @@ export function Overview() {
   const s = useMemo(() => {
     const people = Object.values(tree.people)
     const years = people.map((p) => birthYear(tree, p)).filter((y): y is number => y !== undefined)
-    const minY = Math.min(...years)
-    const maxY = Math.max(...years)
+    const minY = minOf(years)
+    const maxY = maxOf(years)
     const byDecade = countBy(years, (y) => String(decade(y)))
       .map((d) => ({ decade: Number(d.name), births: d.value }))
       .sort((a, b) => a.decade - b.decade)

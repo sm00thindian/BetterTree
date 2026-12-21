@@ -11,7 +11,7 @@ type Cat = Media['category'] | 'all'
 type GroupBy = 'none' | 'source' | 'person' | 'decade'
 
 export function MediaPage() {
-  const { tree, isHidden, displayName } = useLoadedTree()
+  const { tree, isMediaHidden, displayName } = useLoadedTree()
   const [params, setParams] = useSearchParams()
   const cat = (params.get('cat') as Cat) || 'portrait'
   const [q, setQ] = useState('')
@@ -19,8 +19,8 @@ export function MediaPage() {
   const [open, setOpen] = useState<number>()
 
   const all = useMemo(
-    () => Object.values(tree.media).filter((m) => m.blobKey && !m.personIds.some((id) => isHidden(tree.people[id]))),
-    [tree, isHidden],
+    () => Object.values(tree.media).filter((m) => m.blobKey && !isMediaHidden(m)),
+    [tree, isMediaHidden],
   )
   const ctxById = useMemo(() => {
     const m = new Map<number, MediaContext>()

@@ -23,6 +23,15 @@ describe('parseRMDate', () => {
     expect(parseRMDate('T1987-01-17')).toMatchObject({ year: 1987, month: 1, day: 17 })
     expect(parseRMDate('TPrior to 1834?')).toMatchObject({ year: 1834, modifier: 'before' })
   })
+  it('does not take English autumn months for French', () => {
+    for (const [text, month] of [['Sept 1850', 9], ['12 Oct 1850', 10], ['November 1850', 11], ['Dec 1850', 12]] as const) {
+      const d = parseRMDate(`T${text}`)
+      expect(d).toMatchObject({ year: 1850, month })
+      expect(d.lang).toBeUndefined()
+    }
+    expect(parseRMDate('T3 Octobre 1701')).toMatchObject({ month: 10, lang: 'fr' })
+    expect(parseRMDate('T3 Décembre 1701')).toMatchObject({ month: 12, lang: 'fr' })
+  })
   it('treats empty and day-only dates as yearless', () => {
     expect(parseRMDate('.').year).toBeUndefined()
     expect(parseRMDate('').display).toBe('')

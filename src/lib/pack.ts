@@ -31,7 +31,8 @@ const b64 = (u: Uint8Array) => btoa(String.fromCharCode(...u))
 const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
 
 export async function deriveKey(passphrase: string, salt: Uint8Array, iterations = PBKDF2_ITERATIONS): Promise<CryptoKey> {
-  const base = await crypto.subtle.importKey('raw', strToU8(passphrase.normalize('NFKC')), 'PBKDF2', false, ['deriveKey'])
+  // Trimmed here, so making and opening a pack agree whatever a form passes in: a pasted passcode often carries a space
+  const base = await crypto.subtle.importKey('raw', strToU8(passphrase.trim().normalize('NFKC')), 'PBKDF2', false, ['deriveKey'])
   return crypto.subtle.deriveKey(
     { name: 'PBKDF2', hash: 'SHA-256', salt: salt as BufferSource, iterations },
     base,
@@ -246,7 +247,9 @@ export async function openPackFile(
 /** Fetch and decrypt one media file of a published tree. */
 export async function fetchPublishedMedia(treeId: string, key: CryptoKey, packKey: string): Promise<Blob | undefined> {
   const res = await fetch(`${siteBase()}${treeId}/${packKey}.bin`)
-  if (!res.ok) return undefined
+  // Only a real "not there" is an answer. Anything else is a passing failure the caller may try again.
+  if (res.status === 404) return undefined
+  if (!res.ok) throw new Error(`Media could not be downloaded (${res.status})`)
   const bytes = await decrypt(key, new Uint8Array(await res.arrayBuffer()))
   return new Blob([bytes as BlobPart], { type: sniffMime(bytes) })
 }
