@@ -83,6 +83,27 @@ test('landing: phones are offered a Home Screen shortcut, desktops are not', asy
   await expect(hint).toHaveCount(0)
 })
 
+test('landing: a visitor can explore a made-up sample family before opening their own', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Explore a sample family' }).click()
+  await page.waitForURL(/#\/$/)
+  await expect(page.getByText('This is a sample family.')).toBeVisible()
+  await expect(page.getByRole('heading', { name: /The Haugen family/ })).toBeVisible()
+  // Its places are already located, so the map needs no lookup
+  await page.goto('/#/map')
+  await expect(page.locator('.leaflet-container')).toBeVisible()
+  await expect(page.getByRole('button', { name: /Locate places/ })).toHaveCount(0)
+  // The note leads to the landing page, where the sample is listed like any other tree
+  await page.goto('/#/')
+  await page.getByRole('link', { name: 'Open your own tree' }).click()
+  await expect(page.getByRole('button', { name: /Sample family \(made up\)/ })).toBeVisible()
+  // Opening it again does not make a second copy
+  await page.getByRole('button', { name: 'Explore a sample family' }).click()
+  await page.waitForURL(/#\/$/)
+  await page.goto('/#/import')
+  await expect(page.getByRole('button', { name: /Sample family \(made up\)/ })).toHaveCount(1)
+})
+
 test('heritage: recorded groups count, and record evidence only when asked', async ({ page }) => {
   const SQL = await initSqlJs()
   const db = new SQL.Database()

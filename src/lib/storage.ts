@@ -19,6 +19,9 @@ const mediaStore = () => createStore('bettertree-media-v2', 'blobs')
 const keyStore = () => createStore('bettertree-keys', 'keys')
 const cacheStore = () => createStore('bettertree-cache', 'responses')
 
+/** The made-up family a visitor can open to look around (`data/sampleTree.ts`). A real tree's id is eight characters, so it never collides. */
+export const SAMPLE_TREE_ID = 'sample'
+
 export const newTreeId = () => {
   const b = crypto.getRandomValues(new Uint8Array(8))
   return Array.from(b, (x) => 'abcdefghijkmnpqrstuvwxyz23456789'[x % 32]).join('')

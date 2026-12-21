@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router'
 import { AlertTriangle, ArrowLeft, ArrowRight, ExternalLink, FileArchive, Globe2, KeyRound, Loader2, Lock, Sparkles, UploadCloud, X } from 'lucide-react'
 import { useTree } from '../state/TreeContext'
 import type { ImportMessage } from '../workers/import.worker'
-import { newTreeId } from '../lib/storage'
+import { newTreeId, saveTree } from '../lib/storage'
 import { NotAPackError, packIdsIn } from '../lib/pack'
 import { formatBytes } from '../lib/text'
 import { installPlatform } from '../lib/install'
@@ -21,6 +21,7 @@ export function ImportPage() {
   const [drag, setDrag] = useState(false)
   const [progress, setProgress] = useState<{ stage: string; pct: number }>()
   const [error, setError] = useState<string>()
+  const [openingSample, setOpeningSample] = useState(false)
   const [code, setCode] = useState('')
   const [unlocking, setUnlocking] = useState<string>()
   const [codeError, setCodeError] = useState<string>()
@@ -75,6 +76,21 @@ export function ImportPage() {
     worker.postMessage({ file, id: newTreeId() })
   }
 
+  /** Open the made-up family, so a visitor can look around before bringing a tree of their own. */
+  const openSample = async () => {
+    setOpeningSample(true)
+    try {
+      const { buildSampleTree, SAMPLE_TREE_NAME } = await import('../data/sampleTree')
+      const sample = buildSampleTree()
+      await saveTree(sample, 'local', SAMPLE_TREE_NAME)
+      await refresh(sample.id)
+      navigate('/')
+    } catch {
+      setError('The sample family could not be opened. Reload the page and try again.')
+      setOpeningSample(false)
+    }
+  }
+
   const submitCode = async () => {
     if (!code.trim()) return
     setCodeError(undefined)
@@ -114,6 +130,14 @@ export function ImportPage() {
         <p className="mt-4 max-w-2xl text-base text-muted md:text-lg">
           A free, private way to explore a RootsMagic family tree: interactive trees, migration maps, life stories set in history, and a review of your data. Open your own backup, or a tree a relative shared with you.
         </p>
+
+        {/* Above the cards, so a newcomer on a phone meets it before the two ways to open a real tree */}
+        <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-2">
+          <Button onClick={() => void openSample()} disabled={openingSample || !!progress}>
+            {openingSample ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />} {openingSample ? 'Opening the sample family…' : 'Explore a sample family'}
+          </Button>
+          <span className="text-sm text-muted">No backup at hand? Look around first. Every person in it is made up.</span>
+        </div>
 
         <InstallHint className="mt-6" />
 
