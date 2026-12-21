@@ -2,15 +2,16 @@ import { useMemo, useState } from 'react'
 import { ChevronDown, Globe2 } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
 import { heritageBreakdown } from '../lib/stats'
-import { groupShares, recordEvidence } from '../lib/heritage'
+import { evidenceText, groupShares, recordEvidence } from '../lib/heritage'
 import { readPref, writePref } from '../lib/storage'
 import { HeritageBar } from './HeritageBar'
 import { Card, PersonChip, cx } from './ui'
 
 /**
  * The home person's paper-trail heritage: birth countries, then the cultural
- * groups the tree records. Ancestors who are only named in Indigenous records
- * count when the viewer turns that on, and are drawn hatched.
+ * groups the tree records. What records say of an ancestor (a roll they are
+ * listed in, a register that calls them "huronne", a biography that says "of
+ * Scottish descent") counts when the viewer turns that on, and is drawn hatched.
  */
 export function HeritageCard({ className }: { className?: string }) {
   const { tree, homeId, countryOf, displayName, isHidden } = useLoadedTree()
@@ -50,7 +51,7 @@ export function HeritageCard({ className }: { className?: string }) {
         <label className="mt-4 flex items-start gap-2 text-sm">
           <input type="checkbox" checked={includeRecords} onChange={(e) => setIncludeRecords(e.target.checked)} className="mt-0.5 accent-[var(--accent)]" />
           <span>
-            Include ancestors named in Indigenous records
+            Include groups that records name for ancestors
             <span className="text-muted"> ({namedInRecords} {namedInRecords === 1 ? 'person' : 'people'})</span>
           </span>
         </label>
@@ -74,14 +75,16 @@ export function HeritageCard({ className }: { className?: string }) {
                       {s.name}
                       {s.fromRecords && <span className="text-faint"> (from records)</span>}
                     </div>
-                    {s.people.map((id) => (
-                      <PersonChip
-                        key={id}
-                        person={tree.people[id]}
-                        size={28}
-                        sub={s.fromRecords ? `Named in ${(evidence.get(id)?.sourceIds ?? []).map((sid) => tree.sources[sid]?.name).filter(Boolean).join('; ')}` : undefined}
-                      />
-                    ))}
+                    {s.people.map((id) => {
+                      const ev = s.fromRecords ? evidence.get(id) : undefined
+                      return (
+                        <div key={id}>
+                          <PersonChip person={tree.people[id]} size={28} />
+                          {/* The record is the reason they are listed, so it is shown in full, not cut to one line */}
+                          {ev && <p className="-mt-1 mb-1 break-words pl-[3.25rem] text-xs text-muted">{evidenceText(tree, ev).join('. ')}.</p>}
+                        </div>
+                      )
+                    })}
                   </div>
                 ))}
             </div>
@@ -92,7 +95,7 @@ export function HeritageCard({ className }: { className?: string }) {
       <p className="mt-4 text-xs text-muted">
         From the paper trail, not DNA. Each ancestral line is credited to its most distant ancestor with a known place or recorded group, weighted ½ per
         generation.
-        {includeRecords && namedInRecords > 0 && ' Hatched shares come from being named in records such as rolls or treaty lists, not from a recorded identity.'}
+        {includeRecords && namedInRecords > 0 && ' Hatched shares come from what records say, such as a roll, a treaty list, or wording like “huronne” or “of Scottish descent”, not from a recorded identity.'}
       </p>
     </Card>
   )
