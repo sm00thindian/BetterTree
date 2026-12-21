@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { TreeBuilder, yearDate } from './fixtures'
-import { groupShares, indigenousRecordNations, NATION_NOT_NAMED, personGroups, recordedHeritage, recordEvidence } from '../heritage'
+import { groupShares, heritageConnections, INDIGENOUS, indigenousLand, indigenousRecordNations, NATION_NOT_NAMED, personGroups, recordedHeritage, recordEvidence } from '../heritage'
+import { historyFor } from '../../data/history'
 
 // Fictional families only.
 
@@ -124,5 +125,46 @@ describe('group shares', () => {
     const b = family()
     fact(b, 2, 'Ethnicity', 'Hill people')
     expect(groupShares(b.t, 1, { hidden: (p) => p.id === 2 }).map((s) => s.name)).toEqual(['Not recorded'])
+  })
+})
+
+describe('Indigenous land', () => {
+  it('recognizes reserves, reservations, unceded and Indian Territory by name', () => {
+    for (const name of ['Wikwemikong, Ontario, Canada', 'Wenonah Indian Reserve No. 3, Ontario', 'Lake Wenonah I.R. 12, Ontario', 'Wenonah First Nation, Ontario', 'Wenonah Reservation, Wisconsin, USA', 'Indian Territory, Oklahoma, USA'])
+      expect(indigenousLand(name), name).toBeTruthy()
+  })
+
+  it('leaves other places alone', () => {
+    for (const name of ['Western Reserve, Ohio, USA', 'Fort Wenonah Military Reservation, Kansas', 'Sault Ste. Marie, Ontario, Canada', 'Indiana, USA', 'Ottawa, Ontario, Canada', 'Reserve, Louisiana, USA'])
+      expect(indigenousLand(name), name).toBeUndefined()
+  })
+})
+
+describe('heritage connections and history', () => {
+  it('collects groups and record nations from a person and their recent ancestors', () => {
+    const b = family()
+    fact(b, 5, 'Tribe', 'Wenonah Band')
+    cite(b, 4, 'Register of the Half-Breed Chippewas, 1839')
+    const c = heritageConnections(b.t, b.t.people[1])
+    expect([...c].sort()).toEqual(['chippewa', INDIGENOUS, 'wenonah band'].sort())
+    // Not past the generations asked for
+    expect(heritageConnections(b.t, b.t.people[1], 1).has(INDIGENOUS)).toBe(false)
+  })
+
+  it('does not treat every recorded group as Indigenous', () => {
+    const b = family()
+    fact(b, 2, 'Ethnicity', 'Lowland Scots')
+    expect([...heritageConnections(b.t, b.t.people[1])]).toEqual(['lowland scots'])
+  })
+
+  it('shows history tied to peoples only to families connected to them', () => {
+    const titles = (c: Set<string>) => historyFor(1830, 1860, ['Canada', 'United States'], c).map((h) => h.title)
+    expect(titles(new Set())).not.toContain('Robinson Treaties')
+    expect(titles(new Set())).not.toContain('Indian Removal Act')
+    expect(titles(new Set([INDIGENOUS]))).toContain('Indian Removal Act')
+    expect(titles(new Set([INDIGENOUS]))).not.toContain('Robinson Treaties')
+    expect(titles(new Set([INDIGENOUS, 'chippewa']))).toContain('Robinson Treaties')
+    // Still bound to the countries of the person's life
+    expect(historyFor(1830, 1860, ['United States'], new Set([INDIGENOUS, 'chippewa'])).map((h) => h.title)).not.toContain('Robinson Treaties')
   })
 })

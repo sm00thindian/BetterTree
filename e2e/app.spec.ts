@@ -118,6 +118,48 @@ test('heritage: recorded groups count, and record evidence only when asked', asy
   await expect(page.getByText(/Named in Indigenous records:.*Half-Breed Menominee/)).toBeVisible()
 })
 
+test('heritage: Indigenous land, history for connected families, and a typed-in DNA estimate', async ({ page }) => {
+  const SQL = await initSqlJs()
+  const db = new SQL.Database()
+  db.exec(SCHEMA)
+  // Fictional: Ivan has a Tribe fact; Ruth lived on a (made-up) reserve
+  db.exec(`
+    INSERT INTO FactTypeTable VALUES (1000, 'Tribe'), (1001, 'Residence');
+    INSERT INTO PlaceTable VALUES (3,0,'Wenonah Indian Reserve No. 3, Ontario, Canada',0);
+    INSERT INTO EventTable VALUES (6,1000,0,1,0,0,'.',1,'Wenonah Band',''), (7,1001,0,2,3,0,'D.+19300000..+00000000..',1,'','');
+  `)
+  await page.goto('/')
+  await page.locator('label input[type=file]').setInputFiles({ name: 'moss.rmtree', mimeType: 'application/octet-stream', buffer: Buffer.from(db.export()) })
+  await expect(page.getByRole('heading', { name: /The Moss family/ })).toBeVisible()
+  await page.waitForURL(/#\/$/)
+
+  await page.goto('/#/person/2')
+  await expect(page.getByText('Indigenous land', { exact: false }).first()).toBeVisible()
+
+  // Ivan lived in Canada and has a Tribe fact, so Canada's residential schools are part of his life story
+  await page.goto('/#/person/1')
+  await page.getByRole('checkbox', { name: 'Historical context' }).check()
+  await expect(page.getByText('Residential schools (Canada)')).toBeVisible()
+
+  await page.goto('/#/insights')
+  await page.getByRole('button', { name: 'Culture' }).click()
+  const dna = page.locator('section', { has: page.getByRole('heading', { name: 'DNA estimate' }) })
+  await dna.getByRole('button', { name: 'Add your estimate' }).click()
+  await dna.getByLabel('Region or community').fill('Wenonah Lakes')
+  await dna.getByLabel('Percent').fill('60')
+  await dna.getByRole('button', { name: 'Add' }).click()
+  await dna.getByLabel('Region or community').fill('Northern Isles')
+  await dna.getByLabel('Percent').fill('50')
+  await dna.getByRole('button', { name: 'Add' }).click()
+  await expect(dna.getByRole('alert')).toContainText('more than 100%')
+  await dna.getByRole('button', { name: 'Done' }).click()
+  await expect(dna.getByRole('img', { name: /Wenonah Lakes 60%, Not entered 40%/ })).toBeVisible()
+  // Kept on this device for this tree
+  await page.reload()
+  await page.getByRole('button', { name: 'Culture' }).click()
+  await expect(dna.getByRole('img', { name: /Wenonah Lakes 60%/ })).toBeVisible()
+})
+
 test('import, browse and review', async ({ page }) => {
   await importFixture(page)
   await openNav(page, 'People')
