@@ -193,6 +193,7 @@ export function TreeProvider({ children }: { children: ReactNode }) {
       writePref(`shared:${id}`, undefined)
       writePref(`setup:${id}`, undefined)
       writePref(`recent:${id}`, undefined)
+      writePref(`dna:${id}`, undefined)
       const list = await listTrees()
       setTrees(list)
       if (id === activeId) await open(list[list.length - 1]?.id, list)

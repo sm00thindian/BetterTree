@@ -199,3 +199,61 @@ export function groupShares(t: TreeData, rootId: number, opts: { hidden?: (p: Pe
     { inheritRoot: false, unknown: 'Not recorded' },
   )
 }
+
+// Places that are, or were, Indigenous land, recognized by name. This says
+// something about the place only: settlers lived in some of these too, so it
+// is never used to decide who a person was.
+const INDIGENOUS_LAND: [RegExp, string][] = [
+  [/\bindian territory\b/i, 'Indian Territory: land set aside for nations removed from the East, made part of Oklahoma in 1907'],
+  [/\bunceded\b/i, 'Unceded Indigenous territory'],
+  [/\b(wikwemikong|wiikwemkoong)\b/i, 'Wiikwemkoong Unceded Territory, an Anishinaabe community on Manitoulin Island'],
+  [/\bbay mills\b/i, 'Bay Mills Indian Community, an Ojibwe reservation'],
+  [/\b(garden river|batchewana|walpole island|kahnawake|caughnawaga|akwesasne|kanesatake|tyendinaga|wendake|mashteuiatsh|kitigan zibi|six nations of the grand river)\b/i, 'A First Nation community'],
+  [/\bindian reserve\b|\breserve (no\.?|number) ?\d+|\bI\.? ?R\.? ?(no\.? ?)?\d+\b|\bfirst nations?\b/i, 'A First Nations reserve'],
+  [/\b(indian )?reservation\b|\brancheria\b/i, 'A reservation'],
+]
+
+/** What makes a place Indigenous land, if its name says so. */
+export function indigenousLand(placeName: string): string | undefined {
+  if (/\bmilitary reservation\b/i.test(placeName)) return undefined
+  return INDIGENOUS_LAND.find(([re]) => re.test(placeName))?.[1]
+}
+
+/** Marks an Indigenous connection in `heritageConnections` */
+export const INDIGENOUS = 'indigenous'
+const INDIGENOUS_FACT = /^(tribe|tribal .+|band|first nation|indigenous nation)$/i
+const INDIGENOUS_WORDS = /\b(indigenous|native american|american indian|first nations?|aboriginal|m[ée]tis|inuit)\b/i
+const NATION = new RegExp(NATIONS.source, 'i')
+
+/**
+ * Groups a person and their ancestors (up to `generations` back) are recorded
+ * in, or named with in Indigenous records, lower-cased, plus INDIGENOUS when
+ * any of them is Indigenous. Used to choose history that belongs to the
+ * family's own communities.
+ */
+export function heritageConnections(t: TreeData, p: Person, generations = 3): Set<string> {
+  const out = new Set<string>()
+  let level = [p]
+  const seen = new Set<number>()
+  for (let gen = 0; gen <= generations && level.length; gen++) {
+    const next: Person[] = []
+    for (const q of level) {
+      if (seen.has(q.id)) continue
+      seen.add(q.id)
+      for (const f of recordedHeritage(t, q)) {
+        if (!f.group) continue
+        out.add(f.value.toLowerCase())
+        if (INDIGENOUS_FACT.test(f.label) || INDIGENOUS_WORDS.test(f.value) || NATION.test(f.value)) out.add(INDIGENOUS)
+      }
+      const ev = personRecordEvidence(t, q)
+      if (ev) {
+        out.add(INDIGENOUS)
+        for (const g of ev.groups) out.add(g.toLowerCase())
+      }
+      const fam = t.families[q.parentFamilyIds[0]]
+      for (const par of [fam?.fatherId, fam?.motherId]) if (par && t.people[par]) next.push(t.people[par])
+    }
+    level = next
+  }
+  return out
+}

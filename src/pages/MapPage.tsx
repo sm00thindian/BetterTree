@@ -9,6 +9,7 @@ import { birthDate, fatherOf, motherOf } from '../lib/tree'
 import { haversineKm, maxOf, mean, minOf } from '../lib/stats'
 import { placeSummary, type WikiSummary } from '../lib/wiki'
 import { locatablePlaces } from '../lib/geocode'
+import { indigenousLand } from '../lib/heritage'
 import type { TreeEvent } from '../lib/model'
 
 type Mode = 'places' | 'migration' | 'center'
@@ -320,6 +321,7 @@ function PlacePanel({ placeId, onClose }: { placeId: number; onClose: () => void
     .filter((e) => e.placeId === placeId)
     .sort((a, b) => (a.date.sort ?? 9999) - (b.date.sort ?? 9999))
   const ref = g?.wikipedia ?? place.parts[0]
+  const land = indigenousLand(place.name)
   return (
     <Card
       title={place.name}
@@ -334,7 +336,9 @@ function PlacePanel({ placeId, onClose }: { placeId: number; onClose: () => void
         {g?.country && <Badge tone="teal">{g.country}</Badge>}
         {g?.state && <Badge>{g.state}</Badge>}
         <Badge tone="accent">{evs.length} events</Badge>
+        {land && <Badge tone="amber">Indigenous land</Badge>}
       </div>
+      {land && <p className="mb-3 text-sm text-muted">{land}</p>}
       {wiki === undefined && (
         <Button
           onClick={async () => {

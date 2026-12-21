@@ -23,7 +23,7 @@ import { RULES } from '../lib/quality'
 import { surnameSummary, type WikiSummary } from '../lib/wiki'
 import { localHistory, type LocalEvent } from '../lib/localhistory'
 import { parseDetailPairs } from '../lib/text'
-import { personRecordEvidence, recordedHeritage } from '../lib/heritage'
+import { heritageConnections, indigenousLand, personRecordEvidence, recordedHeritage } from '../lib/heritage'
 import { Avatar, Badge, Button, ButtonLink, Card, Empty, Meter, PersonChip, SeverityBadge, cx } from '../components/ui'
 import { LifeMap } from '../components/LifeMap'
 import { FindingDetail } from '../components/Finding'
@@ -40,6 +40,8 @@ interface TimelineItem {
   title: string
   detail?: ReactNode
   place?: string
+  /** Why the place is Indigenous land, when its name says so */
+  land?: string
   kind: 'self' | 'family' | 'history'
   icon?: ReactNode
   age?: number
@@ -152,6 +154,7 @@ export function PersonPage() {
         title,
         detail: detail ?? [e.date.display, e.details].filter(Boolean).join(' · '),
         place: [e.site, tree.places[e.placeId ?? -1]?.name].filter(Boolean).join(', '),
+        land: tree.places[e.placeId ?? -1] && indigenousLand(tree.places[e.placeId!].name),
         kind,
         age: age(e.date.sort),
         citationIds: e.citationIds,
@@ -186,7 +189,7 @@ export function PersonPage() {
         const c = countryOf(tree.events[eid].placeId)
         if (c) countries.add(c)
       }
-      for (const h of historyFor(b.year, end, countries))
+      for (const h of historyFor(b.year, end, countries, heritageConnections(tree, person)))
         items.push({
           key: `h${h.year}${h.title}`,
           // Ongoing events that began before birth are placed just after it
@@ -305,6 +308,11 @@ export function PersonPage() {
                       <div className="mt-0.5 flex items-center gap-1 text-xs text-faint">
                         {t.kind === 'history' ? <Landmark size={12} /> : <MapPin size={12} />}
                         {t.place}
+                        {t.land && (
+                          <span title={t.land} className="ml-1 rounded-md bg-surface-2 px-1.5 py-px font-medium text-muted">
+                            Indigenous land<span className="sr-only">: {t.land}</span>
+                          </span>
+                        )}
                       </div>
                     )}
                     {t.citationIds &&

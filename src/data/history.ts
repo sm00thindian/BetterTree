@@ -11,7 +11,19 @@ export interface HistoryEvent {
   regions: string[]
   category: HistoryCategory
   blurb: string
+  /**
+   * Shown only to people connected to these peoples (see heritageConnections):
+   * a name fragment such as 'chippewa', or 'indigenous' for any Indigenous
+   * connection. Never shown by country alone.
+   */
+  peoples?: string[]
 }
+
+// Name fragments of the nations an entry belongs to, as records and families write them
+const ANISHINAABE = ['anishinaabe', 'ojibw', 'chippewa', 'odawa', 'ottawa', 'potawatomi', 'pottawatomie', 'saulteaux', 'mississauga']
+const METIS = ['métis', 'metis']
+const FIVE_TRIBES = ['cherokee', 'creek', 'muscogee', 'choctaw', 'chickasaw', 'seminole']
+const ALL = ['indigenous']
 
 export const HISTORY: HistoryEvent[] = [
   { year: 1608, title: 'Québec City founded', regions: ['Canada', 'France'], category: 'migration', blurb: 'Samuel de Champlain establishes the first permanent settlement of New France.' },
@@ -79,6 +91,43 @@ export const HISTORY: HistoryEvent[] = [
   { year: 2001, title: 'September 11 attacks', regions: ['United States', 'World'], category: 'politics', blurb: 'The attacks reshape border crossings between Canada and the US.' },
   { year: 2008, title: 'Global financial crisis', regions: ['World'], category: 'economy', blurb: 'The worst recession since the 1930s.' },
   { year: 2020, endYear: 2023, title: 'COVID-19 pandemic', regions: ['World'], category: 'epidemic', blurb: 'A global pandemic. The Canada–US border closes to non-essential travel.' },
+
+  // Indigenous history: shown only on lines with an Indigenous connection
+  { year: 1763, title: 'Royal Proclamation of 1763', regions: ['Canada', 'United States'], category: 'politics', peoples: ALL, blurb: 'Britain reserves the lands west of the Appalachians for Indigenous nations and says only the Crown may buy them, the basis of later treaties.' },
+  { year: 1795, title: 'Treaty of Greenville', regions: ['United States'], category: 'politics', peoples: ALL, blurb: 'After the Northwest Indian War, nations of the Ohio country cede most of present-day Ohio.' },
+  { year: 1820, title: 'Treaty of Sault Ste. Marie', regions: ['United States'], category: 'politics', peoples: ANISHINAABE, blurb: 'The Ojibwe cede 16 square miles at the rapids to the United States, keeping their fishing rights there.' },
+  { year: 1826, title: 'Treaty of Fond du Lac', regions: ['United States'], category: 'politics', peoples: ANISHINAABE, blurb: 'The Lake Superior Ojibwe grant mineral rights. A schedule grants land to named mixed-blood relatives.' },
+  { year: 1830, title: 'Indian Removal Act', regions: ['United States'], category: 'migration', peoples: ALL, blurb: 'Congress authorizes moving eastern nations west of the Mississippi, to what becomes Indian Territory.' },
+  { year: 1831, endYear: 1850, title: 'Removals to Indian Territory', regions: ['United States'], category: 'migration', peoples: FIVE_TRIBES, blurb: 'The Choctaw, Muscogee (Creek), Chickasaw, Cherokee and Seminole are forced west. Thousands die on the way, on the Cherokee “Trail of Tears” alone about 4,000.' },
+  { year: 1836, title: 'Treaty of Washington (1836)', regions: ['United States'], category: 'politics', peoples: ANISHINAABE, blurb: 'The Ottawa and Chippewa cede about 13.8 million acres of Michigan, reserving their right to hunt and fish on the ceded land.' },
+  { year: 1837, title: 'Treaty of St. Peters', regions: ['United States'], category: 'politics', peoples: ANISHINAABE, blurb: 'The Ojibwe cede land in Wisconsin and Minnesota. Article 3 pays their mixed-blood relatives, who are listed in claim registers.' },
+  { year: 1850, title: 'Robinson Treaties', regions: ['Canada'], category: 'politics', peoples: ANISHINAABE, blurb: 'Anishinaabe of the Lake Superior and Lake Huron shores sign treaties with the Crown over their lands, keeping reserves, annuities and the right to hunt and fish.' },
+  { year: 1854, title: 'Treaty of La Pointe', regions: ['United States'], category: 'politics', peoples: ANISHINAABE, blurb: 'Lake Superior Ojibwe bands cede more land and gain permanent reservations.' },
+  { year: 1855, title: 'Treaty of Detroit', regions: ['United States'], category: 'politics', peoples: ANISHINAABE, blurb: 'The Ottawa and Chippewa of Michigan accept land allotments in place of the 1836 reservations.' },
+  { year: 1862, title: 'Manitoulin Island Treaty', regions: ['Canada'], category: 'politics', peoples: ANISHINAABE, blurb: 'Most of Manitoulin is ceded. Wiikwemkoong refuses to sign and remains unceded territory.' },
+  { year: 1869, endYear: 1870, title: 'Red River Resistance', regions: ['Canada'], category: 'politics', peoples: METIS, blurb: 'The Métis under Louis Riel resist Canada taking over Rupert’s Land without their consent. Manitoba is created in 1870.' },
+  { year: 1870, endYear: 1921, title: 'Métis scrip', regions: ['Canada'], category: 'politics', peoples: METIS, blurb: 'Canada issues scrip for land or money to settle Métis land claims on the Prairies. Much of it ends up with speculators.' },
+  { year: 1876, title: 'Indian Act', regions: ['Canada'], category: 'politics', peoples: ALL, blurb: 'Canada’s law over First Nations: who has Indian status, how reserves are run, and much of daily life.' },
+  { year: 1879, endYear: 1969, title: 'Indian boarding schools (US)', regions: ['United States'], category: 'culture', peoples: ALL, blurb: 'Carlisle opens in 1879. Federal boarding schools take many thousands of children from their families, aiming to erase their languages and cultures.' },
+  { year: 1883, endYear: 1996, title: 'Residential schools (Canada)', regions: ['Canada'], category: 'culture', peoples: ALL, blurb: 'More than 150,000 First Nations, Métis and Inuit children are taken to church-run schools. The last one closes in 1996.' },
+  { year: 1885, title: 'North-West Resistance', regions: ['Canada'], category: 'war', peoples: [...METIS, 'cree'], blurb: 'Métis and Cree fighters resist Canadian rule in Saskatchewan. Louis Riel is hanged for treason.' },
+  { year: 1887, title: 'Dawes Act', regions: ['United States'], category: 'politics', peoples: ALL, blurb: 'Reservations are split into individual allotments and the “surplus” sold. About two-thirds of tribal land is lost by 1934.' },
+  { year: 1898, endYear: 1907, title: 'Dawes Rolls', regions: ['United States'], category: 'politics', peoples: FIVE_TRIBES, blurb: 'Citizens of the Five Tribes in Indian Territory are enrolled, with a recorded “degree of blood”, before their land is allotted.' },
+  { year: 1907, title: 'Oklahoma statehood', regions: ['United States'], category: 'politics', peoples: ALL, blurb: 'Indian Territory and Oklahoma Territory are joined as the state of Oklahoma.' },
+  { year: 1908, endYear: 1910, title: 'Durant Roll', regions: ['United States'], category: 'politics', peoples: ANISHINAABE, blurb: 'Horace Durant lists the Ottawa and Chippewa of Michigan who descend from the 1836 treaty bands, for a payment owed under it.' },
+  { year: 1924, title: 'Indian Citizenship Act', regions: ['United States'], category: 'politics', peoples: ALL, blurb: 'All Native Americans born in the United States become citizens.' },
+  { year: 1934, title: 'Indian Reorganization Act', regions: ['United States'], category: 'politics', peoples: ALL, blurb: 'Allotment ends, and tribes are encouraged to adopt written constitutions.' },
+  { year: 1953, endYear: 1968, title: 'Termination policy', regions: ['United States'], category: 'politics', peoples: ALL, blurb: 'Congress sets out to end federal recognition of tribes. More than 100 are terminated, and many families are moved to cities.' },
+  { year: 1960, title: 'First Nations federal vote', regions: ['Canada'], category: 'politics', peoples: ALL, blurb: 'Status Indians can vote in federal elections without giving up their status.' },
+  { year: 1951, endYear: 1991, title: 'Sixties Scoop', regions: ['Canada'], category: 'culture', peoples: ALL, blurb: 'From the 1950s to the 1980s, thousands of Indigenous children are taken into care and adopted, mostly into non-Indigenous families.' },
+  { year: 1972, title: 'Sault Tribe recognized', regions: ['United States'], category: 'politics', peoples: ANISHINAABE, blurb: 'The Sault Ste. Marie Tribe of Chippewa Indians gains federal recognition.' },
+  { year: 1978, title: 'Indian Child Welfare Act', regions: ['United States'], category: 'politics', peoples: ALL, blurb: 'Sets standards to keep Native children with their families and nations.' },
+  { year: 1982, title: 'Aboriginal rights in the Constitution', regions: ['Canada'], category: 'politics', peoples: ALL, blurb: 'Section 35 recognizes Aboriginal and treaty rights, and names the Indian, Inuit and Métis peoples.' },
+  { year: 1985, title: 'Bill C-31', regions: ['Canada'], category: 'politics', peoples: ALL, blurb: 'Indian status is restored to women who lost it by marrying a non-status man, and to their children.' },
+  { year: 2003, title: 'R. v. Powley', regions: ['Canada'], category: 'politics', peoples: METIS, blurb: 'In a case from the Sault Ste. Marie Métis community, the Supreme Court recognizes Métis harvesting rights.' },
+  { year: 2008, endYear: 2015, title: 'Apology and Truth and Reconciliation Commission', regions: ['Canada'], category: 'politics', peoples: ALL, blurb: 'Canada apologizes for residential schools. The commission records survivors’ accounts and issues 94 Calls to Action.' },
+  { year: 2016, title: 'Daniels decision', regions: ['Canada'], category: 'politics', peoples: ALL, blurb: 'The Supreme Court rules that Métis and non-status Indians are “Indians” under the Constitution, a federal responsibility.' },
+  { year: 2020, title: 'McGirt v. Oklahoma', regions: ['United States'], category: 'politics', peoples: FIVE_TRIBES, blurb: 'The Supreme Court rules the Muscogee (Creek) reservation was never disestablished.' },
 ]
 
 export const CATEGORY_LABEL: Record<HistoryCategory, string> = {
@@ -91,12 +140,18 @@ export const CATEGORY_LABEL: Record<HistoryCategory, string> = {
   culture: 'Society & culture',
 }
 
-/** Historical events overlapping [from, to] that are relevant to any of the given countries. */
-export function historyFor(from: number, to: number, countries: Iterable<string>): HistoryEvent[] {
+/** Whether an entry belongs to a family with these connections (see heritageConnections). Entries without `peoples` always do. */
+export function forPeoples(h: HistoryEvent, connections: ReadonlySet<string>): boolean {
+  if (!h.peoples) return true
+  return h.peoples.some((k) => (k === 'indigenous' ? connections.has(k) : [...connections].some((c) => c.includes(k))))
+}
+
+/** Historical events overlapping [from, to] that are relevant to any of the given countries and, for an entry tied to peoples, to these connections. */
+export function historyFor(from: number, to: number, countries: Iterable<string>, connections: ReadonlySet<string> = new Set()): HistoryEvent[] {
   const set = new Set(countries)
   return HISTORY.filter((h) => {
     const end = h.endYear ?? h.year
-    if (end < from || h.year > to) return false
+    if (end < from || h.year > to || !forPeoples(h, connections)) return false
     return h.regions.includes('World') || h.regions.some((r) => set.has(r))
   }).sort((a, b) => a.year - b.year)
 }

@@ -6,7 +6,8 @@ import { useLoadedTree } from '../state/TreeContext'
 import { Card, PageHeader, Segmented, cx } from '../components/ui'
 import { ancestorsOf, birthDate, deathDate, isLikelyLiving } from '../lib/tree'
 import { maxOf, minOf } from '../lib/stats'
-import { CATEGORY_LABEL, HISTORY, type HistoryCategory } from '../data/history'
+import { CATEGORY_LABEL, HISTORY, forPeoples, type HistoryCategory } from '../data/history'
+import { heritageConnections } from '../lib/heritage'
 
 type Scope = 'ancestors' | 'everyone'
 
@@ -49,6 +50,12 @@ export function TimelinePage() {
     }
     return s
   }, [rows, tree, countryOf])
+  // History tied to particular peoples shows only when someone on the chart is connected to them
+  const connections = useMemo(() => {
+    const s = new Set<string>()
+    for (const r of rows) for (const c of heritageConnections(tree, r.p, 0)) s.add(c)
+    return s
+  }, [rows, tree])
 
   if (!rows.length) return <Card title="Timeline">No dated people to show.</Card>
   const endOf = (r: (typeof rows)[number]) => Math.min(THIS_YEAR, r.d ?? r.b + UNKNOWN_SPAN)
@@ -61,7 +68,7 @@ export function TimelinePage() {
   const ticks: number[] = []
   for (let y = minY; y <= maxY; y += 25) ticks.push(y)
   const history = HISTORY.filter(
-    (h) => cats.has(h.category) && (h.regions.includes('World') || h.regions.some((r) => countries.has(r))) && (h.endYear ?? h.year) >= minY && h.year <= maxY,
+    (h) => cats.has(h.category) && forPeoples(h, connections) && (h.regions.includes('World') || h.regions.some((r) => countries.has(r))) && (h.endYear ?? h.year) >= minY && h.year <= maxY,
   )
   const idOf = (h: (typeof HISTORY)[number]) => `${h.year}${h.title}`
   const shown = history.find((h) => idOf(h) === (hover ?? picked)) ?? history.find((h) => idOf(h) === picked)

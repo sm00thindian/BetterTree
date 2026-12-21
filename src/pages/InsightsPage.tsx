@@ -19,6 +19,7 @@ import { Medal } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
 import { Card, ChartTooltip, PageHeader, PersonChip, SERIES, Segmented, Stat, cx, Select } from '../components/ui'
 import { HeritageCard } from '../components/HeritageCard'
+import { DnaEstimateCard } from '../components/DnaEstimateCard'
 import {
   century,
   countBy,
@@ -334,6 +335,7 @@ function Culture() {
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <HeritageCard />
+      <DnaEstimateCard />
       <GenerationOrigins />
       <Card title="Naming traditions">
         <div className="grid grid-cols-2 gap-4">
