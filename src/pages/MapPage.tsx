@@ -279,7 +279,11 @@ function MigrationStats({ migrations }: { migrations: { year: number; km: number
     const c = Math.floor(m.year / 100) * 100
     byCentury.set(c, [...(byCentury.get(c) ?? []), m.km])
   }
-  const longest = [...migrations].sort((a, b) => b.km - a.km).slice(0, 6)
+  // One line per person: a child born away from both parents has two journeys, often the same one twice
+  const longest = [...migrations]
+    .sort((a, b) => b.km - a.km)
+    .filter((m, i, all) => all.findIndex((o) => o.childId === m.childId) === i)
+    .slice(0, 6)
   return (
     <>
       <Card title="Distance from parents’ birthplaces" subtitle="Median distance by the child’s birth century">
@@ -304,7 +308,7 @@ function MigrationStats({ migrations }: { migrations: { year: number; km: number
       {longest.length > 0 && (
         <Card title="Longest journeys">
           {longest.map((m) => (
-            <PersonChip key={`${m.childId}-${m.km}`} person={tree.people[m.childId]} sub={`${Math.round(m.km).toLocaleString()} km · born ${m.year}`} size={30} />
+            <PersonChip key={m.childId} person={tree.people[m.childId]} sub={`${Math.round(m.km).toLocaleString()} km · born ${m.year}`} size={30} />
           ))}
         </Card>
       )}

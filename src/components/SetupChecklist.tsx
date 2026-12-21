@@ -4,6 +4,7 @@ import { ArrowRight, CheckCircle2, X } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
 import { openCounts } from '../lib/quality'
 import { locatablePlaces } from '../lib/geocode'
+import { SAMPLE_TREE_ID } from '../lib/storage'
 import { Button, cx } from './ui'
 
 const linkClass = 'tap inline-flex items-center gap-1 text-sm font-medium text-accent-strong hover:underline'
@@ -11,9 +12,21 @@ const linkClass = 'tap inline-flex items-center gap-1 text-sm font-medium text-a
 /**
  * What to do after importing a tree, and what each step unlocks. Shown only for
  * trees imported on this device; it goes away once every step is done or it is dismissed.
+ * The sample family gets a note saying it is made up, and the way to a tree of one's own.
  */
 export function SetupChecklist() {
   const { tree, activeMeta, geo, homeId, setHomeId, issues, reviewed, setup, dismissSetup, displayName } = useLoadedTree()
+  if (tree.id === SAMPLE_TREE_ID)
+    return (
+      <section className="card mb-4 flex flex-wrap items-center justify-between gap-3 p-5" aria-label="Sample family">
+        <p className="min-w-0 text-sm">
+          <span className="font-semibold">This is a sample family.</span> <span className="text-muted">Every person in it is made up, with a few mistakes planted for the Review page to find.</span>
+        </p>
+        <Link to="/import" className={linkClass}>
+          Open your own tree <ArrowRight size={14} />
+        </Link>
+      </section>
+    )
   if (activeMeta?.source !== 'local' || setup.dismissed) return null
 
   const places = locatablePlaces(tree)
