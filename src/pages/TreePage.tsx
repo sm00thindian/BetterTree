@@ -24,7 +24,7 @@ const CARD_H = 64
 /** Space for text on a card: right of the avatar, with a little padding */
 const CARD_TEXT_X = 60
 const CARD_TEXT_W = CARD_W - CARD_TEXT_X - 10
-const NAME_FONT = '600 13px "Inter Variable", ui-sans-serif, system-ui, sans-serif'
+const NAME_FONT = '600 13px "Geist Variable", ui-sans-serif, system-ui, sans-serif'
 
 // Names are measured, not counted: "ROSS" is far wider than "illi" at the same length.
 let measureCtx: CanvasRenderingContext2D | null | undefined
