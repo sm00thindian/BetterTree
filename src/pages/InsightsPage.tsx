@@ -25,8 +25,10 @@ import {
   detailFacts,
   heritageBreakdown,
   linearRegression,
+  maxOf,
   mean,
   median,
+  minOf,
   namingPatterns,
   originsByGeneration,
   pearson,
@@ -168,6 +170,8 @@ function Social() {
   }, [tree, isHidden])
 
   const fmt = (n: number, unit = '') => (Number.isFinite(n) ? `${Math.round(n)}${unit}` : '—')
+  // The service text is the person's own record, so a hidden person's row is left out, not just renamed
+  const military = d.facts.military.filter((m) => !isHidden(tree.people[m.personId]))
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -231,14 +235,14 @@ function Social() {
         <Card title="Occupations" subtitle="From census and occupation records">
           <TagCloud items={d.facts.occupation} />
         </Card>
-        <Card title="Military service" subtitle={`${d.facts.military.length} records`} actions={<Medal size={16} className="text-muted" />}>
+        <Card title="Military service" subtitle={`${military.length} records`} actions={<Medal size={16} className="text-muted" />}>
           <ul className="space-y-2">
-            {d.facts.military.map((m, i) => (
+            {military.map((m, i) => (
               <li key={i}>
                 <PersonChip person={tree.people[m.personId]} sub={m.text ? m.text.slice(0, 110) + (m.text.length > 110 ? '…' : '') : m.year ? String(m.year) : 'Service recorded'} size={30} />
               </li>
             ))}
-            {!d.facts.military.length && <li className="text-sm text-muted">No military events recorded.</li>}
+            {!military.length && <li className="text-sm text-muted">No military events recorded.</li>}
           </ul>
         </Card>
       </div>
@@ -551,7 +555,7 @@ function Correlations() {
   const r = pearson(pts.map((p) => p.x), pts.map((p) => p.y))
   const reg = linearRegression(pts.map((p) => p.x), pts.map((p) => p.y))
   const xs = pts.map((p) => p.x)
-  const line = pts.length > 2 ? [Math.min(...xs), Math.max(...xs)].map((x) => ({ x, y: reg.intercept + reg.slope * x })) : []
+  const line = pts.length > 2 ? [minOf(xs), maxOf(xs)].map((x) => ({ x, y: reg.intercept + reg.slope * x })) : []
   const label = (k: keyof PersonFeatures) => FEATURES.find((f) => f.key === k)!.label
   const strength = (v: number) => (!Number.isFinite(v) ? 'insufficient data' : Math.abs(v) < 0.1 ? 'no meaningful' : Math.abs(v) < 0.3 ? 'a weak' : Math.abs(v) < 0.5 ? 'a moderate' : 'a strong')
 

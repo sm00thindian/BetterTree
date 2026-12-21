@@ -25,15 +25,17 @@ async function importFixture(page: Page) {
 }
 
 /** Import a backup with one tiny image, stored under the key RootsMagic would give it */
-async function importBackupWithPhoto(page: Page) {
+async function importBackupWithPhoto(page: Page, media?: { file: string; bytes: Uint8Array }) {
   const SQL = await initSqlJs()
   const db = new SQL.Database()
   db.exec(SCHEMA)
+  // A test can put a different file in the photo's place
+  if (media) db.run('UPDATE MultimediaTable SET MediaFile = ? WHERE MediaID = 1', [media.file])
   const [mediaPath, mediaFile] = db.exec('SELECT MediaPath, MediaFile FROM MultimediaTable WHERE MediaID = 1')[0].values[0] as string[]
   // Upper-case MD5 of "<MediaPath>\<MediaFile>", as in a real .rmbackup
   const key = createHash('md5').update(`${mediaPath}\\${mediaFile}`).digest('hex').toUpperCase()
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
-  const backup = zipSync({ 'moss.rmtree': db.export(), [`media/${key}.jpg`]: new Uint8Array(png) })
+  const backup = zipSync({ 'moss.rmtree': db.export(), [`media/${key}.${mediaFile.split('.').pop()}`]: media?.bytes ?? new Uint8Array(png) })
   await page.goto('/')
   await page.locator('label input[type=file]').setInputFiles({ name: 'moss.rmbackup', mimeType: 'application/octet-stream', buffer: Buffer.from(backup) })
   await expect(page.getByRole('heading', { name: /The Moss family/ })).toBeVisible()
@@ -292,6 +294,25 @@ test('media: the lightbox keeps keyboard focus inside and gives it back', async 
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
   await expect(tile).toBeFocused()
+})
+
+test('media: a saved web page is shown without running it, and its link only downloads', async ({ page }) => {
+  const saved = '<!doctype html><p>Parish register</p><script>document.body.append("script ran")</script>'
+  await importBackupWithPhoto(page, { file: 'register.html', bytes: new TextEncoder().encode(saved) })
+  await page.goto('/#/media?cat=document')
+  await page.locator('main button.break-inside-avoid').first().click()
+  const dialog = page.getByRole('dialog')
+  // Shown from its text in a frame with no scripts, never from a URL of this site
+  const frame = dialog.locator('iframe')
+  await expect(frame).toHaveAttribute('sandbox', '')
+  await expect(frame).toHaveAttribute('srcdoc', /Parish register/)
+  expect(await frame.getAttribute('src')).toBeNull()
+  await expect(dialog.frameLocator('iframe').getByText('Parish register')).toBeVisible()
+  await expect(dialog.frameLocator('iframe').getByText('script ran')).toHaveCount(0)
+  // The file's own link is typed so a browser can only download it, not open it as a page
+  await expect(dialog.getByRole('link', { name: 'Full size' })).toHaveCount(0)
+  const href = await dialog.getByRole('link', { name: 'Download' }).getAttribute('href')
+  expect(await page.evaluate(async (u) => (await fetch(u)).headers.get('content-type'), href!)).toBe('application/octet-stream')
 })
 
 test('preferences: the first visit follows the system theme, and a choice sticks', async ({ browser }) => {

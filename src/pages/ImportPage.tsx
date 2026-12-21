@@ -64,6 +64,14 @@ export function ImportPage() {
         navigate('/')
       }
     }
+    // The worker reports its own failures as messages. This is for when it never starts or stops without one,
+    // for example when its script cannot be downloaded: without it the progress bar would stay forever.
+    worker.onerror = (e) => {
+      e.preventDefault()
+      setError('The import stopped unexpectedly. Reload the page and try again.')
+      setProgress(undefined)
+      worker.terminate()
+    }
     worker.postMessage({ file, id: newTreeId() })
   }
 

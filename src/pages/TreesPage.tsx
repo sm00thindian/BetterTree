@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router'
 import { Check, Download, FileArchive, KeyRound, Loader2, Lock, MapPinned, Pencil, Plus, Share2, Trash2 } from 'lucide-react'
 import { getMediaBlob, useTree } from '../state/TreeContext'
 import { createPack, passphraseStrength, type PackMedia } from '../lib/pack'
+import { locatablePlaces } from '../lib/geocode'
 import { formatBytes } from '../lib/text'
 import { newTreeId, type TreeMeta } from '../lib/storage'
 import { Badge, Button, Card, PageHeader, Select, cx } from '../components/ui'
@@ -102,11 +103,15 @@ function SharePanel({ meta }: { meta: TreeMeta }) {
   const [progress, setProgress] = useState<{ msg: string; pct: number }>()
   const [done, setDone] = useState<{ name: string; size: number; media: PackMedia }>()
   const [media, setMedia] = useState<PackMedia>('full')
+  const [error, setError] = useState<string>()
   if (!tree) return null
   const mediaCount = Object.values(tree.media).filter((m) => m.blobKey).length
   const siteUrl = `${window.location.origin}${window.location.pathname}`
-  const strength = passphraseStrength(p1)
-  const places = Object.keys(tree.places).length
+  // The key is made from the trimmed passcode, so strength and the repeat are judged on that too
+  const pass = p1.trim()
+  const strength = passphraseStrength(pass)
+  const matches = pass === p2.trim()
+  const places = locatablePlaces(tree).length
   const located = Object.values(geo.byPlace).filter(Boolean).length
 
   const build = async () => {
@@ -118,23 +123,31 @@ function SharePanel({ meta }: { meta: TreeMeta }) {
       const g = geo.byPlace[pl.id]
       if (g !== undefined) pl.geo = g
     }
-    const zip = await createPack({
-      id,
-      tree: baked,
-      passphrase: p1,
-      getBlob: getMediaBlob,
-      media,
-      onProgress: (msg, pct) => setProgress({ msg, pct }),
-    })
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(zip)
-    a.download = `bettertree-pack-${id}.zip`
-    a.click()
-    setProgress(undefined)
-    setDone({ name: a.download, size: zip.size, media })
-    markShared()
-    setP1('')
-    setP2('')
+    setError(undefined)
+    setProgress({ msg: 'Starting', pct: 0 })
+    try {
+      const zip = await createPack({
+        id,
+        tree: baked,
+        passphrase: pass,
+        getBlob: getMediaBlob,
+        media,
+        onProgress: (msg, pct) => setProgress({ msg, pct }),
+      })
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(zip)
+      a.download = `bettertree-pack-${id}.zip`
+      a.click()
+      setDone({ name: a.download, size: zip.size, media })
+      markShared()
+      setP1('')
+      setP2('')
+    } catch {
+      // Most often the browser ran out of memory holding every full-size photo at once
+      setError(media === 'full' ? 'The pack could not be created. With many photos it can be too large for this browser: try “Small previews only”.' : 'The pack could not be created. Try again.')
+    } finally {
+      setProgress(undefined)
+    }
   }
 
   if (!open)
@@ -163,7 +176,7 @@ function SharePanel({ meta }: { meta: TreeMeta }) {
           <span className={strength.ok ? 'text-teal' : 'text-rose'}>{p1 ? strength.label : ''}</span>
         </div>
         <input type="password" value={p2} onChange={(e) => setP2(e.target.value)} placeholder="Repeat passcode" autoComplete="new-password" className="mt-3 h-11 w-full rounded-xl border border-line bg-surface-2 px-3" />
-        {p2 && p1 !== p2 && <div className="mt-1 text-xs text-rose">Passcodes don’t match.</div>}
+        {p2 && !matches && <div className="mt-1 text-xs text-rose">Passcodes don’t match.</div>}
         <p className="mt-2 text-xs text-muted">Anyone who gets the file can try passcodes against it, so a short PIN could be guessed. Use several random words (e.g. “maple river tuesday lantern”). Each tree needs a different passcode.</p>
         {mediaCount > 0 && (
           <label className="mt-4 block text-sm">
@@ -183,13 +196,18 @@ function SharePanel({ meta }: { meta: TreeMeta }) {
           </label>
         )}
         <div className="mt-4 flex items-center gap-3">
-          <Button variant="primary" disabled={!strength.ok || p1 !== p2 || !!progress} onClick={() => void build()}>
+          <Button variant="primary" disabled={!strength.ok || !matches || !!progress} onClick={() => void build()}>
             {progress ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />} Create pack
           </Button>
           <Button variant="ghost" onClick={() => setOpen(false)}>
             Cancel
           </Button>
         </div>
+        {error && (
+          <div role="alert" className="mt-3 text-sm text-rose">
+            {error}
+          </div>
+        )}
         {progress && (
           <div className="mt-3">
             <div className="mb-1 text-xs text-muted">{progress.msg}…</div>

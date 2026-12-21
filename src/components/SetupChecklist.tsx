@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { ArrowRight, CheckCircle2, X } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
 import { openCounts } from '../lib/quality'
+import { locatablePlaces } from '../lib/geocode'
 import { Button, cx } from './ui'
 
 const linkClass = 'tap inline-flex items-center gap-1 text-sm font-medium text-accent-strong hover:underline'
@@ -15,7 +16,7 @@ export function SetupChecklist() {
   const { tree, activeMeta, geo, homeId, setHomeId, issues, reviewed, setup, dismissSetup, displayName } = useLoadedTree()
   if (activeMeta?.source !== 'local' || setup.dismissed) return null
 
-  const places = Object.values(tree.places).filter((pl) => pl.name.trim())
+  const places = locatablePlaces(tree)
   const lookedUp = places.filter((pl) => geo.byPlace[pl.id] !== undefined).length
   const located = places.filter((pl) => geo.byPlace[pl.id]).length
   const critical = openCounts(issues, reviewed).critical

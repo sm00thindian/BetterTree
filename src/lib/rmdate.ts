@@ -42,10 +42,11 @@ const MONTH_WORDS: { re: RegExp; month: number; lang: GDate['lang'] }[] = [
   { re: /^juin$/, month: 6, lang: 'fr' },
   { re: /^juil/, month: 7, lang: 'fr' },
   { re: /^août|^aout/, month: 8, lang: 'fr' },
-  { re: /^sept?$|^septembre/, month: 9, lang: 'fr' },
-  { re: /^oct/, month: 10, lang: 'fr' },
-  { re: /^nov/, month: 11, lang: 'fr' },
-  { re: /^déc|^dec/, month: 12, lang: 'fr' },
+  // "Sept", "Oct", "Nov" and "Dec" are English abbreviations too, so only the French spellings count as French
+  { re: /^septembre/, month: 9, lang: 'fr' },
+  { re: /^octobre/, month: 10, lang: 'fr' },
+  { re: /^novembre/, month: 11, lang: 'fr' },
+  { re: /^déc|^decembre/, month: 12, lang: 'fr' },
   { re: /^enero/, month: 1, lang: 'es' },
   { re: /^febrero/, month: 2, lang: 'es' },
   { re: /^marzo/, month: 3, lang: 'es' },
@@ -67,6 +68,9 @@ const MONTH_WORDS: { re: RegExp; month: number; lang: GDate['lang'] }[] = [
   { re: /^jul/, month: 7, lang: 'en' },
   { re: /^aug/, month: 8, lang: 'en' },
   { re: /^sep/, month: 9, lang: 'en' },
+  { re: /^oct/, month: 10, lang: 'en' },
+  { re: /^nov/, month: 11, lang: 'en' },
+  { re: /^dec/, month: 12, lang: 'en' },
 ]
 
 function sortValue(year?: number, month?: number, day?: number) {

@@ -1,7 +1,7 @@
 import type { ComponentProps, ReactNode } from 'react'
 import { Link } from 'react-router'
 import { AlertOctagon, AlertTriangle, Info } from 'lucide-react'
-import type { Person, TreeData } from '../lib/model'
+import type { Media, Person, TreeData } from '../lib/model'
 import type { Severity } from '../lib/quality'
 import { lifespanLabel } from '../lib/tree'
 import { useLoadedTree, useMediaUrl } from '../state/TreeContext'
@@ -168,20 +168,20 @@ export function sexColor(p?: Person) {
   return p?.sex === 'M' ? 'var(--male)' : p?.sex === 'F' ? 'var(--female)' : 'var(--unknown-sex)'
 }
 
-/** Preview key of a person's first portrait-type photo (never a census page). */
-export function primaryImageKey(media: TreeData['media'], p?: Person) {
+/** Preview key of a person's first portrait-type photo (never a census page). `skip` leaves photos out, such as ones that also show a hidden person. */
+export function primaryImageKey(media: TreeData['media'], p?: Person, skip?: (m: Media) => boolean) {
   if (!p) return undefined
   for (const id of p.mediaIds) {
     const m = media[id]
-    if (m?.kind === 'image' && m.category === 'portrait' && m.blobKey) return m.thumbKey ?? m.blobKey
+    if (m?.kind === 'image' && m.category === 'portrait' && m.blobKey && !skip?.(m)) return m.thumbKey ?? m.blobKey
   }
   return undefined
 }
 
 export function Avatar({ person, size = 40, className }: { person?: Person; size?: number; className?: string }) {
-  const { tree, isHidden } = useLoadedTree()
+  const { tree, isHidden, isMediaHidden } = useLoadedTree()
   const hidden = isHidden(person)
-  const url = useMediaUrl(hidden ? undefined : primaryImageKey(tree.media, person))
+  const url = useMediaUrl(hidden ? undefined : primaryImageKey(tree.media, person, isMediaHidden))
   const initials = hidden
     ? '•'
     : `${person?.given[0] ?? ''}${person?.surname[0] ?? ''}`.toUpperCase() || '?'

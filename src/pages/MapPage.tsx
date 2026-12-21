@@ -6,8 +6,9 @@ import { useLoadedTree } from '../state/TreeContext'
 import { BaseTiles, FitBounds } from '../components/MapBits'
 import { Badge, Button, Card, PageHeader, PersonChip, Segmented, cx, Select } from '../components/ui'
 import { birthDate, fatherOf, motherOf } from '../lib/tree'
-import { haversineKm, mean } from '../lib/stats'
+import { haversineKm, maxOf, mean, minOf } from '../lib/stats'
 import { placeSummary, type WikiSummary } from '../lib/wiki'
+import { locatablePlaces } from '../lib/geocode'
 import type { TreeEvent } from '../lib/model'
 
 type Mode = 'places' | 'migration' | 'center'
@@ -26,7 +27,7 @@ export function MapPage() {
   const [type, setType] = useState<(typeof EVENT_TYPES)[number]>('All')
   const years = useMemo(() => {
     const ys = Object.values(tree.events).map((e) => e.date.year).filter((y): y is number => y !== undefined && y > 1000)
-    return [Math.floor(Math.min(...ys) / 10) * 10, Math.ceil(Math.max(...ys) / 10) * 10]
+    return [Math.floor(minOf(ys) / 10) * 10, Math.ceil(maxOf(ys) / 10) * 10]
   }, [tree])
   const [until, setUntil] = useState(years[1])
   // The open place lives in the URL, so search results can link to it and Back returns to it
@@ -35,9 +36,9 @@ export function MapPage() {
   const selected = tree.places[selectedParam] ? selectedParam : undefined
   const setSelected = (id?: number) => setParams(id ? { place: String(id) } : {}, { replace: true })
 
-  const placeIds = Object.keys(tree.places).length
-  const located = Object.values(geo.byPlace).filter(Boolean).length
-  const attempted = Object.keys(geo.byPlace).length
+  const places = locatablePlaces(tree)
+  const located = places.filter((pl) => geo.byPlace[pl.id]).length
+  const attempted = places.filter((pl) => geo.byPlace[pl.id] !== undefined).length
 
   const events = useMemo(
     () =>
@@ -129,14 +130,14 @@ export function MapPage() {
         }
       />
 
-      {attempted < placeIds && (
+      {attempted < places.length && (
         <div className="card mb-4 flex flex-wrap items-center gap-4 p-4">
           <div className="rounded-xl bg-accent-soft p-2.5 text-accent-strong">
             <MapPinned size={20} />
           </div>
           <div className="min-w-[240px] flex-1">
             <div className="font-medium">
-              {located} of {placeIds} places located
+              {located} of {places.length} places located
             </div>
             <div className="text-sm text-muted">
               Places are located with OpenStreetMap’s free Nominatim service at 1 per second. Only place names are sent, and results are cached in this browser.
@@ -154,7 +155,7 @@ export function MapPage() {
             </Button>
           ) : (
             <Button variant="primary" onClick={startGeocoding}>
-              <MapPinned size={15} /> Locate {placeIds - attempted} places
+              <MapPinned size={15} /> Locate {places.length - attempted} places
             </Button>
           )}
         </div>
@@ -235,7 +236,8 @@ export function MapPage() {
 
         <div className="space-y-4">
           {selected ? (
-            <PlacePanel placeId={selected} onClose={() => setSelected(undefined)} />
+            // Keyed by place, so one place's Wikipedia summary never shows under another
+            <PlacePanel key={selected} placeId={selected} onClose={() => setSelected(undefined)} />
           ) : mode === 'migration' ? (
             <MigrationStats migrations={migrations} />
           ) : (

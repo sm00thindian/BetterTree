@@ -180,7 +180,8 @@ export function BookPage() {
 }
 
 function BookEntry({ t, n, gen, p, name, hidden, photos, sources }: { t: TreeData; n: number; gen: number; p: Person; name: (p?: Person) => string; hidden: (p: Person) => boolean; photos: boolean; sources: boolean }) {
-  const img = useMediaUrl(photos ? primaryImageKey(t.media, p) : undefined)
+  // A photo that also shows someone left out of the book is not used as this person's picture
+  const img = useMediaUrl(photos ? primaryImageKey(t.media, p, (m) => m.personIds.some((id) => t.people[id] && hidden(t.people[id]))) : undefined)
   const story = narrative(t, p, name)
   const kids = childrenOf(t, p.id)
   const cites = [...new Set([...p.citationIds, ...p.eventIds.flatMap((id) => t.events[id].citationIds)])].map((c) => t.citations[c]).filter(Boolean)

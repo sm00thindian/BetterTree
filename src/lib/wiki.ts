@@ -21,7 +21,9 @@ interface RestSummary {
 
 async function summary(lang: string, title: string): Promise<WikiSummary | null> {
   const res = await fetch(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g, '_'))}`)
-  if (!res.ok) return null
+  if (res.status === 404) return null
+  // Anything else that isn't a page (rate limit, outage) is a failed lookup, not "no article"
+  if (!res.ok) throw new Error(`Wikipedia answered ${res.status}`)
   const j = (await res.json()) as RestSummary
   if (j.type === 'disambiguation' || !j.extract) return null
   return {
@@ -36,9 +38,10 @@ async function summary(lang: string, title: string): Promise<WikiSummary | null>
 async function cached(key: string, fn: () => Promise<WikiSummary | null>) {
   const hit = await cacheGet<WikiSummary | null>(key)
   if (hit !== undefined) return hit
-  const v = await fn().catch(() => null)
-  await cacheSet(key, v)
-  return v
+  // A lookup that failed (offline, rate limit) is not an answer: it is left uncached so the next try can succeed
+  const v = await fn().catch(() => undefined)
+  if (v !== undefined) await cacheSet(key, v)
+  return v ?? null
 }
 
 /** Summary for an OSM "lang:Title" Wikipedia tag, or a plain English title. */

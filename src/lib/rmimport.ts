@@ -3,6 +3,23 @@ import type { Citation, Family, Media, Person, Place, Source, TreeData, TreeEven
 import { parseRMDate } from './rmdate'
 import { inferCountry, placeKey, splitPlace } from './places'
 import { cleanText } from './text'
+import { minOf } from './stats'
+
+/** File extension to MIME type for the media BetterTree can show. The image entries also decide what counts as a picture. */
+export const MEDIA_MIME: Record<string, string> = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  // JPEGs under the names Windows and some sites save them with
+  jpe: 'image/jpeg',
+  jfif: 'image/jpeg',
+  png: 'image/png',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  bmp: 'image/bmp',
+  htm: 'text/html',
+  html: 'text/html',
+  pdf: 'application/pdf',
+}
 
 // Converts a RootsMagic (.rmtree, SQLite) database into TreeData.
 //
@@ -224,7 +241,7 @@ export function importRootsMagic(db: Database, sourceName: string, mediaKey: Med
       id,
       file,
       blobKey: file ? mediaKey(path, file) : undefined,
-      kind: ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'].includes(ext) ? 'image' : 'document',
+      kind: MEDIA_MIME[ext]?.startsWith('image/') ? 'image' : 'document',
       caption: cleanText(str(r.Caption)),
       date: str(r.Date) && str(r.Date) !== '.' ? parseRMDate(str(r.Date)) : undefined,
       description: cleanText(str(r.Description)),
@@ -303,7 +320,7 @@ export function importRootsMagic(db: Database, sourceName: string, mediaKey: Med
   }
   if (!rootPersonId) {
     const ids = Object.keys(people).map(Number)
-    rootPersonId = ids.length ? Math.min(...ids) : undefined
+    rootPersonId = ids.length ? minOf(ids) : undefined
   }
 
   return {

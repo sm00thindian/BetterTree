@@ -11,6 +11,11 @@ import {
   spousesOf,
 } from './tree'
 
+// Math.min(...xs) passes every value as an argument, which overflows the call
+// stack at around 125,000 values. These give the same answers for any length.
+export const minOf = (xs: number[]) => xs.reduce((a, b) => (b < a ? b : a), Infinity)
+export const maxOf = (xs: number[]) => xs.reduce((a, b) => (b > a ? b : a), -Infinity)
+
 export function mean(xs: number[]) {
   return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : NaN
 }

@@ -411,8 +411,8 @@ function Hourglass({ focusId, up, down, selectedId, onSelect }: { focusId: numbe
 }
 
 function PersonCard({ person, x, y, focus, spouse, selected, onSelect }: { person?: Person; x: number; y: number; focus?: boolean; spouse?: boolean; selected?: boolean; onSelect: (id: number) => void }) {
-  const { tree, displayName, isHidden } = useLoadedTree()
-  const url = useMediaUrl(isHidden(person) ? undefined : primaryImageKey(tree.media, person))
+  const { tree, displayName, isHidden, isMediaHidden } = useLoadedTree()
+  const url = useMediaUrl(isHidden(person) ? undefined : primaryImageKey(tree.media, person, isMediaHidden))
   if (!person) return null
   const name = displayName(person)
   // One line when it fits, otherwise two; the second is cut with an ellipsis rather than spilling out

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { BookOpen, CalendarDays, ChevronLeft, ChevronRight, ExternalLink, FileText, Image as ImageIcon, MapPin, ScrollText, Users, X } from 'lucide-react'
+import { BookOpen, CalendarDays, ChevronLeft, ChevronRight, Download, ExternalLink, FileText, Image as ImageIcon, MapPin, ScrollText, Users, X } from 'lucide-react'
 import type { Media, TreeData } from '../lib/model'
-import { useLoadedTree, useMediaUrl } from '../state/TreeContext'
+import { canOpenInTab, useLoadedTree, useMediaHtml, useMediaUrl } from '../state/TreeContext'
 import { PersonChip, cx } from './ui'
 import { useFocusTrap } from './useFocusTrap'
 
@@ -123,6 +123,7 @@ export function MediaLightbox({ items, index, onIndex, onClose, contextOf }: { i
   const m = items[index]
   const url = useMediaUrl(m.blobKey)
   const thumb = useMediaUrl(m.thumbKey)
+  const html = useMediaHtml(m.kind === 'image' ? undefined : url)
   const ctx = useMemo(() => contextOf(m), [m, contextOf])
   const { tree, isHidden } = useLoadedTree()
   useEffect(() => {
@@ -143,7 +144,10 @@ export function MediaLightbox({ items, index, onIndex, onClose, contextOf }: { i
       <div className="relative flex min-h-0 flex-1 items-center justify-center p-2 md:p-6" onClick={onClose}>
         {m.kind === 'image' ? (
           (url ?? thumb) && <img src={url ?? thumb} alt={mediaTitle(m, ctx)} className="max-h-full max-w-full rounded-lg object-contain" onClick={(e) => e.stopPropagation()} />
-        ) : url ? (
+        ) : html !== undefined ? (
+          // A saved web page is shown from its text in a frame with no scripts and no origin, never from a URL
+          <iframe srcDoc={html} sandbox="" title={mediaTitle(m, ctx)} className="h-full w-full rounded-lg bg-white" onClick={(e) => e.stopPropagation()} />
+        ) : url && canOpenInTab(url) ? (
           <iframe src={url} sandbox="" title={mediaTitle(m, ctx)} className="h-full w-full rounded-lg bg-white" onClick={(e) => e.stopPropagation()} />
         ) : null}
         {index > 0 && (
@@ -209,11 +213,16 @@ export function MediaLightbox({ items, index, onIndex, onClose, contextOf }: { i
               <ExternalLink size={13} /> {u.name || 'Online record'}
             </a>
           ))}
-          {url && (
-            <a href={url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent-strong hover:underline">
-              <ExternalLink size={13} /> Full size
-            </a>
-          )}
+          {url &&
+            (canOpenInTab(url) ? (
+              <a href={url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent-strong hover:underline">
+                <ExternalLink size={13} /> Full size
+              </a>
+            ) : (
+              <a href={url} download={m.file || 'file'} className="inline-flex items-center gap-1 text-accent-strong hover:underline">
+                <Download size={13} /> Download
+              </a>
+            ))}
         </div>
         <div className={cx('mt-5 border-t border-line pt-3 text-xs text-faint')}>
           {index + 1} of {items.length} · original file {m.file}

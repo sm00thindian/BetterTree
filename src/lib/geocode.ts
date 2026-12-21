@@ -1,5 +1,5 @@
-import type { Place } from './model'
-import { geocodeQuery, splitPlace } from './places'
+import type { Place, TreeData } from './model'
+import { geocodeQuery, sameLocality, splitPlace } from './places'
 import { cacheGet, cacheGetPrefix, cacheSet } from './storage'
 
 // Free geocoding through OpenStreetMap Nominatim (https://nominatim.org).
@@ -20,6 +20,9 @@ export interface GeoResult {
 }
 
 const PREFIX = 'geo:'
+
+/** Places that can be looked up. One with a blank name is never sent, so nothing should count it as waiting. */
+export const locatablePlaces = (t: TreeData) => Object.values(t.places).filter((pl) => pl.name.trim())
 const ENDPOINT = 'https://nominatim.openstreetmap.org/search'
 
 interface NominatimHit {
@@ -41,6 +44,8 @@ async function nominatim(q: string, signal?: AbortSignal): Promise<GeoResult | n
   })}`
   const res = await fetch(url, { signal, headers: { Accept: 'application/json' } })
   if (res.status === 429) throw new Error('rate-limited')
+  // Blocked or broken service: stop the run, so the caller never caches this as "place not found"
+  if (res.status === 403 || res.status >= 500) throw new Error(`Geocoding service answered ${res.status}`)
   if (!res.ok) return null
   const hits = (await res.json()) as NominatimHit[]
   const h = hits[0]
@@ -76,26 +81,30 @@ export async function geocodePlaces(
   onResult: (placeId: number, r: GeoResult | null, done: number, total: number) => void,
   signal?: AbortSignal,
 ) {
-  const byKey = new Map<string, GeoResult | null>()
+  const byKey = new Map<string, { name: string; result: GeoResult }[]>()
   let done = 0
   for (const pl of places) {
     if (signal?.aborted) return
     const q = geocodeQuery(pl.name)
     let result: GeoResult | null | undefined = await cacheGet<GeoResult | null>(PREFIX + q)
-    if (result === undefined && byKey.has(pl.key) && !pl.key.startsWith('|')) result = byKey.get(pl.key)
     if (result === undefined) {
-      result = await nominatim(q, signal)
-      await sleep(1100, signal)
-      // Fall back to the broader region ("Erlau, Dieburg, Hesse" → "Dieburg, Hesse")
-      const parts = splitPlace(q)
-      if (!result && parts.length > 2) {
-        const broader = await nominatim(parts.slice(1).join(', '), signal)
+      // A key is only the first part and the country, so same-named towns share one: reuse only a spelling of this very place
+      result = pl.key.startsWith('|') ? undefined : byKey.get(pl.key)?.find((x) => sameLocality(x.name, pl.name))?.result
+      if (!result) {
+        result = await nominatim(q, signal)
         await sleep(1100, signal)
-        if (broader) result = { ...broader, approximate: true }
+        // Fall back to the broader region ("Erlau, Dieburg, Hesse" → "Dieburg, Hesse")
+        const parts = splitPlace(q)
+        if (!result && parts.length > 2) {
+          const broader = await nominatim(parts.slice(1).join(', '), signal)
+          await sleep(1100, signal)
+          if (broader) result = { ...broader, approximate: true }
+        }
       }
+      // Saved under this spelling whether it was looked up or reused, so the place still counts as located after a reload
       await cacheSet(PREFIX + q, result)
     }
-    if (result) byKey.set(pl.key, result)
+    if (result) byKey.set(pl.key, [...(byKey.get(pl.key) ?? []), { name: pl.name, result }])
     onResult(pl.id, result, ++done, places.length)
   }
 }
