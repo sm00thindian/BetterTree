@@ -4,6 +4,7 @@ import { parseRMDate } from './rmdate'
 import { inferCountry, placeKey, splitPlace } from './places'
 import { cleanText } from './text'
 import { minOf } from './stats'
+import { applyMediaRules } from './mediakind'
 
 /** File extension to MIME type for the media BetterTree can show. The image entries also decide what counts as a picture. */
 export const MEDIA_MIME: Record<string, string> = {
@@ -298,17 +299,7 @@ export function importRootsMagic(db: Database, sourceName: string, mediaKey: Med
         break
     }
   }
-  for (const m of Object.values(media)) {
-    const t = new Set(m.links.map((l) => l.type))
-    m.category =
-      m.kind === 'document'
-        ? 'document'
-        : t.has('citation') || t.has('source')
-          ? 'record'
-          : t.has('person') || t.has('family') || t.has('event')
-            ? 'portrait'
-            : 'other'
-  }
+  applyMediaRules({ people, events, citations, sources, media })
 
   let rootPersonId: number | undefined
   if (hasTable(db, 'ConfigTable')) {

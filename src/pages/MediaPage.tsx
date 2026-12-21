@@ -6,17 +6,21 @@ import { useLoadedTree } from '../state/TreeContext'
 import { Empty, PageHeader, cx, Select } from '../components/ui'
 import { CATEGORY_INFO, MediaLightbox, MediaTile, describeMedia, mediaTitle, type MediaContext } from '../components/MediaViewer'
 import type { Media } from '../lib/model'
+import { mediaGroup, mediaLabel } from '../lib/mediakind'
 
 type Cat = Media['category'] | 'all'
-type GroupBy = 'none' | 'source' | 'person' | 'decade'
+type GroupBy = 'none' | 'kind' | 'source' | 'person' | 'decade'
 
 export function MediaPage() {
   const { tree, isMediaHidden, displayName } = useLoadedTree()
   const [params, setParams] = useSearchParams()
   const cat = (params.get('cat') as Cat) || 'portrait'
   const [q, setQ] = useState('')
-  const [groupBy, setGroupBy] = useState<GroupBy>('none')
-  const [open, setOpen] = useState<number>()
+  // Records are grouped by what they record until the viewer picks another grouping
+  const [groupChoice, setGroupBy] = useState<GroupBy>()
+  const groupBy = groupChoice ?? (cat === 'record' ? 'kind' : 'none')
+  // The list as it was when the viewer opened, so a picture that is re-filed stays in view
+  const [open, setOpen] = useState<{ items: Media[]; index: number }>()
 
   const all = useMemo(
     () => Object.values(tree.media).filter((m) => m.blobKey && !isMediaHidden(m)),
@@ -42,7 +46,7 @@ export function MediaPage() {
       .filter((m) => {
         if (!needle) return true
         const c = ctxById.get(m.id)!
-        const hay = [mediaTitle(m, c), m.caption, m.description, c.headline, c.source, ...c.supports, ...c.places, ...m.personIds.map((id) => tree.people[id]?.fullName)].join(' ').toLowerCase()
+        const hay = [mediaTitle(m, c), mediaLabel(m), m.caption, m.description, c.headline, c.source, ...c.supports, ...c.places, ...m.personIds.map((id) => tree.people[id]?.fullName)].join(' ').toLowerCase()
         return needle.split(/\s+/).every((t) => hay.includes(t))
       })
       .sort((a, b) => (ctxById.get(a.id)!.year ?? 9999) - (ctxById.get(b.id)!.year ?? 9999))
@@ -51,10 +55,15 @@ export function MediaPage() {
   const groups = useMemo(() => {
     if (groupBy === 'none') return [{ key: '', title: '', items }]
     const m = new Map<string, Media[]>()
+    const order = new Map<string, number>()
     for (const x of items) {
       const c = ctxById.get(x.id)!
+      const kind = mediaGroup(x)
+      order.set(kind.title, kind.order)
       const keys =
-        groupBy === 'source'
+        groupBy === 'kind'
+          ? [kind.title]
+          : groupBy === 'source'
           ? [c.source ?? (x.category === 'portrait' ? 'Family photos' : 'No source')]
           : groupBy === 'decade'
             ? [c.year ? `${Math.floor(c.year / 10) * 10}s` : 'Undated']
@@ -64,7 +73,7 @@ export function MediaPage() {
       for (const k of keys) m.set(k, [...(m.get(k) ?? []), x])
     }
     return [...m.entries()]
-      .sort((a, b) => (groupBy === 'decade' ? a[0].localeCompare(b[0]) : b[1].length - a[1].length))
+      .sort((a, b) => (groupBy === 'decade' ? a[0].localeCompare(b[0]) : groupBy === 'kind' ? order.get(a[0])! - order.get(b[0])! : b[1].length - a[1].length))
       .map(([key, its]) => ({ key, title: key, items: its }))
   }, [groupBy, items, ctxById, tree, displayName])
   const flat = groups.flatMap((g) => g.items)
@@ -109,6 +118,7 @@ export function MediaPage() {
           Group by
           <Select value={groupBy} onChange={(e) => setGroupBy(e.target.value as GroupBy)}>
             <option value="none">Nothing (by year)</option>
+            <option value="kind">What it is</option>
             <option value="person">Person</option>
             <option value="source">Source</option>
             <option value="decade">Decade</option>
@@ -118,7 +128,7 @@ export function MediaPage() {
 
       {cat === 'record' && (
         <p className="mb-4 rounded-xl border border-line bg-surface-2 p-3 text-sm text-muted">
-          These are pages saved from record collections (census sheets, registers, certificates). Each one is evidence attached to a citation. Open one to see what it proves and for whom.
+          These are images of records: census sheets, registers, certificates. Open one to see what it records and for whom. If one is really a photo, open it and change “Filed as”.
         </p>
       )}
 
@@ -132,7 +142,7 @@ export function MediaPage() {
             )}
             <div className="columns-2 gap-3 sm:columns-3 sm:gap-4 lg:columns-4 2xl:columns-5">
               {g.items.map((m) => (
-                <MediaTile key={`${g.key}-${m.id}`} m={m} ctx={ctxById.get(m.id)!} onOpen={() => setOpen(flat.indexOf(m))} />
+                <MediaTile key={`${g.key}-${m.id}`} m={m} ctx={ctxById.get(m.id)!} onOpen={() => setOpen({ items: flat, index: flat.indexOf(m) })} />
               ))}
             </div>
           </section>
@@ -140,7 +150,7 @@ export function MediaPage() {
       ) : (
         <Empty>{all.length ? 'Nothing matches.' : 'No media in this tree. Import a full .rmbackup (not a bare .rmtree) to include photos.'}</Empty>
       )}
-      {open !== undefined && flat[open] && <MediaLightbox items={flat} index={open} onIndex={setOpen} onClose={() => setOpen(undefined)} contextOf={contextOf} />}
+      {open && <MediaLightbox items={open.items} index={open.index} onIndex={(index) => setOpen({ items: open.items, index })} onClose={() => setOpen(undefined)} contextOf={contextOf} />}
     </>
   )
 }

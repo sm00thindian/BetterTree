@@ -1,6 +1,8 @@
 // Normalized, app-facing model of a family tree. Produced once at import time
 // (see rmimport.ts) and persisted to IndexedDB as plain JSON.
 
+import type { RecordKind } from './mediakind'
+
 export type Sex = 'M' | 'F' | 'U'
 
 export type DateModifier =
@@ -135,8 +137,14 @@ export interface Media {
   /** Everyone this item relates to: directly, through events/families, or through the citations it illustrates */
   personIds: number[]
   links: MediaLink[]
-  /** Heuristic category used to group the gallery */
+  /** Heuristic category used to group the gallery (see `applyMediaRules` in mediakind.ts) */
   category: 'portrait' | 'record' | 'document' | 'other'
+  /** For a record, what it records: a baptism, a census… Unset when that isn't known. */
+  recordOf?: RecordKind
+  /** A photo of a gravestone or cemetery: shown with the photos, never used as someone's picture */
+  gravestone?: true
+  /** Someone set what this is by hand, so the rules leave it alone. Travels in a pack. */
+  chosen?: true
 }
 
 export interface TreeData {

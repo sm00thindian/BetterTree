@@ -3,12 +3,13 @@ import { Link } from 'react-router'
 import { BookOpen, CalendarDays, ChevronLeft, ChevronRight, Download, ExternalLink, FileText, Image as ImageIcon, MapPin, ScrollText, Users, X } from 'lucide-react'
 import type { Media, TreeData } from '../lib/model'
 import { canOpenInTab, useLoadedTree, useMediaHtml, useMediaUrl } from '../state/TreeContext'
-import { PersonChip, cx } from './ui'
+import { PersonChip, Select, cx } from './ui'
+import { MEDIA_CHOICES, choiceLabel, choiceOf, mediaLabel, type MediaChoice } from '../lib/mediakind'
 import { useFocusTrap } from './useFocusTrap'
 
 export const CATEGORY_INFO: Record<Media['category'], { label: string; icon: typeof ImageIcon; blurb: string }> = {
   portrait: { label: 'Photos', icon: ImageIcon, blurb: 'Pictures attached to people, families or life events' },
-  record: { label: 'Records', icon: ScrollText, blurb: 'Images of census pages, certificates and registers that back up a citation' },
+  record: { label: 'Records', icon: ScrollText, blurb: 'Images of census pages, certificates and registers, grouped by what they record' },
   document: { label: 'Documents', icon: FileText, blurb: 'Saved web pages and other files' },
   other: { label: 'Unattached', icon: ImageIcon, blurb: 'Files in the backup that aren’t linked to anyone' },
 }
@@ -64,10 +65,14 @@ export function describeMedia(t: TreeData, m: Media, name: (id: number) => strin
     }
   }
   const direct = m.links.filter((l) => l.type === 'person').map((l) => name((l as { personId: number }).personId))
+  const names = `${direct.slice(0, 3).join(', ')}${direct.length > 3 ? ` and ${direct.length - 3} more` : ''}`
   let headline: string
-  if (m.category === 'record') headline = source ? `Record image from “${source}”` : 'Record image backing up a citation'
-  else if (m.category === 'document') headline = source ? `Saved document from “${source}”` : 'Saved document'
-  else if (direct.length) headline = `Photo of ${direct.slice(0, 3).join(', ')}${direct.length > 3 ? ` and ${direct.length - 3} more` : ''}`
+  if (m.category === 'record') {
+    // Says what it records when that is known: "Baptism record from …"
+    const noun = m.recordOf ? mediaLabel(m) : 'Record image'
+    headline = source ? `${noun} from “${source}”` : m.links.some((l) => l.type === 'citation') ? `${noun} backing up a citation` : direct.length ? `${noun} for ${names}` : noun
+  } else if (m.category === 'document') headline = source ? `Saved document from “${source}”` : 'Saved document'
+  else if (direct.length) headline = `${m.gravestone ? 'Gravestone of' : 'Photo of'} ${names}`
   else if (supports.length) headline = `Picture for ${supports[0]}`
   else headline = 'Not attached to anyone in the tree'
   return { headline, source, page, supports: [...new Set(supports)].slice(0, 12), places: [...places], urls: urls.slice(0, 3), year }
@@ -97,7 +102,7 @@ export function MediaTile({ m, ctx, onOpen }: { m: Media; ctx: MediaContext; onO
           </div>
         )}
         <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-medium text-white backdrop-blur">
-          <Info.icon size={11} /> {m.category === 'portrait' ? 'Photo' : m.category === 'record' ? 'Record' : m.category === 'document' ? 'Document' : 'Unattached'}
+          <Info.icon size={11} /> {mediaLabel(m)}
         </span>
         {ctx.year && <span className="absolute right-2 top-2 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-medium text-white backdrop-blur">{ctx.year}</span>}
       </div>
@@ -120,12 +125,14 @@ function Row({ icon: Icon, children }: { icon: typeof MapPin; children: ReactNod
 
 /** Full-screen viewer with context panel; arrow keys / buttons step through `items`. */
 export function MediaLightbox({ items, index, onIndex, onClose, contextOf }: { items: Media[]; index: number; onIndex: (i: number) => void; onClose: () => void; contextOf: (m: Media) => MediaContext }) {
-  const m = items[index]
+  const { tree, isHidden, mediaChoices, setMediaChoice } = useLoadedTree()
+  // `items` is the list as it was when the viewer opened, so a picture stays in view after it is re-filed. Its current details come from the tree.
+  const m = tree.media[items[index].id] ?? items[index]
+  const choice = choiceOf(m)
   const url = useMediaUrl(m.blobKey)
   const thumb = useMediaUrl(m.thumbKey)
   const html = useMediaHtml(m.kind === 'image' ? undefined : url)
   const ctx = useMemo(() => contextOf(m), [m, contextOf])
-  const { tree, isHidden } = useLoadedTree()
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
@@ -166,13 +173,35 @@ export function MediaLightbox({ items, index, onIndex, onClose, contextOf }: { i
       </div>
       <aside className="scroll-thin max-h-[45vh] w-full shrink-0 overflow-y-auto border-t border-line bg-surface p-5 md:max-h-none md:w-[360px] md:border-l md:border-t-0">
         <div className="flex items-start justify-between gap-2">
-          <div className="text-xs font-medium uppercase tracking-wider text-accent-strong">{CATEGORY_INFO[m.category].label.replace(/s$/, '')}</div>
+          <div className="text-xs font-medium uppercase tracking-wider text-accent-strong">{mediaLabel(m)}</div>
           <button onClick={onClose} className="hidden text-muted hover:text-ink md:block" aria-label="Close">
             <X size={18} />
           </button>
         </div>
         <h3 className="mt-1 font-display text-xl font-semibold">{mediaTitle(m, ctx)}</h3>
         <p className="mt-1 text-sm text-muted">{ctx.headline}.</p>
+        {choice && (
+          <div className="mt-3 text-sm">
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="flex items-center gap-2 text-muted">
+                Filed as
+                <Select compact value={choice} onChange={(e) => setMediaChoice(m.id, e.target.value as MediaChoice)}>
+                  {MEDIA_CHOICES.map((c) => (
+                    <option key={c} value={c}>
+                      {choiceLabel(c)}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+              {m.id in mediaChoices && (
+                <button onClick={() => setMediaChoice(m.id)} className="text-accent-strong hover:underline">
+                  Reset
+                </button>
+              )}
+            </div>
+            <p className="mt-1 text-xs text-faint">Worked out from its caption, dates and what it is attached to. Change it if that is wrong. Only photos are used as someone’s picture.</p>
+          </div>
+        )}
         <div className="mt-4 space-y-3">
           {ctx.source && (
             <Row icon={BookOpen}>
