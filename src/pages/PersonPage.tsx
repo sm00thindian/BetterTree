@@ -23,7 +23,7 @@ import { RULES } from '../lib/quality'
 import { surnameSummary, type WikiSummary } from '../lib/wiki'
 import { localHistory, type LocalEvent } from '../lib/localhistory'
 import { parseDetailPairs } from '../lib/text'
-import { heritageConnections, indigenousLand, personRecordEvidence, recordedHeritage } from '../lib/heritage'
+import { evidenceText, heritageConnections, indigenousLand, personRecordEvidence, recordedHeritage } from '../lib/heritage'
 import { Avatar, Badge, Button, ButtonLink, Card, Empty, Meter, PersonChip, SeverityBadge, cx } from '../components/ui'
 import { LifeMap } from '../components/LifeMap'
 import { FindingDetail } from '../components/Finding'
@@ -255,7 +255,7 @@ export function PersonPage() {
               <div className="mt-2 flex items-start gap-1.5 text-sm">
                 <ScrollText size={14} className="mt-0.5 shrink-0 text-muted" />
                 <span>
-                  <span className="text-muted">Named in Indigenous records:</span> {namedIn.sourceIds.map((id) => tree.sources[id]?.name).filter(Boolean).join('; ')}
+                  <span className="text-muted">In records:</span> {evidenceText(tree, namedIn).join('. ')}
                 </span>
               </div>
             )}

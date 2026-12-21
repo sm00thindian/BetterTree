@@ -21,6 +21,7 @@ export interface HistoryEvent {
 
 // Name fragments of the nations an entry belongs to, as records and families write them
 const ANISHINAABE = ['anishinaabe', 'ojibw', 'chippewa', 'odawa', 'ottawa', 'potawatomi', 'pottawatomie', 'saulteaux', 'mississauga']
+const WENDAT = ['wendat', 'huron', 'wyandot']
 const METIS = ['métis', 'metis']
 const FIVE_TRIBES = ['cherokee', 'creek', 'muscogee', 'choctaw', 'chickasaw', 'seminole']
 const ALL = ['indigenous']
@@ -95,6 +96,9 @@ export const HISTORY: HistoryEvent[] = [
   // Indigenous history: shown only on lines with an Indigenous connection
   { year: 1763, title: 'Royal Proclamation of 1763', regions: ['Canada', 'United States'], category: 'politics', peoples: ALL, blurb: 'Britain reserves the lands west of the Appalachians for Indigenous nations and says only the Crown may buy them, the basis of later treaties.' },
   { year: 1795, title: 'Treaty of Greenville', regions: ['United States'], category: 'politics', peoples: ALL, blurb: 'After the Northwest Indian War, nations of the Ohio country cede most of present-day Ohio.' },
+  { year: 1649, title: 'Dispersal of the Wendat', regions: ['Canada'], category: 'war', peoples: WENDAT, blurb: 'Haudenosaunee attacks destroy the Wendat (Huron) villages of Huronia. The survivors scatter, many to Québec and the upper Great Lakes.' },
+  { year: 1650, endYear: 1651, title: 'Wendat refugees reach Québec', regions: ['Canada'], category: 'migration', peoples: WENDAT, blurb: 'About 300 Wendat arrive at Québec with the Jesuits and settle on the Île d’Orléans the next year.' },
+  { year: 1697, title: 'Wendat settle at Jeune-Lorette', regions: ['Canada'], category: 'migration', peoples: WENDAT, blurb: 'After several moves around Québec, the Wendat community settles at Jeune-Lorette, today’s Wendake.' },
   { year: 1820, title: 'Treaty of Sault Ste. Marie', regions: ['United States'], category: 'politics', peoples: ANISHINAABE, blurb: 'The Ojibwe cede 16 square miles at the rapids to the United States, keeping their fishing rights there.' },
   { year: 1826, title: 'Treaty of Fond du Lac', regions: ['United States'], category: 'politics', peoples: ANISHINAABE, blurb: 'The Lake Superior Ojibwe grant mineral rights. A schedule grants land to named mixed-blood relatives.' },
   { year: 1830, title: 'Indian Removal Act', regions: ['United States'], category: 'migration', peoples: ALL, blurb: 'Congress authorizes moving eastern nations west of the Mississippi, to what becomes Indian Territory.' },

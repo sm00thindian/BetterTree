@@ -91,7 +91,7 @@ test('heritage: recorded groups count, and record evidence only when asked', asy
   db.exec(`
     INSERT INTO FactTypeTable VALUES (1000, 'Tribe');
     INSERT INTO EventTable VALUES (6,1000,0,1,0,0,'.',1,'Wenonah Band','');
-    INSERT INTO SourceTable VALUES (2,'Register of the Half-Breed Menominee, 1849','');
+    INSERT INTO SourceTable VALUES (2,'Register of the Half-Breed Menominee, 1849, Article 3 claims under the treaty, with the commissioners'' report and schedules','');
     INSERT INTO CitationTable VALUES (2,2,'p. 3','');
     INSERT INTO CitationLinkTable VALUES (3,2,0,2);
   `)
@@ -102,21 +102,24 @@ test('heritage: recorded groups count, and record evidence only when asked', asy
 
   const card = page.locator('section', { has: page.getByRole('heading', { name: 'Documented heritage' }) })
   await expect(card.getByRole('img', { name: /Wenonah Band 50%, Not recorded 50%/ })).toBeVisible()
-  const toggle = card.getByRole('checkbox', { name: /Include ancestors named in Indigenous records \(1 person\)/ })
+  const toggle = card.getByRole('checkbox', { name: /Include groups that records name for ancestors \(1 person\)/ })
   await expect(toggle).not.toBeChecked()
   await toggle.check()
   await expect(card.getByRole('img', { name: /Wenonah Band 50%, Menominee \(from records\) 50%/ })).toBeVisible()
   await card.getByRole('button', { name: 'Who these come from' }).click()
   await expect(card.getByText(/Named in Register of the Half-Breed Menominee/)).toBeVisible()
+  // A long record title wraps inside the card; it must not push the page wider than the screen
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
+  expect(await card.evaluate((el) => el.getBoundingClientRect().right - window.innerWidth)).toBeLessThanOrEqual(0)
   // The choice is the viewer's and is remembered
   await page.reload()
-  await expect(card.getByRole('checkbox', { name: /Include ancestors named/ })).toBeChecked()
+  await expect(card.getByRole('checkbox', { name: /Include groups that records name/ })).toBeChecked()
 
   await page.goto('/#/person/1')
   await expect(page.getByText('Tribe:')).toBeVisible()
   await expect(page.getByText('Wenonah Band')).toBeVisible()
   await page.goto('/#/person/2')
-  await expect(page.getByText(/Named in Indigenous records:.*Half-Breed Menominee/)).toBeVisible()
+  await expect(page.getByText(/In records:.*Named in Register of the Half-Breed Menominee/)).toBeVisible()
 })
 
 test('heritage: Indigenous land, history for connected families, and a typed-in DNA estimate', async ({ page }) => {

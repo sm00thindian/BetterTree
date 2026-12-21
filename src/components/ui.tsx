@@ -30,7 +30,8 @@ export function PageHeader({ title, subtitle, actions, tabTitle }: { title: Reac
 
 export function Card({ title, subtitle, actions, children, className }: { title?: ReactNode; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={cx('card p-5', className)}>
+    // min-w-0: in a grid, a card must be able to shrink below its widest unbroken line or the page scrolls sideways
+    <section className={cx('card min-w-0 p-5', className)}>
       {(title || actions) && (
         <header className="mb-4 flex items-start justify-between gap-3">
           <div>

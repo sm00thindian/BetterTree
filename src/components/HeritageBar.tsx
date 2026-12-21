@@ -36,11 +36,13 @@ export function HeritageBar({ data }: { data: HeritageRow[] }) {
     note: r.fromRecords ? ' (from records)' : '',
   }))
   const total = rows.reduce((a, b) => a + b.value, 0) || 1
+  // A share from a line many generations back is real but tiny
+  const pct = (v: number) => (v < 0.1 ? 'under 0.1%' : `${v}%`)
   return (
     <div>
-      <div className="flex h-4 w-full gap-[2px] overflow-hidden rounded-md" role="img" aria-label={`Heritage breakdown: ${rows.map((r) => `${r.name}${r.note} ${r.value}%`).join(', ')}`}>
+      <div className="flex h-4 w-full gap-[2px] overflow-hidden rounded-md" role="img" aria-label={`Heritage breakdown: ${rows.map((r) => `${r.name}${r.note} ${pct(r.value)}`).join(', ')}`}>
         {rows.map((r) => (
-          <div key={r.key} title={`${r.name}${r.note}: ${r.value}%`} style={{ width: `${(r.value / total) * 100}%`, background: r.fill }} className="h-full first:rounded-l-[4px] last:rounded-r-[4px]" />
+          <div key={r.key} title={`${r.name}${r.note}: ${pct(r.value)}`} style={{ width: `${(r.value / total) * 100}%`, minWidth: 2, background: r.fill }} className="h-full first:rounded-l-[4px] last:rounded-r-[4px]" />
         ))}
       </div>
       <ul className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(12.5rem,1fr))] gap-x-6 gap-y-2 text-sm">
@@ -51,7 +53,7 @@ export function HeritageBar({ data }: { data: HeritageRow[] }) {
               {r.name}
               {r.note && <span className="text-faint">{r.note}</span>}
             </span>
-            <span className="shrink-0 pl-2 font-medium tabular-nums">{r.value}%</span>
+            <span className="shrink-0 pl-2 font-medium tabular-nums">{pct(r.value)}</span>
           </li>
         ))}
       </ul>
