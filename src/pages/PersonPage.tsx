@@ -23,6 +23,7 @@ import { RULES } from '../lib/quality'
 import { surnameSummary, type WikiSummary } from '../lib/wiki'
 import { localHistory, type LocalEvent } from '../lib/localhistory'
 import { parseDetailPairs } from '../lib/text'
+import { personRecordEvidence, recordedHeritage } from '../lib/heritage'
 import { Avatar, Badge, Button, ButtonLink, Card, Empty, Meter, PersonChip, SeverityBadge, cx } from '../components/ui'
 import { LifeMap } from '../components/LifeMap'
 import { FindingDetail } from '../components/Finding'
@@ -213,6 +214,8 @@ export function PersonPage() {
   for (const eid of p.eventIds) for (const [k, v] of Object.entries(parseDetailPairs(tree.events[eid].details))) if (['Religion', 'Occupation', 'Marital Status'].includes(k) && !facts.has(k)) facts.set(k, v)
   const occupation = p.eventIds.map((e) => tree.events[e]).find((e) => e.type === 'Occupation')?.details
   if (occupation && !facts.has('Occupation')) facts.set('Occupation', occupation)
+  for (const f of recordedHeritage(tree, p)) facts.set(f.label, facts.has(f.label) ? `${facts.get(f.label)}, ${f.value}` : f.value)
+  const namedIn = personRecordEvidence(tree, p)
   const media = p.mediaIds.map((m) => tree.media[m]).filter((m) => m?.blobKey && !isMediaHidden(m))
   const visibleTimeline = timeline.filter((t) => showHistory || t.kind !== 'history')
   const historyCount = timeline.filter((t) => t.kind === 'history').length
@@ -245,6 +248,14 @@ export function PersonPage() {
                 </span>
               ))}
             </div>
+            {namedIn && (
+              <div className="mt-2 flex items-start gap-1.5 text-sm">
+                <ScrollText size={14} className="mt-0.5 shrink-0 text-muted" />
+                <span>
+                  <span className="text-muted">Named in Indigenous records:</span> {namedIn.sourceIds.map((id) => tree.sources[id]?.name).filter(Boolean).join('; ')}
+                </span>
+              </div>
+            )}
           </div>
           <div className="flex flex-col items-end gap-3">
             <Meter value={completenessById[p.id] ?? 0} />

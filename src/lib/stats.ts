@@ -1,5 +1,6 @@
 import type { Person, TreeData } from './model'
 import { parseDetailPairs } from './text'
+import { lineShares } from './heritage'
 import {
   ageAtDeath,
   ancestorsOf,
@@ -171,36 +172,11 @@ export function heritageBreakdown(
   rootId: number,
   countryOf: (placeId: number) => string | undefined = (id) => t.places[id]?.country,
 ) {
-  const weights = new Map<string, number>()
-  let unknown = 0
-  const credit = (country: string | undefined, w: number) => {
-    if (country) weights.set(country, (weights.get(country) ?? 0) + w)
-    else unknown += w
+  const country = (p: Person) => {
+    const c = personCountry(t, p, countryOf)
+    return c ? { names: [c] } : undefined
   }
-  const walk = (pid: number, gen: number, seen: Set<number>, inherited: string | undefined) => {
-    const p = t.people[pid]
-    const w = 1 / 2 ** gen
-    if (!p || seen.has(pid) || gen > 40) return credit(inherited, w)
-    const own = personCountry(t, p, countryOf) ?? inherited
-    const next = new Set(seen).add(pid)
-    const fam = t.families[p.parentFamilyIds[0]]
-    const parents = [fam?.fatherId, fam?.motherId]
-    for (const par of parents) {
-      if (par && t.people[par]) walk(par, gen + 1, next, own)
-      else credit(own, w / 2)
-    }
-  }
-  const root = t.people[rootId]
-  if (!root) return []
-  const rootCountry = personCountry(t, root, countryOf)
-  const fam = t.families[root.parentFamilyIds[0]]
-  for (const par of [fam?.fatherId, fam?.motherId]) {
-    if (par && t.people[par]) walk(par, 1, new Set([rootId]), rootCountry)
-    else credit(undefined, 0.5)
-  }
-  const out = [...weights.entries()].map(([name, w]) => ({ name, value: Math.round(w * 1000) / 10 }))
-  if (unknown > 0.0005) out.push({ name: 'Undocumented', value: Math.round(unknown * 1000) / 10 })
-  return out.sort((a, b) => (a.name === 'Undocumented' ? 1 : b.name === 'Undocumented' ? -1 : b.value - a.value))
+  return lineShares(t, rootId, country, { inheritRoot: true, unknown: 'Undocumented' }).map(({ name, value }) => ({ name, value }))
 }
 
 /** Share of children who share a given name with a parent or grandparent. */

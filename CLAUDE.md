@@ -34,6 +34,7 @@ npm run deploy -- <pack.zip>                  # publish site + packs to the gh-p
   - `quality.ts` contains the review rules (`RULES`), place-variant grouping and completeness.
   - `stats.ts` covers correlation, regression, per-person features, heritage and naming patterns.
   - `places.ts` infers countries and builds `placeKey`, which collapses spelling variants.
+  - `heritage.ts` reads cultural groups from facts (`personGroups`, custom fact names included), finds people cited in Indigenous record collections (`recordEvidence`, by source title), and splits ancestry into shares by line (`lineShares`, also behind the country breakdown). Groups come only from what the tree records: never infer one from a name, place or DNA, never compute blood fractions, and keep record evidence separate (`fromRecords`, hatched, off until the viewer turns it on).
 - **External services** (all free and keyless): Nominatim (`lib/geocode.ts`, at most 1 request per second, cached in IndexedDB, opt-in from the Map page; `locatablePlaces` says which places count), Wikipedia REST (`lib/wiki.ts`, on demand), Wikidata SPARQL (`lib/localhistory.ts`, place QIDs and years only), OSM tiles (`components/MapBits.tsx`), and outbound research links (`lib/external.ts`). Only place names or surnames may be sent. Never send people's names, dates or IDs.
 
 ## RootsMagic format gotchas

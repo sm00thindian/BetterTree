@@ -2,13 +2,13 @@ import { TODAY } from '../lib/now'
 import { useMemo } from 'react'
 import { Link } from 'react-router'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { ArrowRight, BookOpen, CalendarHeart, Camera, GitFork, Globe2, Hourglass, MapPin, Share2, Users } from 'lucide-react'
+import { ArrowRight, BookOpen, CalendarHeart, Camera, GitFork, Hourglass, MapPin, Share2, Users } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
 import { ButtonLink, Card, ChartTooltip, Meter, PageHeader, PersonChip, SeverityBadge, Stat, SERIES } from '../components/ui'
-import { HeritageBar } from '../components/HeritageBar'
+import { HeritageCard } from '../components/HeritageCard'
 import { SetupChecklist } from '../components/SetupChecklist'
 import { InstallHint } from '../components/InstallHint'
-import { countBy, decade, generationDepth, heritageBreakdown, maxOf, mean, minOf } from '../lib/stats'
+import { countBy, decade, generationDepth, maxOf, mean, minOf } from '../lib/stats'
 import { birthYear } from '../lib/tree'
 import { RULES, openCounts, openSummary } from '../lib/quality'
 
@@ -48,7 +48,6 @@ export function Overview() {
     }
   }, [tree, completenessById, countryOf, homeId, isHidden])
 
-  const heritage = useMemo(() => (homeId ? heritageBreakdown(tree, homeId, (id) => countryOf(id)) : []), [tree, homeId, countryOf])
   const open = issues.filter((i) => !reviewed.has(i.id))
   const sev = openCounts(issues, reviewed)
   const topRules = Object.entries(
@@ -161,13 +160,7 @@ export function Overview() {
           </ul>
         </Card>
 
-        <Card title="Documented heritage" subtitle={home ? `Ancestral origins of ${displayName(home)}` : undefined} actions={<Globe2 size={16} className="text-muted" />}>
-          {heritage.length ? <HeritageBar data={heritage} /> : <p className="text-sm text-muted">Not enough place data yet.</p>}
-          <p className="mt-4 text-xs text-muted">
-            Each ancestral line is credited to its most distant ancestor with a known place, weighted ½ per generation. Locating places on the
-            Map improves this.
-          </p>
-        </Card>
+        <HeritageCard />
 
         <Card title="On this day" subtitle={TODAY.toLocaleDateString(undefined, { month: 'long', day: 'numeric' })} actions={<CalendarHeart size={16} className="text-muted" />}>
           {s.onThisDay.length ? (

@@ -18,12 +18,11 @@ import { Link } from 'react-router'
 import { Medal } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
 import { Card, ChartTooltip, PageHeader, PersonChip, SERIES, Segmented, Stat, cx, Select } from '../components/ui'
-import { HeritageBar } from '../components/HeritageBar'
+import { HeritageCard } from '../components/HeritageCard'
 import {
   century,
   countBy,
   detailFacts,
-  heritageBreakdown,
   linearRegression,
   maxOf,
   mean,
@@ -282,7 +281,7 @@ function TagCloud({ items }: { items: { name: string; value: number }[] }) {
 }
 
 function Culture() {
-  const { tree, homeId, countryOf, displayName } = useLoadedTree()
+  const { tree, countryOf } = useLoadedTree()
   const d = useMemo(() => {
     const people = Object.values(tree.people)
     const countryOfPerson = (p: Person) => personCountry(tree, p, (id) => countryOf(id))
@@ -330,15 +329,11 @@ function Culture() {
     )
     return { stacked, keys, grid, gridMax, centuries, names, langs, naming: namingPatterns(tree), religion: detailFacts(tree).religion }
   }, [tree, countryOf])
-  const heritage = useMemo(() => (homeId ? heritageBreakdown(tree, homeId, (id) => countryOf(id)) : []), [tree, homeId, countryOf])
   const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0)
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
-      <Card title="Documented heritage" subtitle={homeId ? `Ancestral origins of ${displayName(tree.people[homeId])}` : undefined}>
-        <HeritageBar data={heritage} />
-        <p className="mt-4 text-xs text-muted">Based on the paper trail, not DNA. Each line is credited to its most distant ancestor with a known place.</p>
-      </Card>
+      <HeritageCard />
       <GenerationOrigins />
       <Card title="Naming traditions">
         <div className="grid grid-cols-2 gap-4">
