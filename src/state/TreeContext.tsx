@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { Media, Person, TreeData } from '../lib/model'
+import type { Media, Person, Place, TreeData } from '../lib/model'
+import { placesByContext } from '../lib/places'
 import {
   deleteTree,
   listTrees,
@@ -16,7 +17,7 @@ import {
   type TreeMeta,
 } from '../lib/storage'
 import { analyzeQuality, completeness, type Issue } from '../lib/quality'
-import { geocodePlaces, geoKey, loadGeocodeCache, locatablePlaces, type GeoResult } from '../lib/geocode'
+import { geocodePlaces, geoKey, loadGeocodeCache, locatablePlaces, placesAsLookedUp, type GeoResult } from '../lib/geocode'
 import { isLikelyLiving } from '../lib/tree'
 import { decodeHtml } from '../lib/text'
 import { fetchPublishedMedia, openPackFile, unlockPublished } from '../lib/pack'
@@ -156,9 +157,13 @@ export function TreeProvider({ children }: { children: ReactNode }) {
     // Baked-in geocodes (published packs) + this device's geocode cache
     const cache = await loadGeocodeCache()
     const byPlace: Record<number, GeoResult | null> = {}
+    const lookedUp = placesAsLookedUp(t)
     for (const pl of Object.values(t.places)) {
-      if (pl.geo !== undefined) byPlace[pl.id] = pl.geo
-      const hit = cache.get(geoKey(pl))
+      const as: Place & { fromContext?: true } = lookedUp.get(pl.id) ?? pl
+      // A brief name read from its context takes the fuller place's location, never one stored for the brief name itself
+      const baked = as.fromContext ? as.geo : pl.geo
+      if (baked !== undefined) byPlace[pl.id] = baked
+      const hit = cache.get(geoKey(as))
       if (hit !== undefined && byPlace[pl.id] == null) byPlace[pl.id] = hit
     }
     setGeo({ byPlace, running: false, done: 0, total: 0 })
@@ -339,9 +344,11 @@ export function TreeProvider({ children }: { children: ReactNode }) {
     if (!tree || abortRef.current) return
     const uses = new Map<number, number>()
     for (const e of Object.values(tree.events)) if (e.placeId) uses.set(e.placeId, (uses.get(e.placeId) ?? 0) + 1)
+    const lookedUp = placesAsLookedUp(tree)
     const todo = locatablePlaces(tree)
       .filter((pl) => geo.byPlace[pl.id] === undefined)
       .sort((a, b) => (uses.get(b.id) ?? 0) - (uses.get(a.id) ?? 0))
+      .map((pl) => lookedUp.get(pl.id) ?? pl)
     if (!todo.length) return
     const ac = new AbortController()
     abortRef.current = ac
@@ -375,12 +382,14 @@ export function TreeProvider({ children }: { children: ReactNode }) {
     return out
   }, [geo.byPlace])
 
+  const placeContext = useMemo(() => (baseTree ? placesByContext(baseTree) : new Map<number, number>()), [baseTree])
   const countryOf = useCallback(
     (placeId?: number) => {
       if (!placeId || !tree) return undefined
-      return geo.byPlace[placeId]?.country ?? tree.places[placeId]?.country
+      // A place written too briefly to name a country takes it from the fuller place it means
+      return geo.byPlace[placeId]?.country ?? tree.places[placeId]?.country ?? tree.places[placeContext.get(placeId) ?? -1]?.country
     },
-    [tree, geo.byPlace],
+    [tree, geo.byPlace, placeContext],
   )
 
   const value: TreeCtx = {

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { geocodeQuery, inferCountry, placeKey, sameLocality } from '../places'
+import { placesAsLookedUp } from '../geocode'
+import { geocodeQuery, inferCountry, placeKey, placesByContext, sameLocality, splitPlace } from '../places'
+import { TreeBuilder, yearDate } from './fixtures'
 
 describe('places', () => {
   it('infers countries from states, provinces, abbreviations and regions', () => {
@@ -24,5 +26,86 @@ describe('places', () => {
   })
   it('expands abbreviations for geocoding', () => {
     expect(geocodeQuery('Kingston, Frontenac District, Ont, Can')).toBe('Kingston, Frontenac, Ontario, Canada')
+  })
+})
+
+// Fictional families only.
+describe('a place written too briefly to say where it is', () => {
+  /** Ezra (1) with wife Mara (2) and child Wren (3); Jude (4) is unrelated. Places are added by name. */
+  function setup() {
+    const b = new TreeBuilder()
+    b.person(1, 'Ezra', 'Ashby', 'M').person(2, 'Mara', 'Lisle', 'F').person(3, 'Wren', 'Ashby', 'F').person(4, 'Jude', 'Corwin', 'M')
+    b.family(1, 2, [3])
+    const place = (name: string) => {
+      const id = Object.keys(b.t.places).length + 1
+      b.t.places[id] = { id, name, parts: splitPlace(name), country: inferCountry(name), key: placeKey(name) }
+      return id
+    }
+    const at = (personId: number, placeId: number, type = 'Residence') => (b.t.events[b.event(personId, type, yearDate(1950))].placeId = placeId)
+    return { b, place, at }
+  }
+
+  it('means the fuller place the same person has', () => {
+    const { b, place, at } = setup()
+    const brief = place('Odessa')
+    const texas = place('Odessa, Ector, Texas, USA')
+    at(1, brief)
+    at(1, texas, 'Death')
+    expect(placesByContext(b.t)).toEqual(new Map([[brief, texas]]))
+    // It is looked up under the fuller name, and keeps its own id
+    expect(placesAsLookedUp(b.t).get(brief)).toMatchObject({ id: brief, name: 'Odessa, Ector, Texas, USA', fromContext: true })
+    expect(placesAsLookedUp(b.t).get(texas)).toMatchObject({ id: texas, name: 'Odessa, Ector, Texas, USA' })
+  })
+
+  it('or the one their close family has, counting two spellings of a town as one', () => {
+    const { b, place, at } = setup()
+    const brief = place('Odessa')
+    const texas = place('Odessa, Ector, Texas, USA')
+    const spelled = place('Odessa, Ector County, Texas, United States of America')
+    at(3, brief)
+    at(1, texas)
+    at(1, spelled)
+    at(2, texas)
+    expect(placesByContext(b.t)).toEqual(new Map([[brief, texas]]))
+  })
+
+  it('is left alone when only an unrelated person has the fuller place', () => {
+    const { b, place, at } = setup()
+    const brief = place('Paris')
+    at(1, brief)
+    at(4, place('Paris, Lamar, Texas, USA'))
+    expect(placesByContext(b.t).size).toBe(0)
+    expect(placesAsLookedUp(b.t).get(brief)).toMatchObject({ name: 'Paris' })
+  })
+
+  it('is left alone when its people lived in two towns of that name', () => {
+    const { b, place, at } = setup()
+    const brief = place('Odessa')
+    at(1, brief)
+    at(1, place('Odessa, Ector, Texas, USA'))
+    at(1, place('Odessa, Lincoln, Washington, USA'))
+    expect(placesByContext(b.t).size).toBe(0)
+  })
+
+  it('never reads a state or a country as a town in it, or a different town', () => {
+    const { b, place, at } = setup()
+    // "Texas" already says where it is; "Odessa" is not "Odessa Mills"
+    at(1, place('Texas'))
+    at(1, place('Odessa'))
+    at(1, place('Odessa Mills, Ector, Texas, USA'))
+    at(1, place('Midland, Texas, USA'))
+    // A town is not the county named after it
+    at(1, place('Kearney'))
+    at(1, place('Kearney County, Nebraska, USA'))
+    expect(placesByContext(b.t).size).toBe(0)
+  })
+
+  it('follows a couple’s marriage place too', () => {
+    const { b, place } = setup()
+    const brief = place('Odessa')
+    const texas = place('Odessa, Ector, Texas, USA')
+    b.t.events[b.event(1, 'Marriage', yearDate(1948), 'family')].placeId = texas
+    b.t.events[b.event(3, 'Birth', yearDate(1950))].placeId = brief
+    expect(placesByContext(b.t)).toEqual(new Map([[brief, texas]]))
   })
 })
