@@ -1,5 +1,5 @@
 import type { Person, TreeData } from './model'
-import { parseDetailPairs } from './text'
+import { occupationTitle, parseDetailPairs } from './text'
 import { lineShares } from './heritage'
 import {
   ageAtDeath,
@@ -127,25 +127,29 @@ export function personFeatures(t: TreeData, p: Person, coords: Coords = {}): Per
 
 /** Facts mined from event detail strings (census & military imports). */
 export function detailFacts(t: TreeData) {
-  const religion = new Map<string, Set<number>>()
-  const occupation = new Map<string, Set<number>>()
+  // By the value without regard to capitals, so "farmer" and "Farmer" are one. The first spelling met is shown.
+  type Tally = Map<string, { name: string; people: Set<number> }>
+  const religion: Tally = new Map()
+  const occupation: Tally = new Map()
   const military: { personId: number; text: string; year?: number }[] = []
-  const add = (m: Map<string, Set<number>>, k: string, pid: number) => {
-    const key = k.replace(/\s+/g, ' ').trim()
-    if (!key || /^(none|unknown|-)$/i.test(key)) return
-    m.set(key, (m.get(key) ?? new Set()).add(pid))
+  const add = (m: Tally, k: string, pid: number) => {
+    const name = k.replace(/\s+/g, ' ').trim()
+    if (!name || /^(none|unknown|n\/?a|-)$/i.test(name)) return
+    const entry = m.get(name.toLowerCase()) ?? { name, people: new Set<number>() }
+    entry.people.add(pid)
+    m.set(name.toLowerCase(), entry)
   }
   for (const e of Object.values(t.events)) {
     if (e.ownerType !== 'person') continue
     const pairs = parseDetailPairs(e.details)
     if (pairs.Religion) add(religion, pairs.Religion, e.ownerId)
-    if (pairs.Occupation) add(occupation, pairs.Occupation, e.ownerId)
-    if (e.type === 'Occupation' && e.details && !pairs.Occupation) add(occupation, e.details, e.ownerId)
+    // A fact may hold a paragraph of notes; the job is counted, not the paragraph
+    if (pairs.Occupation) add(occupation, occupationTitle(pairs.Occupation), e.ownerId)
+    if (e.type === 'Occupation' && e.details && !pairs.Occupation) add(occupation, occupationTitle(e.details), e.ownerId)
     if (e.type === 'Religion' && e.details) add(religion, e.details, e.ownerId)
     if (e.type === 'Military') military.push({ personId: e.ownerId, text: e.details || e.note, year: e.date.year })
   }
-  const toList = (m: Map<string, Set<number>>) =>
-    [...m.entries()].map(([name, s]) => ({ name, value: s.size, people: [...s] })).sort((a, b) => b.value - a.value)
+  const toList = (m: Tally) => [...m.values()].map(({ name, people }) => ({ name, value: people.size, people: [...people] })).sort((a, b) => b.value - a.value)
   return { religion: toList(religion), occupation: toList(occupation), military }
 }
 

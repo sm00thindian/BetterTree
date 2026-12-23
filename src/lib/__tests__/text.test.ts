@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanText, decodeHtml, ellipsize, formatBytes, wrapLabel } from '../text'
+import { cleanText, decodeHtml, ellipsize, formatBytes, occupationTitle, wrapLabel } from '../text'
 
 // A stand-in for canvas text metrics: capitals are wider than lower-case letters.
 const measure = (s: string) => [...s].reduce((w, ch) => w + (ch === ' ' ? 3 : /[A-Z]/.test(ch) ? 10 : 6), 0)
@@ -64,5 +64,26 @@ describe('formatBytes', () => {
     expect(formatBytes(1.5 * 1024 * 1024)).toBe('1.5 MB')
     expect(formatBytes(162 * 1024 * 1024)).toBe('162 MB')
     expect(formatBytes(1.4 * 1024 ** 3)).toBe('1.4 GB')
+  })
+})
+
+describe('occupationTitle', () => {
+  it('leaves an ordinary occupation as written', () => {
+    expect(occupationTitle('Farmer')).toBe('Farmer')
+    expect(occupationTitle('  Clerk,  dry goods store ')).toBe('Clerk, dry goods store')
+    expect(occupationTitle('Supt. of Schools')).toBe('Supt. of Schools')
+  })
+
+  it('takes the job from the start of a paragraph of notes', () => {
+    expect(occupationTitle('Deputy Constable, Ashby County (signed court papers as Deputy Constable; date not given by the archivist).')).toBe('Deputy Constable')
+    expect(occupationTitle('Justice of the Peace (signed court papers; date not given). Also co-signed a bond in 1821.')).toBe('Justice of the Peace')
+    expect(occupationTitle('Schoolteacher. Taught at the district school for thirty years before retiring.')).toBe('Schoolteacher')
+    expect(occupationTitle('Blacksmith - kept the forge on the river road until the flood of 1913')).toBe('Blacksmith')
+  })
+
+  it('cuts a sentence with no such break at a word', () => {
+    const title = occupationTitle('He worked on the river boats between the two towns for most of his life')
+    expect(title).toBe('He worked on the river boats between the…')
+    expect(title.length).toBeLessThanOrEqual(41)
   })
 })
