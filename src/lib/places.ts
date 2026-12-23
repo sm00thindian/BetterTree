@@ -1,3 +1,5 @@
+import type { Place, TreeData } from './model'
+
 // Place-name helpers: country inference and spelling-variant grouping.
 
 const US_STATES = [
@@ -154,6 +156,68 @@ export function sameLocality(a: string, b: string): boolean {
   const pb = comparableParts(b)
   const [small, large] = pa.length <= pb.length ? [pa, new Set(pb)] : [pb, new Set(pa)]
   return small.every((p) => large.has(p))
+}
+
+/**
+ * Places written too briefly to say where they are ("Odessa"), each with the
+ * fuller place in the same tree that it means ("Odessa, Ector, Texas, USA"), by
+ * place id. A lookup service given the bare name answers with the best-known
+ * town of that name anywhere, so the tree's own context is asked first.
+ *
+ * The fuller place must be one where the same people have events, or failing
+ * that their parents, spouses, children, brothers or sisters. A name the tree
+ * merely holds elsewhere is not enough: a bare "Paris" for one ancestor is not
+ * the Paris, Texas of an unrelated branch. When that context points at two
+ * different towns, nothing is chosen.
+ */
+export function placesByContext(t: Pick<TreeData, 'places' | 'events' | 'people' | 'families'>): Map<number, number> {
+  const out = new Map<number, number>()
+  const head = (pl: Place) => comparableParts(pl.name)[0]
+  // A town and the county named after it are different places, though comparing drops the word
+  const isRegion = (pl: Place) => /\b(county|co|parish|district|township|twp)\.?$/i.test(pl.parts[0] ?? '')
+  const brief = Object.values(t.places).filter((pl) => pl.name.trim() && !pl.country)
+  if (!brief.length) return out
+  // Fuller places by their first part, the only ones a brief name can mean
+  const fuller = new Map<string, Place[]>()
+  for (const pl of Object.values(t.places)) if (pl.country && pl.parts.length > 1) fuller.set(head(pl), [...(fuller.get(head(pl)) ?? []), pl])
+
+  const peopleAt = new Map<number, Set<number>>()
+  for (const e of Object.values(t.events)) {
+    if (!e.placeId) continue
+    const fam = e.ownerType === 'family' ? t.families[e.ownerId] : undefined
+    const owners = e.ownerType === 'person' ? [e.ownerId] : [fam?.fatherId, fam?.motherId]
+    const at = peopleAt.get(e.placeId) ?? new Set<number>()
+    for (const id of owners) if (id) at.add(id)
+    peopleAt.set(e.placeId, at)
+  }
+  const family = (ids: Iterable<number>) => {
+    const near = new Set<number>()
+    for (const id of ids) {
+      const p = t.people[id]
+      for (const fid of [...(p?.parentFamilyIds ?? []), ...(p?.spouseFamilyIds ?? [])]) {
+        const fam = t.families[fid]
+        for (const rel of [fam?.fatherId, fam?.motherId, ...(fam?.childIds ?? [])]) if (rel) near.add(rel)
+      }
+    }
+    return near
+  }
+
+  for (const pl of brief) {
+    const candidates = (fuller.get(head(pl)) ?? []).filter((c) => c.parts.length > pl.parts.length && isRegion(c) === isRegion(pl) && sameLocality(pl.name, c.name))
+    if (!candidates.length) continue
+    const own = peopleAt.get(pl.id) ?? new Set<number>()
+    for (const group of [own, family(own)]) {
+      const used = candidates.filter((c) => [...(peopleAt.get(c.id) ?? [])].some((id) => group.has(id)))
+      if (!used.length) continue
+      // One town under several spellings is still one town. Two different towns is a tie nobody here can break.
+      if (used.every((c) => sameLocality(c.name, used[0].name))) {
+        const uses = (c: Place) => peopleAt.get(c.id)?.size ?? 0
+        out.set(pl.id, used.reduce((best, c) => (uses(c) > uses(best) ? c : best)).id)
+      }
+      break
+    }
+  }
+  return out
 }
 
 /** Cleaned query for geocoding: expands abbreviations and drops trailing junk. */

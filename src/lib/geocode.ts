@@ -1,5 +1,5 @@
 import type { Place, TreeData } from './model'
-import { geocodeQuery, sameLocality, splitPlace } from './places'
+import { geocodeQuery, placesByContext, sameLocality, splitPlace } from './places'
 import { cacheGet, cacheGetPrefix, cacheSet } from './storage'
 
 // Free geocoding through OpenStreetMap Nominatim (https://nominatim.org).
@@ -111,4 +111,20 @@ export async function geocodePlaces(
 
 export function geoKey(pl: Place) {
   return geocodeQuery(pl.name)
+}
+
+/**
+ * Every place as it should be looked up, by place id: under its own name, or
+ * for a name too brief to say where it is, under the fuller place the tree's
+ * own context gives it (`placesByContext`). The id stays the place's own, so
+ * results land on the right place.
+ */
+export function placesAsLookedUp(t: TreeData): Map<number, Place & { fromContext?: true }> {
+  const context = placesByContext(t)
+  const out = new Map<number, Place & { fromContext?: true }>()
+  for (const pl of Object.values(t.places)) {
+    const meant = t.places[context.get(pl.id) ?? -1]
+    out.set(pl.id, meant ? { ...meant, id: pl.id, fromContext: true } : pl)
+  }
+  return out
 }

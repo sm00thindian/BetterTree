@@ -104,6 +104,39 @@ test('landing: a visitor can explore a made-up sample family before opening thei
   await expect(page.getByRole('button', { name: /Sample family \(made up\)/ })).toHaveCount(1)
 })
 
+test('map: a place written as only a town name is looked up as the fuller place its own people have', async ({ page }) => {
+  const SQL = await initSqlJs()
+  const db = new SQL.Database()
+  db.exec(SCHEMA)
+  // Fictional: Ivan's residence is entered as "Brannock" and his burial as the same town written out
+  db.exec(`
+    INSERT INTO FactTypeTable VALUES (1001, 'Residence'), (1002, 'Census');
+    INSERT INTO PlaceTable VALUES (3,0,'Brannock',0), (4,0,'Brannock, Ector, Texas, USA',0);
+    INSERT INTO EventTable VALUES (6,1001,0,1,3,0,'D.+19300000..+00000000..',1,'',''), (7,1002,0,1,4,0,'D.+19200000..+00000000..',1,'','');
+  `)
+  const asked: string[] = []
+  await page.route('**/nominatim.openstreetmap.org/search**', (route) => {
+    const q = new URL(route.request().url()).searchParams.get('q') ?? ''
+    asked.push(q)
+    // A lookup service answers a bare name with the best-known town of that name, here one overseas
+    const hit = q === 'Brannock' ? { lat: '46.48', lon: '30.72', display_name: 'Brannock, Ukraine', address: { country: 'Ukraine' } } : /Texas/.test(q) ? { lat: '31.85', lon: '-102.37', display_name: 'Brannock, Texas', address: { country: 'United States', state: 'Texas' } } : { lat: '45.42', lon: '-75.69', display_name: q, address: { country: 'Canada' } }
+    return route.fulfill({ json: [hit] })
+  })
+  await page.goto('/')
+  await page.locator('label input[type=file]').setInputFiles({ name: 'moss.rmtree', mimeType: 'application/octet-stream', buffer: Buffer.from(db.export()) })
+  await page.waitForURL(/#\/$/)
+  await page.goto('/#/map')
+  await page.getByRole('button', { name: /Locate \d+ places/ }).click()
+  await expect(page.getByText('3 located places shown')).toBeVisible({ timeout: 30_000 })
+  expect(asked.some((q) => /Texas/.test(q))).toBe(true)
+  expect(asked).not.toContain('Brannock')
+  // Still located after a reload, with nothing more to look up
+  await page.reload()
+  await expect(page.getByText('3 located places shown')).toBeVisible()
+  await expect(page.getByRole('button', { name: /Locate \d+ places/ })).toHaveCount(0)
+  expect(asked).not.toContain('Brannock')
+})
+
 test('heritage: recorded groups count, and record evidence only when asked', async ({ page }) => {
   const SQL = await initSqlJs()
   const db = new SQL.Database()
