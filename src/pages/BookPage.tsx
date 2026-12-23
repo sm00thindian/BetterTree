@@ -4,6 +4,7 @@ import { useParams } from 'react-router'
 import { Printer } from 'lucide-react'
 import { useLoadedTree, useMediaUrl } from '../state/TreeContext'
 import type { Person, TreeData, TreeEvent } from '../lib/model'
+import { occupationTitle } from '../lib/text'
 import { birthDate, childrenOf, deathDate, fatherOf, isLikelyLiving, lifespanLabel, motherOf, spousesOf } from '../lib/tree'
 import { Button, PageHeader, Segmented, primaryImageKey, Select } from '../components/ui'
 import { Logo } from '../components/Logo'
@@ -61,7 +62,7 @@ function narrative(t: TreeData, p: Person, name: (p?: Person) => string): string
       Probate: 'had an estate probated',
     }
     if (!verb[e.type] || !(e.date.display || placeOf(t, e))) continue
-    const extra = e.type === 'Occupation' && e.details ? ` as ${e.details.toLowerCase()}` : ''
+    const extra = e.type === 'Occupation' && e.details ? ` as ${occupationTitle(e.details).replace(/…$/, '').toLowerCase()}` : ''
     out.push(`${first} ${verb[e.type]}${extra}${where(e)}${when(e)}.`)
   }
   for (const { spouse, familyId } of spousesOf(t, p.id)) {

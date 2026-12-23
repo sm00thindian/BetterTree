@@ -22,7 +22,7 @@ import { researchLinks } from '../lib/external'
 import { RULES } from '../lib/quality'
 import { surnameSummary, type WikiSummary } from '../lib/wiki'
 import { localHistory, type LocalEvent } from '../lib/localhistory'
-import { parseDetailPairs } from '../lib/text'
+import { occupationTitle, parseDetailPairs } from '../lib/text'
 import { evidenceText, heritageConnections, indigenousLand, personRecordEvidence, recordedHeritage } from '../lib/heritage'
 import { Avatar, Badge, Button, ButtonLink, Card, Empty, Meter, PersonChip, SeverityBadge, cx } from '../components/ui'
 import { LifeMap } from '../components/LifeMap'
@@ -217,6 +217,8 @@ export function PersonPage() {
   for (const eid of p.eventIds) for (const [k, v] of Object.entries(parseDetailPairs(tree.events[eid].details))) if (['Religion', 'Occupation', 'Marital Status'].includes(k) && !facts.has(k)) facts.set(k, v)
   const occupation = p.eventIds.map((e) => tree.events[e]).find((e) => e.type === 'Occupation')?.details
   if (occupation && !facts.has('Occupation')) facts.set('Occupation', occupation)
+  // The header names the job; a paragraph of notes stays with its event in the life story
+  if (facts.has('Occupation')) facts.set('Occupation', occupationTitle(facts.get('Occupation')!))
   for (const f of recordedHeritage(tree, p)) facts.set(f.label, facts.has(f.label) ? `${facts.get(f.label)}, ${f.value}` : f.value)
   const namedIn = personRecordEvidence(tree, p)
   const media = p.mediaIds.map((m) => tree.media[m]).filter((m) => m?.blobKey && !isMediaHidden(m))

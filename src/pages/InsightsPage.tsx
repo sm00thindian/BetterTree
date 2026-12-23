@@ -273,7 +273,8 @@ function TagCloud({ items }: { items: { name: string; value: number }[] }) {
   return (
     <div className="flex flex-wrap gap-2">
       {items.slice(0, 30).map((o) => (
-        <span key={o.name} className="rounded-full border border-line bg-surface-2 px-3 py-1" style={{ fontSize: 12 + 6 * (o.value / max) }}>
+        // Rounded corners, not a pill: a long name wraps to a second line on a phone
+        <span key={o.name} className="max-w-full break-words rounded-2xl border border-line bg-surface-2 px-3 py-1" style={{ fontSize: 12 + 6 * (o.value / max) }}>
           {o.name} <span className="text-muted">{o.value}</span>
         </span>
       ))}

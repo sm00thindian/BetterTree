@@ -40,6 +40,23 @@ export function parseDetailPairs(details: string): Record<string, string> {
   return out
 }
 
+const OCCUPATION_MAX = 40
+
+/**
+ * The job itself from what a tree records as an occupation. Most say only
+ * "Farmer" and are returned as written. Some hold a sentence or a paragraph of
+ * research notes ("Deputy Constable, Hempstead County (signed court papers
+ * as…)"); there the job is what comes before the first comma, bracket, dash or
+ * full stop, and anything still too long is cut at a word.
+ */
+export function occupationTitle(details: string): string {
+  const text = details.replace(/\s+/g, ' ').trim()
+  if (text.length <= OCCUPATION_MAX) return text
+  const lead = text.split(/\s*[,;:([]|\.\s|\s[-–—]\s/)[0].trim()
+  if (lead && lead.length <= OCCUPATION_MAX) return lead
+  return `${(lead || text).slice(0, OCCUPATION_MAX + 1).replace(/\s+\S*$/, '')}…`
+}
+
 /** Longest prefix of `text` that fits `maxWidth` with an ellipsis appended. */
 export function ellipsize(text: string, maxWidth: number, measure: (s: string) => number): string {
   if (measure(text) <= maxWidth) return text
