@@ -138,11 +138,40 @@ export async function createPack({ id, tree, passphrase, getBlob, media: mode = 
 
 const siteBase = () => new URL('./trees/', document.baseURI).href
 
-/** Try the passphrase against every published tree; return the one it opens. */
+/**
+ * The ids of the trees published on this site now. Undefined when the site
+ * cannot say (offline, or an answer that is not the list), which must never be
+ * read as "nothing is published".
+ */
+export async function publishedIds(): Promise<string[] | undefined> {
+  try {
+    const res = await fetch(`${siteBase()}index.json`, { cache: 'no-cache' })
+    if (res.status === 404) return []
+    if (!res.ok) return undefined
+    const { trees } = (await res.json()) as { trees?: unknown }
+    return Array.isArray(trees) ? trees.filter((id): id is string => typeof id === 'string') : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Whether two copies are the same family tree, one made after the other. Every
+ * pack gets a new id, so an updated tree is told by what it is: the same
+ * RootsMagic file with the same person at its root.
+ */
+export function sameFamilyTree(a: TreeData, b: TreeData) {
+  const root = (t: TreeData) => (t.rootPersonId ? t.people[t.rootPersonId] : undefined)
+  const ra = root(a)
+  const rb = root(b)
+  if (!ra || !rb || a.rootPersonId !== b.rootPersonId) return false
+  return ra.surname === rb.surname && ra.given === rb.given && ra.sex === rb.sex
+}
+
+/** Try the passphrase against every published tree; return the one it opens, with the ids published now. */
 export async function unlockPublished(passphrase: string, onProgress?: (msg: string) => void) {
-  const res = await fetch(`${siteBase()}index.json`, { cache: 'no-cache' })
-  if (!res.ok) return undefined
-  const { trees } = (await res.json()) as { trees: string[] }
+  const trees = await publishedIds()
+  if (!trees) return undefined
   for (const id of trees) {
     const mRes = await fetch(`${siteBase()}${id}/manifest.json`, { cache: 'no-cache' })
     if (!mRes.ok) continue
@@ -159,7 +188,7 @@ export async function unlockPublished(passphrase: string, onProgress?: (msg: str
     if (!tRes.ok) throw new Error('This tree could not be downloaded.')
     const tree = JSON.parse(strFromU8(gunzipSync(await decrypt(key, new Uint8Array(await tRes.arrayBuffer()))))) as TreeData
     tree.id = id
-    return { id, key, tree }
+    return { id, key, tree, published: trees }
   }
   return undefined
 }

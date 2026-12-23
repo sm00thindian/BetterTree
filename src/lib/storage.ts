@@ -86,6 +86,9 @@ export async function cacheGetPrefix<T>(prefix: string): Promise<Map<string, T>>
   return new Map(all.map((k, i) => [String(k).slice(prefix.length), values[i] as T]))
 }
 
+/** What a viewer keeps for one tree, each stored as `<name>:<treeId>`. Add a new one here so it is removed, and carried to an updated copy, with the rest. */
+export const TREE_PREFS = ['home', 'reviewed', 'shared', 'setup', 'recent', 'dna', 'mediakind'] as const
+
 // Small synchronous prefs live in localStorage.
 export function readPref<T>(key: string, fallback: T): T {
   try {

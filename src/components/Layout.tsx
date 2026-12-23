@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { ChevronsUpDown, Eye, EyeOff, FileArchive, Lock, Menu, MessageSquare, Moon, Plus, Search, Sun, X } from 'lucide-react'
 import { FeedbackLink } from './FeedbackLink'
+import { SharedTreeNotice } from './SharedTreeNotice'
 import { useLoadedTree } from '../state/TreeContext'
 import { openCounts } from '../lib/quality'
 import { cx } from './ui'
@@ -224,6 +225,7 @@ export function Layout() {
           </button>
         </div>
         <div className="mx-auto max-w-[1400px] px-4 py-6 md:px-8 md:py-8">
+          <SharedTreeNotice />
           <Outlet />
         </div>
       </main>

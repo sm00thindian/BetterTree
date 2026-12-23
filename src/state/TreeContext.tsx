@@ -1,26 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Media, Person, Place, TreeData } from '../lib/model'
 import { placesByContext } from '../lib/places'
-import {
-  deleteTree,
-  listTrees,
-  loadMedia,
-  loadTree,
-  loadTreeKey,
-  readPref,
-  renameTree,
-  saveMedia,
-  saveMediaBatch,
-  saveTree,
-  saveTreeKey,
-  writePref,
-  type TreeMeta,
-} from '../lib/storage'
+import { deleteTree, listTrees, loadMedia, loadTree, loadTreeKey, readPref, renameTree, saveMedia, saveMediaBatch, saveTree, saveTreeKey, TREE_PREFS, type TreeMeta, writePref } from '../lib/storage'
 import { analyzeQuality, completeness, type Issue } from '../lib/quality'
 import { geocodePlaces, geoKey, loadGeocodeCache, locatablePlaces, placesAsLookedUp, type GeoResult } from '../lib/geocode'
 import { isLikelyLiving } from '../lib/tree'
 import { decodeHtml } from '../lib/text'
-import { fetchPublishedMedia, openPackFile, unlockPublished } from '../lib/pack'
+import { fetchPublishedMedia, openPackFile, publishedIds, sameFamilyTree, unlockPublished } from '../lib/pack'
 import { applyMediaRules, choiceOf, withChoices, type MediaChoice } from '../lib/mediakind'
 
 type Theme = 'dark' | 'light'
@@ -45,8 +31,10 @@ interface TreeCtx {
   switchTree: (id: string) => void
   removeTree: (id: string) => Promise<void>
   rename: (id: string, name: string) => Promise<void>
-  /** Try a passcode against the published trees on this site */
+  /** Try a passcode against the published trees on this site. An earlier copy of the same tree that the site no longer has is replaced. */
   unlock: (passcode: string, onProgress?: (m: string) => void) => Promise<boolean>
+  /** The open tree was unlocked from this site and the site no longer has it, so pictures not yet seen here cannot load */
+  sharedGone: boolean
   /** Open a pack someone sent as a file. False when the passcode does not open it. */
   openPack: (file: File, passcode: string, onProgress?: (m: string) => void) => Promise<boolean>
   homeId?: number
@@ -93,6 +81,12 @@ const urlCache = new Map<string, Promise<string | undefined>>()
  */
 const OPENABLE_TYPES = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/bmp', 'application/pdf'])
 const openableUrls = new Set<string>()
+/** Remove a tree from this device with everything kept for it */
+async function forgetTree(id: string) {
+  await deleteTree(id)
+  for (const pref of TREE_PREFS) writePref(`${pref}:${id}`, undefined)
+}
+
 /** Saved web pages by the download-only URL given out for them, so the viewer can show their text in a sandboxed frame */
 const pageBlobs = new Map<string, Blob>()
 
@@ -112,6 +106,8 @@ export function TreeProvider({ children }: { children: ReactNode }) {
   const [hideLiving, setHideLivingState] = useState<boolean>(() => readPref('hideLiving', false))
   const [geo, setGeo] = useState<GeoState>({ byPlace: {}, running: false, done: 0, total: 0 })
   const abortRef = useRef<AbortController | null>(null)
+  const [sharedGone, setSharedGone] = useState(false)
+  const openedRef = useRef<string | undefined>(undefined)
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -137,6 +133,8 @@ export function TreeProvider({ children }: { children: ReactNode }) {
       return
     }
     t.id = meta.id
+    openedRef.current = meta.id
+    setSharedGone(false)
     // Categories are worked out again on every open, so a tree or pack saved before a rule existed gets it too
     applyMediaRules(t)
     urlCache.clear()
@@ -151,6 +149,12 @@ export function TreeProvider({ children }: { children: ReactNode }) {
         if (blob) await saveMedia(meta.id, k, blob)
         return blob
       }
+      // Pictures of a tree unlocked from the site are fetched as they are first seen. When the site has since
+      // replaced or removed that tree they can never arrive, so the viewer is told instead of shown blanks.
+      if (key)
+        void publishedIds().then((ids) => {
+          if (ids && openedRef.current === meta.id) setSharedGone(!ids.includes(meta.id))
+        })
     } else {
       resolveMedia = (k) => loadMedia(meta.id, k)
     }
@@ -203,14 +207,7 @@ export function TreeProvider({ children }: { children: ReactNode }) {
 
   const removeTree = useCallback(
     async (id: string) => {
-      await deleteTree(id)
-      writePref(`home:${id}`, undefined)
-      writePref(`reviewed:${id}`, undefined)
-      writePref(`shared:${id}`, undefined)
-      writePref(`setup:${id}`, undefined)
-      writePref(`recent:${id}`, undefined)
-      writePref(`dna:${id}`, undefined)
-      writePref(`mediakind:${id}`, undefined)
+      await forgetTree(id)
       const list = await listTrees()
       setTrees(list)
       if (id === activeId) await open(list[list.length - 1]?.id, list)
@@ -228,8 +225,19 @@ export function TreeProvider({ children }: { children: ReactNode }) {
       const hit = await unlockPublished(passcode, onProgress)
       if (!hit) return false
       await saveTreeKey(hit.id, hit.key)
-      const existing = (await listTrees()).find((m) => m.id === hit.id)
-      await saveTree({ ...hit.tree, id: hit.id }, 'published', existing?.name)
+      const stored = await listTrees()
+      let name = stored.find((m) => m.id === hit.id)?.name
+      // Every update of a shared tree is a new pack with a new id. An earlier copy of this same tree that the site
+      // no longer has gives way to it, and what the viewer set up there (home person, reviewed findings…) comes along.
+      for (const m of stored) {
+        if (m.id === hit.id || m.source !== 'published' || hit.published.includes(m.id) || !(await loadTreeKey(m.id))) continue
+        const earlier = await loadTree(m.id)
+        if (!earlier || !sameFamilyTree(earlier, hit.tree)) continue
+        name ??= m.name
+        for (const pref of TREE_PREFS) if (readPref<unknown>(`${pref}:${hit.id}`, undefined) === undefined) writePref(`${pref}:${hit.id}`, readPref<unknown>(`${pref}:${m.id}`, undefined))
+        await forgetTree(m.id)
+      }
+      await saveTree({ ...hit.tree, id: hit.id }, 'published', name)
       await refresh(hit.id)
       return true
     },
@@ -403,6 +411,7 @@ export function TreeProvider({ children }: { children: ReactNode }) {
     removeTree,
     rename,
     unlock,
+    sharedGone,
     openPack,
     homeId,
     setHomeId,

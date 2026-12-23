@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { gunzipSync, strFromU8, unzipSync } from 'fflate'
 import { zipSync } from 'fflate'
-import { NotAPackError, createPack, decrypt, deriveKey, encrypt, openPackFile, packIdsIn, passphraseStrength, type PackManifest, type PackMedia } from '../pack'
+import { NotAPackError, createPack, decrypt, deriveKey, encrypt, openPackFile, packIdsIn, passphraseStrength, sameFamilyTree, type PackManifest, type PackMedia } from '../pack'
 import { TreeBuilder, yearDate } from './fixtures'
 
 const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
@@ -103,5 +103,27 @@ describe('encrypted packs', () => {
   it('rates passphrases', () => {
     expect(passphraseStrength('1234').ok).toBe(false)
     expect(passphraseStrength('maple river tuesday lantern').ok).toBe(true)
+  })
+})
+
+describe('sameFamilyTree', () => {
+  const family = (root: number | undefined, given = 'Ada', surname = 'Fenn') => {
+    const b = new TreeBuilder().person(1, given, surname, 'F', yearDate(1900)).person(2, 'Hugh', 'Fenn', 'M', yearDate(1870))
+    b.t.rootPersonId = root
+    return b.t
+  }
+
+  it('knows an updated copy of a tree by the person at its root', () => {
+    const earlier = family(1)
+    const updated = family(1)
+    updated.people[3] = { ...updated.people[2], id: 3, given: 'Ines' }
+    expect(sameFamilyTree(earlier, updated)).toBe(true)
+  })
+
+  it('does not take another family, or a tree with no root person, for the same one', () => {
+    expect(sameFamilyTree(family(1), family(2))).toBe(false)
+    expect(sameFamilyTree(family(1), family(1, 'Ada', 'Marsh'))).toBe(false)
+    expect(sameFamilyTree(family(1), family(1, 'Olive'))).toBe(false)
+    expect(sameFamilyTree(family(undefined), family(undefined))).toBe(false)
   })
 })

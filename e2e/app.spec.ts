@@ -726,3 +726,72 @@ test('shareable pack unlocks with its passcode only', async ({ page, browser }) 
   await expect(v.getByRole('heading', { name: /The Moss family/ })).toBeVisible()
   await visitor.close()
 })
+
+test('a shared tree that was updated says so, and its passcode brings the current one', async ({ page, browser }) => {
+  test.slow()
+  await importBackupWithPhoto(page)
+  await page.goto('/#/trees')
+  await page.getByRole('button', { name: 'Create shareable pack' }).click()
+  const pass = 'maple river tuesday lantern'
+  // Each pack made from a tree is a new one with a new id, which is what publishing an update does
+  const makePack = async () => {
+    await page.getByPlaceholder(/Passcode, e.g./).fill(pass)
+    await page.getByPlaceholder('Repeat passcode').fill(pass)
+    const download = page.waitForEvent('download')
+    await page.getByRole('button', { name: 'Create pack' }).click()
+    const zip = unzipSync(new Uint8Array(await (await (await download).createReadStream()).toArray().then((c) => Buffer.concat(c))))
+    return { zip, id: Object.keys(zip)[0].split('/')[0] }
+  }
+  const first = await makePack()
+  const second = await makePack()
+  expect(second.id).not.toBe(first.id)
+
+  // The site serves whichever pack is published at the moment
+  let live = first
+  const visitor = await browser.newContext()
+  const v = await visitor.newPage()
+  await v.route('**/trees/**', (route) => {
+    const path = new URL(route.request().url()).pathname.split('/trees/')[1]
+    if (path === 'index.json') return route.fulfill({ json: { trees: [live.id] } })
+    // The earlier pack's picture is never handed over, so it is one the visitor's device does not hold yet,
+    // like any picture they had not looked at before the update
+    const body = live === first && /\/[mt]\/\d+\.bin$/.test(path) ? undefined : live.zip[path]
+    return body ? route.fulfill({ body: Buffer.from(body) }) : route.fulfill({ status: 404 })
+  })
+  const notice = v.getByRole('region', { name: 'Shared tree updated' })
+  await v.goto('/')
+  await v.getByLabel('Passcode').fill(pass)
+  await v.getByRole('button', { name: /Unlock/ }).click()
+  await expect(v.getByRole('heading', { name: /The Moss family/ })).toBeVisible({ timeout: 20_000 })
+  await expect(notice).toHaveCount(0)
+  // The visitor makes the tree their own a little
+  await v.goto('/#/person/2')
+  await v.getByRole('button', { name: 'Set as home' }).click()
+  await expect(v.getByRole('button', { name: 'Set as home' })).toHaveCount(0)
+
+  // The owner publishes an update. The visitor's copy still opens, but its picture can no longer be fetched.
+  live = second
+  await v.reload()
+  await expect(notice).toContainText('This shared tree has been updated or taken down')
+  await openNav(v, 'Media')
+  await expect(notice).toBeVisible()
+  await expect(v.locator('main button .animate-pulse').first()).toBeVisible()
+  await expect(v.locator('main button img')).toHaveCount(0)
+
+  await notice.getByLabel('Passcode for the current tree').fill('not the passcode')
+  await notice.getByRole('button', { name: 'Get the current tree' }).click()
+  await expect(notice.getByRole('alert')).toContainText('doesn’t open any tree on this site now', { timeout: 20_000 })
+  await notice.getByLabel('Passcode for the current tree').fill(pass)
+  await notice.getByRole('button', { name: 'Get the current tree' }).click()
+
+  // The current tree takes the earlier copy's place: the picture loads, and the visitor's home person came along
+  await expect(notice).toHaveCount(0, { timeout: 20_000 })
+  await expect(v.locator('main button img').first()).toBeVisible()
+  expect(await v.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('bt:home:')))).toEqual([`bt:home:${second.id}`])
+  await v.goto('/#/person/2')
+  await expect(v.getByRole('heading', { level: 1 })).toBeVisible()
+  await expect(v.getByRole('button', { name: 'Set as home' })).toHaveCount(0)
+  await v.goto('/#/trees')
+  await expect(v.getByText('Shared', { exact: true })).toHaveCount(1)
+  await visitor.close()
+})
