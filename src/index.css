@@ -193,6 +193,8 @@ body {
   filter: saturate(0.55) contrast(0.95);
 }
 .leaflet-container {
+  /* Leaflet numbers its layers up to 1000. Kept to the map, they cannot sit over the menu, the page header or a dialog. */
+  isolation: isolate;
   background: var(--surface-2);
   font-family: var(--font-sans);
 }
