@@ -1,0 +1,1 @@
+import{$i as e,Ji as t,Xi as n,ta as r}from"./index-C7Sw_tWj.js";var i=r(e(),1),a=()=>new URLSearchParams(window.location.hash.split(`?`)[1]??``);function o(e){let[r,a]=(0,i.useState)(e),{key:o}=t(),s=n(),[c,l]=(0,i.useState)(o);return o!==c&&(l(o),s!==`REPLACE`&&a(e)),[r,a]}export{o as n,a as t};
