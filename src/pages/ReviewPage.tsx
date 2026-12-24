@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router'
 import { CheckCheck, CheckCircle2, Circle, Download, MapPinOff, Undo2, X } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
 import { Button, Card, PageHeader, PersonChip, Segmented, SeverityBadge, cx, Select } from '../components/ui'
+import { saveCsv } from '../components/saveCsv'
 import { FindingDetail, useFindingPeople } from '../components/Finding'
 import { RULES, openCounts, openSummary, placeVariants, type Issue, type RuleId, type Severity } from '../lib/quality'
 
@@ -54,18 +55,9 @@ export function ReviewPage() {
   }
 
   const exportCsv = () => {
-    const esc = (s: unknown) => `"${String(s ?? '').replace(/"/g, '""')}"`
-    const rows = [['Severity', 'Rule', 'Person ID', 'Person', 'Detail', 'Reviewed'].join(',')]
-    for (const i of list)
-      rows.push(
-        [i.severity, RULES[i.rule].label, i.personId, isHidden(tree.people[i.personId]) ? 'Living person' : tree.people[i.personId]?.fullName, findingPeople(i).masked ? '' : i.message, reviewed.has(i.id) ? 'yes' : 'no']
-          .map(esc)
-          .join(','),
-      )
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(new Blob([rows.join('\n')], { type: 'text/csv' }))
-    a.download = 'tree-review.csv'
-    a.click()
+    const rows: unknown[][] = [['Severity', 'Rule', 'Person ID', 'Person', 'Detail', 'Reviewed']]
+    for (const i of list) rows.push([i.severity, RULES[i.rule].label, i.personId, isHidden(tree.people[i.personId]) ? 'Living person' : tree.people[i.personId]?.fullName, findingPeople(i).masked ? '' : i.message, reviewed.has(i.id) ? 'yes' : 'no'])
+    saveCsv('tree-review.csv', rows)
   }
 
   const ruleOrder = (Object.keys(RULES) as RuleId[]).filter((r) => counts.has(r))

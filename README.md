@@ -18,7 +18,9 @@ You can keep **several trees** on one device and switch between them. To share a
 | **Timeline** | Lifelines of ancestors against wars, epidemics, migrations and more |
 | **Insights** | *Social*: lifespan, child mortality, family size, parental and marriage ages, seasonality, occupations, military service. *Culture*: paper-trail heritage, birth country by century, surnames through time, naming traditions, record languages, religion. *Geography*: cross-border lives and lifetime distance. *Correlations*: Pearson matrix and a scatter explorer with a trend line |
 | **Review** | Impossible or implausible dates, posthumous births, very young or old parents, possible duplicates, unsourced people, end-of-line ancestors, and place-name spelling variants. Mark findings reviewed and export a to-do list |
+| **Census tracker** | One row per person and one column per census year: found, still to find, or maybe. A census is “to find” only when the tree shows the person alive and living in that country. United States, United Kingdom, Canada, Ireland and Norway so far. Exports to CSV. |
 | **Media** | Photos, record images and documents in separate tabs. Each item says what it is and why it’s there (“Record image from the 1900 census, evidence for the birth of …”), with its people, places, source and dates. Group by person, source or decade, and search |
+| **Facts** | Every fact in the tree as a list, for one fact type (Census, Baptism, a custom type…) or all of them, exported as a CSV file with one row per fact. |
 | **Family book** | A printable book of ancestors (cover, pedigree, a narrative page per person, sources) that you can save as a PDF. Living people are left out by default |
 | **Local history** | On a person’s page, notable events and institutions founded in the towns where they lived, during their lifetime, from Wikidata |
 | **Sources** | Sources ranked by how many people they support |
