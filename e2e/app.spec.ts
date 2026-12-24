@@ -572,7 +572,7 @@ test('a new page starts at the top and Back returns to where you were', async ({
 test('no page scrolls sideways', async ({ page }) => {
   await importFixture(page)
   const overflow = () => page.evaluate(() => document.querySelector('main')!.scrollWidth - document.querySelector('main')!.clientWidth)
-  for (const route of ['', 'tree', 'people', 'person/1', 'map', 'timeline', 'review', 'media', 'sources', 'book', 'trees']) {
+  for (const route of ['', 'tree', 'people', 'person/1', 'map', 'timeline', 'review', 'census', 'media', 'sources', 'facts', 'book', 'trees']) {
     await page.goto(`/#/${route}`)
     await expect(page.locator('main h1').first()).toBeVisible()
     await expect.poll(overflow, `/${route}`).toBeLessThanOrEqual(0)
@@ -794,4 +794,92 @@ test('a shared tree that was updated says so, and its passcode brings the curren
   await v.goto('/#/trees')
   await expect(v.getByText('Shared', { exact: true })).toHaveCount(1)
   await visitor.close()
+})
+
+/** What a download holds, as text */
+async function downloaded(page: Page, click: () => Promise<void>) {
+  const download = page.waitForEvent('download')
+  await click()
+  const d = await download
+  return { name: d.suggestedFilename(), text: Buffer.concat(await (await d.createReadStream()).toArray()).toString('utf8') }
+}
+
+test('facts: one fact type can be listed and exported as a spreadsheet', async ({ page }) => {
+  await importFixture(page)
+  await openNav(page, 'Facts')
+  await expect(page.getByRole('heading', { level: 1, name: 'Facts' })).toBeVisible()
+  const list = page.getByRole('list', { name: 'Facts' })
+  await expect(list.getByRole('listitem')).toHaveCount(5)
+
+  // One fact type, kept in the URL so Back from a profile returns to it
+  await page.getByLabel('Fact type').selectOption('Marriage')
+  await expect(page).toHaveURL(/type=Marriage/)
+  await expect(list.getByRole('listitem')).toHaveCount(1)
+  await expect(list.getByRole('listitem')).toContainText('Ivan Moss Jr. and Ruth Lee')
+  await expect(list.getByRole('listitem')).toContainText('Religion: Roman Catholic')
+
+  const exportButton = page.getByRole('button', { name: 'Export CSV' })
+  const marriage = await downloaded(page, () => exportButton.click())
+  expect(marriage.name).toBe('facts-marriage.csv')
+  // A byte-order mark, so a spreadsheet reads accented names correctly
+  expect(marriage.text.charCodeAt(0)).toBe(0xfeff)
+  const [header, row, ...rest] = marriage.text.slice(1).trim().split('\r\n')
+  expect(header).toBe('"Fact type","Person ID","Person","Partner ID","Partner","Born","Died","Date","Year","Sort date","Place","Place details","Description","Sources"')
+  expect(row).toContain('"Marriage","1","Ivan Moss Jr.","2","Ruth Lee","1880","1940"')
+  expect(row).toContain('"1905","19050503","Ottawa, Carleton, Ontario, Canada"')
+  expect(row).toContain('"Religion: Roman Catholic"')
+  expect(rest).toEqual([])
+
+  // Notes are a column only when asked for
+  await page.getByLabel('Include notes in the file').check()
+  expect((await downloaded(page, () => exportButton.click())).text).toContain('"Sources","Note"')
+
+  // A hidden living person is in the file as nothing but the fact type
+  await page.getByLabel('Fact type').selectOption('Birth')
+  if ((page.viewportSize()?.width ?? 1280) < 1024) await page.getByRole('button', { name: 'Open menu' }).click()
+  await page.getByRole('button', { name: 'Hide living people' }).click()
+  await page.keyboard.press('Escape')
+  await expect(list.getByRole('listitem').filter({ hasText: 'Living person' })).toHaveCount(1)
+  const births = (await downloaded(page, () => exportButton.click())).text
+  expect(births).toContain('"Birth","","Living person"')
+  expect(births).toContain('"Ivan Moss Jr."')
+  expect(births).not.toContain('Tess')
+  expect(births).not.toContain('1910')
+})
+
+test('census tracker: a grid of the censuses found and still to find, which exports', async ({ page }) => {
+  await importFixture(page)
+  await openNav(page, 'Census tracker')
+  await expect(page.getByRole('heading', { level: 1, name: 'Census tracker' })).toBeVisible()
+  // Ottawa puts the family in Canada, and both parents are cited to the 1911 census
+  await expect(page.getByLabel('Country')).toHaveValue('Canada')
+  const key = page.getByRole('list', { name: 'Key' })
+  await expect(key).toContainText('Found 2')
+  await expect(key).toContainText('To find 5')
+  const row = (name: string) => page.getByRole('row').filter({ has: page.getByRole('link', { name }) })
+  await expect(row('Ivan Moss Jr.').getByRole('img', { name: '1911: found' })).toBeVisible()
+  // Born in Ottawa in 1880 and died about 1940, so every other census in between is still to find
+  for (const year of [1881, 1891, 1901, 1921, 1931]) await expect(row('Ivan Moss Jr.').getByRole('img', { name: `${year}: to find` })).toBeVisible()
+  // The tree has no dates for Ruth, so nothing about her is a to-do
+  await expect(row('Ruth Lee').getByRole('img', { name: '1911: found' })).toBeVisible()
+  await expect(row('Ruth Lee').getByRole('img', { name: /to find/ })).toHaveCount(0)
+
+  await page.getByLabel('Only people with a census to find').check()
+  await expect(page).toHaveURL(/show=tofind/)
+  await expect(row('Ruth Lee')).toHaveCount(0)
+  await expect(row('Ivan Moss Jr.')).toHaveCount(1)
+
+  // The file says in words what the grid shows in colour
+  const file = await downloaded(page, () => page.getByRole('button', { name: 'Export CSV' }).click())
+  expect(file.name).toBe('census-canada.csv')
+  const lines = file.text.slice(1).trim().split('\r\n')
+  expect(lines[0]).toBe('"Person ID","Person","Born","Died","1881","1891","1901","1911","1921","1931","Other censuses","Found","To find"')
+  expect(lines[1]).toBe('"1","Ivan Moss Jr.","1880","1940","to find","to find","to find","found","to find","to find","","1","5"')
+  expect(lines).toHaveLength(2)
+
+  // The name leads to the profile, and Back returns to the same filtered grid
+  await row('Ivan Moss Jr.').getByRole('link').click()
+  await expect(page).toHaveURL(/#\/person\/1/)
+  await page.goBack()
+  await expect(page.getByLabel('Only people with a census to find')).toBeChecked()
 })

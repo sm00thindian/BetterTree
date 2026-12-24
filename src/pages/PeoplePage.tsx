@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router'
 import { ArrowDownUp, Download, GitCommitVertical, Search } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
 import { liveSearchParams, useUrlText } from '../components/urlState'
+import { saveCsv } from '../components/saveCsv'
 import { Avatar, Badge, Button, Meter, PageHeader, PersonChip, cx, Select } from '../components/ui'
 import { ancestorsOf, birthDate, birthOf, deathDate, deathOf, isLikelyLiving, lifespanLabel, relationship, searchPeople } from '../lib/tree'
 import { century, countBy } from '../lib/stats'
@@ -69,22 +70,14 @@ export function PeoplePage() {
   }, [tree, homeId, visible])
 
   const exportCsv = () => {
-    const esc = (s: unknown) => `"${String(s ?? '').replace(/"/g, '""')}"`
-    const lines = [['ID', 'Name', 'Sex', 'Birth', 'Birth place', 'Death', 'Death place', 'Completeness'].join(',')]
+    const lines: unknown[][] = [['ID', 'Name', 'Sex', 'Birth', 'Birth place', 'Death', 'Death place', 'Completeness']]
     for (const p of rows) {
       if (isHidden(p)) continue
       const b = birthOf(tree, p)
       const d = deathOf(tree, p)
-      lines.push(
-        [p.id, p.fullName, p.sex, b?.date.display, tree.places[b?.placeId ?? -1]?.name, d?.date.display, tree.places[d?.placeId ?? -1]?.name, completenessById[p.id]]
-          .map(esc)
-          .join(','),
-      )
+      lines.push([p.id, p.fullName, p.sex, b?.date.display, tree.places[b?.placeId ?? -1]?.name, d?.date.display, tree.places[d?.placeId ?? -1]?.name, completenessById[p.id]])
     }
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }))
-    a.download = 'people.csv'
-    a.click()
+    saveCsv('people.csv', lines)
   }
 
   const centuries = [1500, 1600, 1700, 1800, 1900, 2000]
