@@ -901,3 +901,20 @@ test('phones: the open menu covers the map, not the other way round', async ({ p
   })
   expect(onTop).not.toBe('map')
 })
+
+test('review: the place spellings are one of the checks, so they can be found again', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Explore a sample family' }).click()
+  await page.waitForURL(/#\/$/)
+  await page.goto('/#/review')
+  await expect(page.getByRole('heading', { name: 'Review', level: 1 })).toBeVisible()
+  // A list on a wide screen and a picker on a narrow one
+  const picker = page.getByLabel('Check', { exact: true })
+  if (await picker.isVisible()) await picker.selectOption('place-variant')
+  else await page.locator('[data-checks]').getByRole('button', { name: /Place spelling variants/ }).click()
+  await expect(page.getByText('1 locality is spelled more than one way.')).toBeVisible()
+  await expect(page.getByText('Trois Rivieres, Quebec, Canada')).toBeVisible()
+  // Only the places: no findings about people, and no "nothing left" in their place
+  await expect(page.getByText('No citations')).toHaveCount(0)
+  await expect(page.getByText('Nothing left')).toHaveCount(0)
+})

@@ -4,6 +4,12 @@ import { analyzeQuality, openCounts, openSummary, placeVariants, type Issue } fr
 import { placeKey } from '../places'
 
 const rules = (t: ReturnType<typeof analyzeQuality>) => t.map((i) => i.rule)
+/** The spelling-variant groups of a tree that holds just these places */
+const variantsOf = (names: string[]) => {
+  const b = new TreeBuilder()
+  names.forEach((name, i) => (b.t.places[i + 1] = { id: i + 1, name, parts: name.split(', '), key: placeKey(name) }))
+  return placeVariants(b.t)
+}
 
 describe('analyzeQuality', () => {
   it('flags impossible and implausible dates', () => {
@@ -38,11 +44,66 @@ describe('analyzeQuality', () => {
     // The other person is recorded so the UI can link to them and respect "hide living"
     expect(dups[0].relatedIds).toEqual([2])
   })
-  it('groups place spelling variants', () => {
+  it('does not call people duplicates when the tree tells them apart', () => {
     const b = new TreeBuilder()
-    for (const [id, name] of [[1, 'Ste Anne, Quebec, Canada'], [2, 'Sainte-Anne, Québec, Canada'], [3, 'Other, Ohio, USA']] as const)
-      b.t.places[id] = { id, name, parts: name.split(', '), key: placeKey(name) }
-    expect(placeVariants(b.t)).toHaveLength(1)
+    // A father and the son named after him, neither with a birth date
+    b.person(1, 'Asa', 'Thorne', 'M').person(2, 'Asa', 'Thorne', 'M').person(3, 'Nell', 'Thorne', 'F')
+    b.family(1, 3, [2])
+    // Namesakes told apart by suffix alone, however it is written
+    b.person(4, 'Ira', 'Vane', 'M').person(5, 'Ira', 'Vane', 'M').person(6, 'Ira', 'Vane', 'M')
+    b.t.people[4].suffix = 'Sr.'
+    b.t.people[5].suffix = 'Junior'
+    b.t.people[6].suffix = 'Jr'
+    // No birth dates, and deaths a generation apart
+    b.person(7, 'Otis', 'Pell', 'M', undefined, yearDate(1850)).person(8, 'Otis', 'Pell', 'M', undefined, yearDate(1890))
+    // "Died before 1900" does not rule out 1885, so these two may still be one man
+    b.person(9, 'Saul', 'Rudd', 'M', undefined, { ...yearDate(1900), modifier: 'before' }).person(10, 'Saul', 'Rudd', 'M', undefined, yearDate(1885))
+    const dups = analyzeQuality(b.t, 2025).filter((i) => i.rule === 'possible-duplicate')
+    // What remains: the two records that are both "Ira Vane Jr", and the pair the dates cannot separate
+    expect(dups.map((d) => d.id)).toEqual(['possible-duplicate:5:6', 'possible-duplicate:9:10'])
+  })
+  it('does not flag facts that are dated after death as a matter of course', () => {
+    const b = new TreeBuilder()
+    b.person(1, 'Ada', 'Quill', 'F', yearDate(1820), yearDate(1880))
+    for (const type of ['LDS Baptism', 'LDS Endowment', 'LDS Seal to parents', 'Baptism (LDS)', 'Burial', 'Probate', 'Funeral', 'Obituary', 'Will'])
+      b.event(1, type, yearDate(1995))
+    expect(rules(analyzeQuality(b.t, 2025))).not.toContain('event-after-death')
+    b.event(1, 'Residence', yearDate(1895))
+    expect(analyzeQuality(b.t, 2025).filter((i) => i.rule === 'event-after-death').map((i) => i.message)).toEqual(['Residence 1895 after death 1880'])
+  })
+  it('groups place spelling variants', () => {
+    expect(variantsOf(['Ste Anne, Quebec, Canada', 'Sainte-Anne, Québec, Canada', 'Other, Ohio, USA'])).toHaveLength(1)
+  })
+  it('keeps same-named towns apart in the spelling variants', () => {
+    const names = [
+      'Norfolk, USA', // could be either Norfolk, so it is a spelling of neither, wherever it comes in the list
+      'Norfolk, Virginia, USA', 'Norfolk, Norfolk City, VA', 'Norfolk, Va.', // one town three ways
+      'Norfolk, Madison, Nebraska, USA', // another town, written once
+      'Salem, Essex, Massachusetts', 'Salem, Mass., USA', 'Salem, Marion, Oregon, United States', 'Salem, OR',
+    ]
+    const groups = variantsOf(names)
+    expect(groups.map((g) => g.names.map((n) => n.name).sort()).sort()).toEqual([
+      ['Norfolk, Norfolk City, VA', 'Norfolk, Va.', 'Norfolk, Virginia, USA'],
+      ['Salem, Essex, Massachusetts', 'Salem, Mass., USA'],
+      ['Salem, Marion, Oregon, United States', 'Salem, OR'],
+    ])
+    expect(new Set(groups.map((g) => g.key)).size).toBe(3)
+    expect(variantsOf([...names].reverse())).toHaveLength(3)
+  })
+  it('still groups spellings that differ in the county, the abbreviation, an older name or how far they go', () => {
+    const sizes = (names: string[]) => variantsOf(names).map((g) => g.names.length)
+    expect(sizes(['Montréal, Île-de-Montréal, Québec, Canada', 'Montreal, Hochelaga, Quebec, Canada', 'Montreal, P.Q., Canada', 'Montreal, Canada'])).toEqual([4])
+    expect(sizes(['Kingston, Frontenac, Ontario', 'Kingston, Frontenac, Upper Canada', 'Kingston, Ont.'])).toEqual([3])
+    expect(sizes(['Halifax, N.S., Canada', 'Halifax, Nova Scotia, Canada'])).toEqual([2])
+    expect(sizes(['Charleston, S.C., USA', 'Charleston, South Carolina, USA'])).toEqual([2])
+    expect(sizes(['Boston, Lincs, England', 'Boston, Lincolnshire, England', 'Boston, England'])).toEqual([3])
+    expect(sizes(['Sevilla, Andalucía, España', 'Sevilla, Andalucia, Spain'])).toEqual([2])
+    // The middle name links the two that share nothing with each other, in whatever order they come
+    const depths = ['Aprigliano, Cosenza, Italy', 'Aprigliano, Calabria, Italy', 'Aprigliano, Cosenza, Calabria, Italy']
+    expect(sizes(depths)).toEqual([3])
+    expect(sizes([...depths].reverse())).toEqual([3])
+    // Virginia and West Virginia are two states
+    expect(sizes(['Charleston, West Virginia, USA', 'Charleston, Virginia, USA'])).toEqual([])
   })
 })
 

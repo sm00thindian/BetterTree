@@ -35,8 +35,10 @@ export function ReviewPage() {
       if (!reviewed.has(i.id)) c.open++
       m.set(i.rule, c)
     }
+    // Place spellings are a list of their own, not findings about a person, and are listed with the checks so they can be found again
+    if (variants.length) m.set('place-variant', { open: variants.length, total: variants.length })
     return m
-  }, [issues, reviewed])
+  }, [issues, reviewed, variants])
 
   const list = issues
     .filter((i) => (rule === 'all' || i.rule === rule) && (severity === 'all' || i.severity === severity) && (showReviewed || !reviewed.has(i.id)))
@@ -47,7 +49,17 @@ export function ReviewPage() {
   const groups = new Map<number, Issue[]>()
   for (const i of list) groups.set(i.personId, [...(groups.get(i.personId) ?? []), i])
   const byPerson = [...groups.entries()].sort((a, b) => SEVERITY_RANK[a[1][0].severity] - SEVERITY_RANK[b[1][0].severity] || b[1].length - a[1].length)
-  const shown = group === 'person' ? byPerson.length : list.length
+  /** The place spellings are a list of their own: with that check chosen, they are all the page shows */
+  const placesOnly = rule === 'place-variant'
+  const shown = placesOnly ? variants.length : group === 'person' ? byPerson.length : list.length
+  const localities = variants.length === 1 ? '1 locality is' : `${variants.length.toLocaleString()} localities are`
+  const showMore = shown > limit && (
+    <div className="text-center">
+      <Button variant="ghost" onClick={() => setLimit((l) => l + 200)}>
+        Show more ({(shown - limit).toLocaleString()} remaining)
+      </Button>
+    </div>
+  )
 
   const markAll = (ids: string[], where: string) => {
     setReviewedMany(ids, true)
@@ -119,14 +131,16 @@ export function ReviewPage() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="min-w-0 flex-1 basis-64 text-sm text-muted">{rule === 'all' ? `${plural(list.length, 'finding')}${group === 'person' ? ` for ${plural(byPerson.length, 'person').replace('persons', 'people')}` : ''}` : RULES[rule].hint}</p>
             <div className="flex flex-wrap items-center gap-2">
-              <Segmented
-                value={group}
-                onChange={setGroup}
-                options={[
-                  { value: 'finding', label: 'By finding' },
-                  { value: 'person', label: 'By person' },
-                ]}
-              />
+              {!placesOnly && (
+                <Segmented
+                  value={group}
+                  onChange={setGroup}
+                  options={[
+                    { value: 'finding', label: 'By finding' },
+                    { value: 'person', label: 'By person' },
+                  ]}
+                />
+              )}
               {rule !== 'all' && openInList.length > 0 && (
                 <Button onClick={() => markAll(openInList.map((i) => i.id), `in “${RULES[rule].label}”`)}>
                   <CheckCheck size={15} /> {openInList.length === 1 ? 'Mark reviewed' : `Mark all ${openInList.length.toLocaleString()} reviewed`}
@@ -161,7 +175,7 @@ export function ReviewPage() {
             )}
           </div>
 
-          {group === 'finding' ? (
+          {placesOnly ? null : group === 'finding' ? (
             <div className="card divide-y divide-line">
               {list.slice(0, limit).map((i) => (
                 <FindingRow key={i.id} issue={i} withPerson />
@@ -197,18 +211,12 @@ export function ReviewPage() {
               )}
             </>
           )}
-          {shown > limit && (
-            <div className="text-center">
-              <Button variant="ghost" onClick={() => setLimit((l) => l + 200)}>
-                Show more ({(shown - limit).toLocaleString()} remaining)
-              </Button>
-            </div>
-          )}
+          {!placesOnly && showMore}
 
-          {(rule === 'all' || rule === 'place-variant') && variants.length > 0 && (
-            <Card title="Place names to standardize" subtitle={`${variants.length} localities are spelled more than one way. Merging them in RootsMagic improves maps and statistics.`} actions={<MapPinOff size={16} className="text-muted" />}>
+          {(rule === 'all' || placesOnly) && variants.length > 0 && (
+            <Card title="Place names to standardize" subtitle={`${localities} spelled more than one way. Merging them in RootsMagic improves maps and statistics.`} actions={<MapPinOff size={16} className="text-muted" />}>
               <div className="grid gap-3 md:grid-cols-2">
-                {variants.slice(0, 20).map((g) => (
+                {variants.slice(0, placesOnly ? limit : 20).map((g) => (
                   <div key={g.key} className="rounded-xl border border-line p-3">
                     <div className="mb-1.5 text-xs font-medium uppercase tracking-wider text-muted">{g.names.length} spellings</div>
                     <ul className="space-y-0.5 text-sm">
@@ -225,6 +233,7 @@ export function ReviewPage() {
               <p className="mt-3 text-xs text-muted">The most-used spelling is highlighted as a suggested standard.</p>
             </Card>
           )}
+          {placesOnly && showMore}
         </div>
       </div>
     </>

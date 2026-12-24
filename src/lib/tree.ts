@@ -99,6 +99,14 @@ export function lifespanLabel(t: TreeData, p: Person) {
   return `${b ?? '?'}–${d ?? (isLikelyLiving(t, p) ? '' : '?')}`
 }
 
+/**
+ * Facts dated after a person's death as a matter of course: the death itself, the burial and the estate, and
+ * the LDS ordinances performed for ancestors. Such a date is neither a mistake nor a sign the person was alive.
+ * Custom fact types count by their wording ("Baptism (LDS)", "Funeral notice"). A will is not one: it is written in life.
+ */
+export const datedAfterDeath = (factType: string) =>
+  /\b(death|burial|reburial|interment|cremation|funeral|obituar|probate|memorial|inquest|headstone|gravestone|lds\b|seal(ed|ing)? to\b)/i.test(factType)
+
 /** Living flag, or born within the last 100 years with no death recorded. */
 export function isLikelyLiving(t: TreeData, p: Person, now = new Date().getFullYear()) {
   if (p.living) return true

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { placesAsLookedUp } from '../geocode'
-import { geocodeQuery, inferCountry, placeKey, placesByContext, sameLocality, splitPlace } from '../places'
+import { geocodeQuery, inferCountry, placeKey, placesByContext, regionsOf, sameLocality, sameTown, splitPlace } from '../places'
 import { TreeBuilder, yearDate } from './fixtures'
 
 describe('places', () => {
@@ -23,6 +23,37 @@ describe('places', () => {
     expect(sameLocality('Salem, Essex, Massachusetts, USA', 'Salem, Marion, Oregon, USA')).toBe(false)
     expect(sameLocality('Salem, Essex Co., Massachusetts, USA', 'Salem, Massachusetts')).toBe(true)
     expect(sameLocality('Sainte-Anne-des-Monts, Gaspé, Québec, Canada', 'Ste Anne des Monts, Quebec, Can')).toBe(true)
+  })
+  it('reads what a name says after its town, ending in the state, province or county', () => {
+    expect(regionsOf('Norfolk, Norfolk City, VA')).toEqual(['norfolk city', 'virginia'])
+    expect(regionsOf('Norfolk, Virginia, U.S.A.')).toEqual(['virginia'])
+    expect(regionsOf('Salem, Mass.')).toEqual(['massachusetts'])
+    expect(regionsOf('Cheyenne, WY')).toEqual(['wyoming'])
+    expect(regionsOf('Trois-Rivières, Qué., Canada')).toEqual(['quebec'])
+    expect(regionsOf("St. John's, Newfoundland and Labrador, Canada")).toEqual(regionsOf("St. John's, NL"))
+    expect(regionsOf('Sevilla, Andalucía, España')).toEqual(['andalucia'])
+    // Too brief to say
+    expect(regionsOf('Norfolk, USA')).toEqual([])
+    expect(regionsOf('Norfolk')).toEqual([])
+    // A town's own name is never read as a state
+    expect(regionsOf('Ore, Sussex, England')).toEqual(['sussex'])
+  })
+  it('tells towns of one name apart by the region each is in', () => {
+    const same = (a: string, b: string) => sameTown(regionsOf(a), regionsOf(b))
+    expect(same('Norfolk, Virginia, USA', 'Norfolk, Madison, Nebraska')).toBe(false)
+    expect(same('Charleston, Virginia', 'Charleston, West Virginia')).toBe(false)
+    expect(same('Newport, Essex, England', 'Newport, East Sussex, England')).toBe(false)
+    // A different county, a short form or a dropped letter is still the same region
+    expect(same('Montreal, Hochelaga, Quebec', 'Montréal, Île-de-Montréal, Québec, Canada')).toBe(true)
+    expect(same('Boston, Lincs, England', 'Boston, Lincolnshire, England')).toBe(true)
+    expect(same('Salem, Massachusets', 'Salem, Essex, Massachusetts, USA')).toBe(true)
+    // One name may stop a level short of the other
+    expect(same('Springfield, Sangamon, Illinois, USA', 'Springfield, Sangamon, USA')).toBe(true)
+    expect(same('Aprigliano, Cosenza, Calabria, Italy', 'Aprigliano, Cosenza, Italy')).toBe(true)
+    // But not where a county in one state is named after another state
+    expect(same('Dover, Delaware, Ohio', 'Dover, Delaware')).toBe(false)
+    // A name that says no region is not known to be either
+    expect(same('Norfolk, USA', 'Norfolk, Virginia, USA')).toBe(false)
   })
   it('expands abbreviations for geocoding', () => {
     expect(geocodeQuery('Kingston, Frontenac District, Ont, Can')).toBe('Kingston, Frontenac, Ontario, Canada')

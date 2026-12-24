@@ -92,6 +92,23 @@ describe('the census grid', () => {
     // census is suggested. (1890 is lost, so a maybe there is not worth a mark.)
     expect(cellsOf(b.t, US, [1])[1]).toEqual({ 1850: 'maybe', 1860: 'missing', 1870: 'missing', 1880: 'maybe' })
   })
+  it('does not take an ordinance or a funeral dated long afterwards as a sign of life', () => {
+    const b = new Family().person(1, 'Ada', 'Fenn', 'F', yearDate(1850)).person(2, 'Ines', 'Fenn', 'F', yearDate(1875)).home(1, 1)
+    b.family(undefined, 1, [2])
+    b.at(1, 'LDS Baptism', yearDate(1941), 1)
+    b.at(1, 'Funeral', yearDate(1921), 1)
+    expect(cellsOf(b.t, US, [1])[1]).toEqual({ 1850: 'maybe', 1860: 'missing', 1870: 'missing', 1880: 'maybe' })
+    // A will is written in life
+    b.at(1, 'Will', yearDate(1881), 1)
+    expect(cellsOf(b.t, US, [1])[1]).toMatchObject({ 1870: 'missing', 1880: 'missing' })
+  })
+  it('does not move a person to where an ordinance was held long after they died', () => {
+    const b = new Family().person(1, 'Ada', 'Fenn', 'F', yearDate(1820), yearDate(1890)).home(1, 2)
+    const before = cellsOf(b.t, CANADA, [1])[1]
+    expect(before).toMatchObject({ 1861: 'missing', 1881: 'missing' })
+    b.at(1, 'LDS Baptism', yearDate(1995), 1)
+    expect(cellsOf(b.t, CANADA, [1])[1]).toEqual(before)
+  })
 
   it('uses a marriage and children when there is no birth date', () => {
     const b = new Family().person(1, 'Hugh', 'Marsh', 'M', undefined, yearDate(1895)).person(2, 'Ines', 'Marsh', 'F', yearDate(1868))
