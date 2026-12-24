@@ -163,7 +163,8 @@ export function MapPage() {
       )}
 
       <div className="grid gap-4 xl:grid-cols-[1fr_360px]">
-        <div className="card relative h-[calc(100vh-16rem)] min-h-[460px] overflow-hidden">
+        {/* `isolate` keeps the map's layers and the panels laid over it (numbered in the hundreds) under the menu and dialogs */}
+        <div className="card relative isolate h-[calc(100vh-16rem)] min-h-[460px] overflow-hidden">
           <MapContainer center={[45, -80]} zoom={4} className="h-full w-full" worldCopyJump>
             <BaseTiles />
             <FitBounds points={fitPoints} />

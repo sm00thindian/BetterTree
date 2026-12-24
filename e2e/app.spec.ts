@@ -883,3 +883,21 @@ test('census tracker: a grid of the censuses found and still to find, which expo
   await page.goBack()
   await expect(page.getByLabel('Only people with a census to find')).toBeChecked()
 })
+
+test('phones: the open menu covers the map, not the other way round', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'phone')
+  await importFixture(page)
+  await page.goto('/#/map')
+  const zoom = page.locator('.leaflet-control-zoom')
+  await expect(zoom).toBeVisible()
+  await zoom.scrollIntoViewIfNeeded()
+  await page.getByRole('button', { name: 'Open menu' }).click()
+  await expect(page.getByRole('button', { name: 'Close menu' })).toBeVisible()
+  // A map's own layers are numbered into the hundreds. They must stay inside the map, under the menu and its backdrop.
+  const onTop = await zoom.evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+    return top?.closest('aside') ? 'menu' : top?.closest('.leaflet-container') ? 'map' : 'backdrop'
+  })
+  expect(onTop).not.toBe('map')
+})

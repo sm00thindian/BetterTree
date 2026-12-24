@@ -33,7 +33,7 @@ export function LifeMap({ person }: { person: Person }) {
       </div>
     )
   return (
-    <div className="h-72 overflow-hidden rounded-xl">
+    <div className="isolate h-72 overflow-hidden rounded-xl">
       <MapContainer center={points[0].ll} zoom={5} scrollWheelZoom={false} className="h-full w-full">
         <BaseTiles />
         <FitBounds points={points.map((p) => p.ll)} />
