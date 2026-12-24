@@ -1,6 +1,6 @@
 import type { Person, TreeData, TreeEvent } from './model'
 import { earliest, latest } from './rmdate'
-import { birthDate, birthYear, childrenOf, deathDate, deathYear } from './tree'
+import { birthDate, birthYear, childrenOf, datedAfterDeath, deathDate, deathYear } from './tree'
 
 // Which censuses each person should be in, and which the tree already has: the
 // grid a researcher otherwise keeps by hand. A census counts as found from what
@@ -48,7 +48,6 @@ const YEAR = '(1[5-9]\\d\\d|20\\d\\d)'
 // labelled, or that stands with the word itself ("1900 census", "census of 1900"), is taken from it
 const YEAR_IN_TEXT = [new RegExp(`\\byear:?\\s*${YEAR}\\b`, 'i'), new RegExp(`\\b${YEAR}\\b(?:\\W+\\w+){0,3}?\\W+(?:${CENSUS})`, 'i'), new RegExp(`(?:${CENSUS})\\W+(?:\\w+\\W+){0,2}?${YEAR}\\b`, 'i')]
 const LIVED_THERE = /^(residence|census)/i
-const AFTER_DEATH = /death|burial|cremation|probate|obituary/i
 /** Facts that date a move from one country to another */
 const MOVE = /immigra|emigra|arriv|depart|passenger/i
 
@@ -109,7 +108,7 @@ function lifeBounds(t: TreeData, p: Person) {
   const d = deathDate(t, p)
   const seen = [
     ...eventsOf(t, p)
-      .filter((e) => !AFTER_DEATH.test(e.type))
+      .filter((e) => !datedAfterDeath(e.type))
       .map((e) => e.date.year),
     ...childrenOf(t, p.id).map((c) => birthYear(t, c)),
   ].filter((y): y is number => y !== undefined)
@@ -186,6 +185,8 @@ export function censusGrid(t: TreeData, schedule: CensusSchedule, people: readon
     const records = censusRecords(t, person, countryOf)
     const life = lifeBounds(t, person)
     const placed = eventsOf(t, person)
+      // An ordinance or a memorial is dated where it was held, not where the person was. Their death and burial do say.
+      .filter((e) => !datedAfterDeath(e.type) || e.id === person.deathEventId || e.id === person.burialEventId)
       .flatMap((e) => {
         const c = countryOf(e.placeId)
         return c && e.date.sort !== undefined ? [{ at: e.date.sort, country: c, move: MOVE.test(e.type) }] : []

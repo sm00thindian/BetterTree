@@ -10,7 +10,14 @@ const US_STATES = [
   'oklahoma', 'oregon', 'pennsylvania', 'rhode island', 'south carolina', 'south dakota', 'tennessee', 'texas',
   'utah', 'vermont', 'virginia', 'washington', 'west virginia', 'wisconsin', 'wyoming', 'district of columbia',
 ]
-const US_LONG_ABBR = ['neb', 'nebr', 'okla', 'mich', 'wis', 'wisc', 'minn', 'ill', 'ind', 'penn', 'penna', 'mass', 'conn', 'tex', 'kan', 'kans', 'colo', 'calif', 'cal', 'ariz', 'ore', 'wash', 'tenn', 'miss', 'ala', 'ark', 'fla', 'nev', 'wyo', 'mont', 'dak']
+/** A state written short the long way ("Mass", "Penna"), by its full name */
+const US_LONG_ABBR: Record<string, string> = {
+  neb: 'nebraska', nebr: 'nebraska', okla: 'oklahoma', mich: 'michigan', wis: 'wisconsin', wisc: 'wisconsin', minn: 'minnesota',
+  ill: 'illinois', ind: 'indiana', penn: 'pennsylvania', penna: 'pennsylvania', mass: 'massachusetts', conn: 'connecticut',
+  tex: 'texas', kan: 'kansas', kans: 'kansas', colo: 'colorado', calif: 'california', cal: 'california', ariz: 'arizona',
+  ore: 'oregon', oreg: 'oregon', wash: 'washington', tenn: 'tennessee', miss: 'mississippi', ala: 'alabama', ark: 'arkansas',
+  fla: 'florida', nev: 'nevada', wyo: 'wyoming', mont: 'montana', dak: 'dakota',
+}
 
 const REGION_COUNTRY: Record<string, string> = {
   hesse: 'Germany', hessen: 'Germany', 'hesse-darmstadt': 'Germany', 'hesse-darmsta': 'Germany', starkenburg: 'Germany',
@@ -31,7 +38,12 @@ const CA_PROVINCES = [
   'northwest territories', 'yukon', 'nunavut', 'canada west', 'canada east', 'upper canada', 'lower canada',
   'nouvelle-france', 'new france', 'acadia', 'acadie',
 ]
-const CA_ABBR = ['ont', 'on', 'qc', 'que', 'pq', 'ns', 'nb', 'mb', 'man', 'bc', 'pei', 'pe', 'sk', 'sask', 'ab', 'alta', 'nl', 'nfld']
+/** A province written short, by its full name */
+const CA_ABBR: Record<string, string> = {
+  ont: 'ontario', on: 'ontario', qc: 'quebec', que: 'quebec', pq: 'quebec', ns: 'nova scotia', nb: 'new brunswick',
+  mb: 'manitoba', man: 'manitoba', bc: 'british columbia', pei: 'prince edward island', pe: 'prince edward island',
+  sk: 'saskatchewan', sask: 'saskatchewan', ab: 'alberta', alta: 'alberta', nl: 'newfoundland', nfld: 'newfoundland',
+}
 
 const COUNTRY_ALIASES: Record<string, string> = {
   usa: 'United States',
@@ -66,6 +78,7 @@ const COUNTRY_ALIASES: Record<string, string> = {
   italia: 'Italy',
   spain: 'Spain',
   españa: 'Spain',
+  espana: 'Spain',
   mexico: 'Mexico',
   méxico: 'Mexico',
   poland: 'Poland',
@@ -105,9 +118,9 @@ export function inferCountry(name: string): string | undefined {
     if (i === parts.length - 1 && lastWord !== p && COUNTRY_ALIASES[lastWord] && lastWord.length > 3) return COUNTRY_ALIASES[lastWord]
     // Only trust abbreviations in the last two positions ("Ont", "MI")
     if (i >= parts.length - 2) {
-      if (CA_ABBR.includes(p)) return 'Canada'
+      if (CA_ABBR[p]) return 'Canada'
       if (US_ABBR.includes(p) && parts.length > 1) return 'United States'
-      if (US_LONG_ABBR.includes(p) && parts.length > 1) return 'United States'
+      if (US_LONG_ABBR[p] && parts.length > 1) return 'United States'
     }
   }
   return undefined
@@ -156,6 +169,55 @@ export function sameLocality(a: string, b: string): boolean {
   const pb = comparableParts(b)
   const [small, large] = pa.length <= pb.length ? [pa, new Set(pb)] : [pb, new Set(pa)]
   return small.every((p) => large.has(p))
+}
+
+/** A state or province by another name: written short, or as it was called earlier. US_ABBR and US_STATES are in the same order. */
+const REGION_NAMES: Record<string, string> = {
+  ...Object.fromEntries(US_ABBR.map((a, i) => [a, US_STATES[i]])),
+  ...US_LONG_ABBR,
+  ...CA_ABBR,
+  'upper canada': 'ontario', 'canada west': 'ontario', 'lower canada': 'quebec', 'canada east': 'quebec',
+  'newfoundland and labrador': 'newfoundland',
+}
+const STATES = new Set([...US_STATES, ...CA_PROVINCES].map(fold))
+
+/**
+ * What a place name says after its town, in a form two spellings can be compared in, with the country left
+ * out: "Norfolk, Norfolk City, VA" gives ['norfolk city', 'virginia'], and "Norfolk, USA" gives nothing.
+ * The last of them is the region the name puts its town in.
+ */
+export function regionsOf(name: string): string[] {
+  return splitPlace(name)
+    .slice(1)
+    .map((p) => p.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f.]/g, '').trim())
+    .filter((p) => !COUNTRY_ALIASES[p])
+    .map((p) => fold(REGION_NAMES[p] ?? p))
+    .filter(Boolean)
+}
+
+/** Whether two regions can be one: the same, or one a single word written short or with letters dropped ("lincs", "massachusets") */
+function sameRegion(a: string, b: string): boolean {
+  if (a === b) return true
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a]
+  if (short.length < 3 || short[0] !== long[0] || a.includes(' ') || b.includes(' ')) return false
+  let i = 0
+  for (const ch of long) if (ch === short[i]) i++
+  return i === short.length
+}
+
+/**
+ * Whether two names with the same `placeKey` can be one town, from the `regionsOf` each. Towns of one name
+ * are told apart by the region each name ends in. A county on the way there does not count, being the part
+ * most often misspelled or left out.
+ */
+export function sameTown(a: readonly string[], b: readonly string[]): boolean {
+  const [ra, rb] = [a.at(-1), b.at(-1)]
+  if (!ra || !rb) return false
+  if (sameRegion(ra, rb)) return true
+  // Two states are two towns, even where a county in one is named after the other ("Dover, Delaware, Ohio")
+  if (STATES.has(ra) && STATES.has(rb)) return false
+  // One name may stop a level short of the other: "Springfield, Sangamon" and "Springfield, Sangamon, Illinois"
+  return a.includes(rb) || b.includes(ra)
 }
 
 /**

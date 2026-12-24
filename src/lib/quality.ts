@@ -1,11 +1,13 @@
-import type { Person, TreeData } from './model'
+import type { GDate, Person, Place, TreeData } from './model'
+import { regionsOf, sameTown } from './places'
 import { earliest, latest } from './rmdate'
 import {
-  ageAtDeath,
+  ancestorsOf,
   birthDate,
   birthOf,
   birthYear,
   childrenOf,
+  datedAfterDeath,
   deathDate,
   deathOf,
   isLikelyLiving,
@@ -55,8 +57,8 @@ export const RULES: Record<RuleId, { label: string; severity: Severity; hint: st
   'born-after-mother-death': { label: 'Born after mother died', severity: 'critical', hint: 'A child is born after the mother’s death date.' },
   'born-long-after-father-death': { label: 'Born long after father died', severity: 'critical', hint: 'A child is born more than 10 months after the father’s death.' },
   'married-too-young': { label: 'Married very young', severity: 'warning', hint: 'Marriage before age 14.' },
-  'event-after-death': { label: 'Event after death', severity: 'warning', hint: 'A life event (not burial or probate) is dated after death.' },
-  'possible-duplicate': { label: 'Possible duplicate', severity: 'warning', hint: 'Same name and similar birth year as another person.' },
+  'event-after-death': { label: 'Event after death', severity: 'warning', hint: 'A life event (not a burial, probate or LDS ordinance) is dated after death.' },
+  'possible-duplicate': { label: 'Possible duplicate', severity: 'warning', hint: 'Same name as another person, with nothing in the tree to tell them apart.' },
   'no-birth': { label: 'No birth date', severity: 'info', hint: 'No birth or baptism date recorded.' },
   'no-sources': { label: 'Unsourced', severity: 'info', hint: 'No citations attached to the person or their events.' },
   'no-parents': { label: 'End of line', severity: 'info', hint: 'No parents recorded, a research opportunity.' },
@@ -89,7 +91,34 @@ export function openSummary(c: { toFix: number; suggestions: number }) {
   return `${c.toFix.toLocaleString()} to fix · ${c.suggestions.toLocaleString()} suggestion${c.suggestions === 1 ? '' : 's'}`
 }
 
-const LIFE_AFTER_DEATH_OK = new Set(['Burial', 'Probate', 'Cremation', 'Obituary', 'Will', 'Memorial'])
+const SUFFIX_WORDS: Record<string, string> = { senior: 'sr', junior: 'jr', '1st': 'i', '2nd': 'ii', '3rd': 'iii', '4th': 'iv', '5th': 'v' }
+/** A name suffix in one spelling, so "Jr." and "Junior" are the same and "Sr" and "Jr" are not */
+function normSuffix(p: Person) {
+  const s = p.suffix.toLowerCase().replace(/[^a-z0-9]/g, '')
+  return SUFFIX_WORDS[s] ?? s
+}
+
+/** Whether two dates are more than two calendar years apart, whatever an imprecise one ("bef 1900") could mean */
+function yearsApart(x?: GDate, y?: GDate) {
+  const after = (p?: GDate, q?: GDate) => {
+    const [from, to] = [earliest(p), latest(q)]
+    // `latest` is where the period ends, so the year it falls in is the one before a whole number
+    return from !== undefined && to !== undefined && Math.floor(from) - (Math.ceil(to) - 1) > 2
+  }
+  return after(x, y) || after(y, x)
+}
+
+/**
+ * Whether the tree itself shows two people of one name to be different people: suffixes that differ
+ * (Sr and Jr), births or deaths more than two years apart, or one descended from the other within
+ * three generations, as a father and the son named after him are.
+ */
+function toldApart(t: TreeData, a: Person, c: Person) {
+  const [sa, sc] = [normSuffix(a), normSuffix(c)]
+  if (sa && sc && sa !== sc) return true
+  if (yearsApart(birthDate(t, a), birthDate(t, c)) || yearsApart(deathDate(t, a), deathDate(t, c))) return true
+  return ancestorsOf(t, a.id, 3).has(c.id) || ancestorsOf(t, c.id, 3).has(a.id)
+}
 
 function normName(p: Person) {
   return `${p.given} ${p.surname}`
@@ -152,7 +181,8 @@ export function analyzeQuality(t: TreeData, now = new Date().getFullYear()): Iss
     if (dL !== undefined) {
       for (const eid of p.eventIds) {
         const e = t.events[eid]
-        if (LIFE_AFTER_DEATH_OK.has(e.type) || e.type === 'Death') continue
+        // A will is written in life, but is often entered under the date it was proved
+        if (datedAfterDeath(e.type) || /\bwill\b/i.test(e.type)) continue
         const eE = earliest(e.date)
         if (eE !== undefined && eE > dL + 0.1)
           add('event-after-death', p, `${e.type} ${e.date.display} after death ${d!.display}`, `:${eid}`)
@@ -170,7 +200,7 @@ export function analyzeQuality(t: TreeData, now = new Date().getFullYear()): Iss
       if (ev && ev.date.modifier === 'text' && ev.date.raw) add('text-date', p, `${ev.type}: “${ev.date.display}”`, `:${ev.id}`)
   }
 
-  // Possible duplicates: same normalized name, birth years within 2 (or both unknown with same parents absent)
+  // Possible duplicates: same normalized name, and nothing in the tree that tells the two apart
   const byName = new Map<string, Person[]>()
   for (const p of Object.values(t.people)) {
     const k = normName(p)
@@ -182,10 +212,8 @@ export function analyzeQuality(t: TreeData, now = new Date().getFullYear()): Iss
     for (let i = 0; i < group.length; i++)
       for (let j = i + 1; j < group.length; j++) {
         const [a, c] = [group[i], group[j]]
-        const ya = birthYear(t, a)
+        if (toldApart(t, a, c)) continue
         const yc = birthYear(t, c)
-        if (ya !== undefined && yc !== undefined && Math.abs(ya - yc) > 2) continue
-        if (ya === undefined && yc === undefined && (ageAtDeath(t, a) ?? -1) !== (ageAtDeath(t, c) ?? -1)) continue
         add('possible-duplicate', a, `Matches #${c.id} ${c.fullName}${yc ? ` (b. ${yc})` : ''}`, `:${c.id}`, c)
       }
   }
@@ -200,14 +228,25 @@ export interface PlaceVariantGroup {
 export function placeVariants(t: TreeData): PlaceVariantGroup[] {
   const uses = new Map<number, number>()
   for (const e of Object.values(t.events)) if (e.placeId) uses.set(e.placeId, (uses.get(e.placeId) ?? 0) + 1)
-  const groups = new Map<string, PlaceVariantGroup>()
-  for (const pl of Object.values(t.places)) {
-    if (!pl.key) continue
-    const g = groups.get(pl.key) ?? { key: pl.key, names: [] }
-    g.names.push({ placeId: pl.id, name: pl.name, uses: uses.get(pl.id) ?? 0 })
-    groups.set(pl.key, g)
+  const byKey = new Map<string, Place[]>()
+  for (const pl of Object.values(t.places)) if (pl.key) byKey.set(pl.key, [...(byKey.get(pl.key) ?? []), pl])
+  const groups: PlaceVariantGroup[] = []
+  for (const [key, places] of byKey) {
+    if (places.length < 2) continue
+    // A key is only the first part and the country, so Norfolk, Virginia and Norfolk, Nebraska share one.
+    // Each name joins the names it can be the same town as, which may bring two sets of them together.
+    let towns: { place: Place; regions: string[] }[][] = []
+    for (const place of places) {
+      const regions = regionsOf(place.name)
+      if (!regions.length) continue
+      const same = towns.filter((town) => town.some((o) => sameTown(o.regions, regions)))
+      towns = [...towns.filter((town) => !same.includes(town)), [...same.flat(), { place, regions }]]
+    }
+    // A name that says no region ("Norfolk, USA") is a spelling of the one town there is, and of neither when there are two
+    const sets = towns.length > 1 ? towns.map((town) => town.map((o) => o.place)) : [places]
+    sets.forEach((set, i) => groups.push({ key: `${key}#${i}`, names: set.map((pl) => ({ placeId: pl.id, name: pl.name, uses: uses.get(pl.id) ?? 0 })) }))
   }
-  return [...groups.values()]
+  return groups
     .filter((g) => new Set(g.names.map((n) => n.name.toLowerCase())).size > 1)
     .map((g) => ({ ...g, names: g.names.sort((a, b) => b.uses - a.uses) }))
     .sort((a, b) => b.names.length - a.names.length)
