@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import initSqlJs from 'sql.js'
 import { importRootsMagic } from '../rmimport'
+import { withoutPrivate } from '../privacy'
 import { HOUSEHOLD, SCHEMA } from './schema'
 
 describe('importRootsMagic', async () => {
@@ -38,6 +39,80 @@ describe('importRootsMagic', async () => {
   it('keeps how a child is tied to parents who are not theirs by birth', () => {
     expect(t.families[1].ties).toEqual({ 5: { father: 'adopted', mother: 'adopted' } })
     expect(t.families[2].ties).toEqual({ 3: { father: 'step', mother: undefined } })
+  })
+  it('reads what the owner marked private, and keeps a private alternate name apart', () => {
+    expect(t.events[8]).toMatchObject({ type: 'Divorce', private: true })
+    expect(t.events[1].private).toBeUndefined()
+    expect(t.people[2]).toMatchObject({ altNames: ['Ruth Moss'], privateNames: ['Ru Lee'] })
+  })
+  it('keeps a disproven fact out of everything that is counted', () => {
+    expect(t.events[9]).toBeUndefined()
+    expect(t.disproven![9]).toMatchObject({ type: 'Birth', proof: 'disproven', citationIds: [1] })
+    // It was marked primary, but it is not Ivan's birth
+    expect(t.people[1].birthEventId).toBe(1)
+    expect(t.people[1].eventIds).not.toContain(9)
+    // Its picture stays with Ivan
+    expect(t.media[6]).toMatchObject({ personIds: [1], links: [{ type: 'event', eventId: 9 }] })
+    expect(t.events[10].proof).toBe('disputed')
+    expect(t.events[11].proof).toBe('proven')
+  })
+  it('opens a file whose tables lack the newer columns', async () => {
+    const SQL = await initSqlJs()
+    const old = new SQL.Database()
+    old.exec(SCHEMA)
+    old.exec('DROP TABLE URLTable; DROP TABLE ConfigTable;')
+    const o = importRootsMagic(old, 'old.rmbackup', (p, f) => `${p}|${f}`)
+    expect(Object.keys(o.people)).toHaveLength(3)
+    expect(o.events[1].private).toBeUndefined()
+    expect(o.disproven).toEqual({})
+    expect(o.rootPersonId).toBe(1)
+  })
+  it('marks what came with a private name or a private disproven fact, so a pack can leave it out', async () => {
+    const SQL = await initSqlJs()
+    const more = new SQL.Database()
+    more.exec(SCHEMA)
+    more.exec(HOUSEHOLD)
+    // The private name "Ru Lee" is cited, and a divorce that is both private and disproven has a picture and a
+    // place of its own. Every piece of text on a private row then carries one word.
+    more.exec(`
+      INSERT INTO CitationLinkTable VALUES (5,2,7,7);
+      INSERT INTO PlaceTable VALUES (4,0,'Reno, Nevada',0);
+      INSERT INTO EventTable VALUES (12,6,0,2,4,0,'D.+19210000..+00000000..',0,'','',1,2);
+      INSERT INTO MultimediaTable VALUES (7,'?\\Users\\x\\media','rumour.jpg','','','');
+      INSERT INTO MediaLinkTable VALUES (7,7,2,12,0);
+      UPDATE NameTable SET Surname = 'Hushed', Nickname = 'hushed' WHERE NameID = 7;
+      UPDATE EventTable SET Details = 'hushed details', Note = 'hushed note' WHERE EventID IN (8, 12);
+      UPDATE PlaceTable SET Name = 'Hushed, Nevada' WHERE PlaceID = 4;
+      UPDATE SourceTable SET Name = 'Hushed decree', Fields = '<Root><Fields><Field><Name>Author</Name><Value>Hushed court</Value></Field></Fields></Root>' WHERE SourceID = 2;
+      UPDATE CitationTable SET CitationName = 'hushed, p. 1', Fields = '<Root><Fields><Field><Name>Page</Name><Value>hushed page</Value></Field></Fields></Root>' WHERE CitationID = 2;
+      INSERT INTO URLTable VALUES (3,4,2,0,'hushed record','https://example.org/hushed');
+      UPDATE MultimediaTable SET MediaFile = 'hushed' || MediaID || '.jpg', Caption = 'hushed caption', Description = 'hushed description' WHERE MediaID IN (5, 7);
+      UPDATE PersonTable SET Note = 'Kind to all. {hushed aside}' WHERE PersonID = 2;
+    `)
+    const m = importRootsMagic(more, 'more.rmbackup', (p, f) => `${p}|${f}`)
+    expect(m.people[2]).toMatchObject({ citationIds: [1, 2], privateCitationIds: [2] })
+    expect(m.media[7].links).toEqual([{ type: 'event', eventId: 12 }])
+    expect(JSON.stringify(m).match(/hushed/gi)!.length).toBeGreaterThan(12)
+    const pub = withoutPrivate(m)
+    expect(pub.people[2].citationIds).toEqual([1])
+    expect(pub.citations[2]).toBeUndefined()
+    expect(pub.media[7]).toBeUndefined()
+    expect(pub.media[6]).toBeDefined()
+    // Whatever the importer keeps from a private row, now or later, none of it is in what a pack is made from
+    expect(JSON.stringify(pub)).not.toMatch(/hushed/i)
+  })
+  it('refuses a database that is not a RootsMagic one', async () => {
+    const SQL = await initSqlJs()
+    const other = new SQL.Database()
+    other.exec('CREATE TABLE Notes (id INTEGER PRIMARY KEY, body TEXT)')
+    expect(() => importRootsMagic(other, 'notes.db', (p, f) => `${p}|${f}`)).toThrow('not a RootsMagic database')
+  })
+  it('refuses a database from RootsMagic 7 or earlier, which has no table of citation links', async () => {
+    const SQL = await initSqlJs()
+    const seven = new SQL.Database()
+    seven.exec(SCHEMA)
+    seven.exec('DROP TABLE CitationLinkTable')
+    expect(() => importRootsMagic(seven, 'old.rmgc', (p, f) => `${p}|${f}`)).toThrow('RootsMagic 7 or earlier')
   })
   it('cleans place names and infers countries', () => {
     expect(t.places[1]).toMatchObject({ name: 'Ottawa, Carleton, Ontario, Canada', country: 'Canada' })

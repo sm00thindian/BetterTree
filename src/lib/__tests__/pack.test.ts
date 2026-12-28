@@ -36,6 +36,35 @@ describe('encrypted packs', () => {
     expect(Array.from(await decrypt(key, files['testid/m/1.bin']))).toEqual([0xff, 0xd8, 1, 2, 3])
   }, 20000)
 
+  it('leaves what is marked private out of a pack unless the owner includes it', async () => {
+    const b = new TreeBuilder()
+    b.person(1, 'Opal', 'Secretname', 'F', yearDate(1900))
+    const divorce = b.event(1, 'Divorce', yearDate(1930))
+    b.t.events[divorce].private = true
+    b.t.people[1].privateNames = ['Opal Hidden']
+    b.t.people[1].note = 'A teacher. {Never to be told.}'
+    b.t.media[1] = { id: 1, file: 'decree.jpg', blobKey: 'ABC', thumbKey: 't_ABC', kind: 'image', caption: '', description: '', personIds: [1], links: [{ type: 'event', eventId: divorce }], category: 'record' }
+    const blobs: Record<string, Blob> = { ABC: new Blob([new Uint8Array([0xff, 0xd8, 1])]), t_ABC: new Blob([new Uint8Array([0xff, 0xd8, 9])]) }
+    const unpack = async (includePrivate?: boolean) => {
+      const zip = await createPack({ id: 'testid', tree: b.t, passphrase: 'maple river tuesday lantern', getBlob: async (k) => blobs[k], includePrivate })
+      const files = unzipSync(new Uint8Array(await zip.arrayBuffer()))
+      const m = JSON.parse(strFromU8(files['testid/manifest.json'])) as PackManifest
+      const key = await deriveKey('maple river tuesday lantern', unb64(m.salt), m.iterations)
+      return { names: Object.keys(files).sort(), tree: JSON.parse(strFromU8(gunzipSync(await decrypt(key, files['testid/tree.bin'])))) }
+    }
+    const pub = await unpack()
+    expect(Object.values<{ type: string }>(pub.tree.events).map((e) => e.type)).toEqual(['Birth'])
+    expect(pub.tree.people[1]).toMatchObject({ note: 'A teacher.', mediaIds: [] })
+    expect(pub.tree.people[1].privateNames).toBeUndefined()
+    // The picture of the private fact is not in the pack at all, not even encrypted
+    expect(pub.names).toEqual(['testid/manifest.json', 'testid/tree.bin'])
+
+    const all = await unpack(true)
+    expect(Object.values<{ type: string }>(all.tree.events).map((e) => e.type)).toEqual(['Birth', 'Divorce'])
+    expect(all.tree.people[1]).toMatchObject({ note: 'A teacher. {Never to be told.}', privateNames: ['Opal Hidden'] })
+    expect(all.names).toEqual(['testid/m/1.bin', 'testid/manifest.json', 'testid/t/1.bin', 'testid/tree.bin'])
+  }, 20000)
+
   const PASS = 'maple river tuesday lantern'
   const JPEG = [0xff, 0xd8, 1, 2, 3]
   const THUMB = [0xff, 0xd8, 9]

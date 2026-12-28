@@ -39,7 +39,8 @@ INSERT INTO ConfigTable VALUES (1,1,'<Root><RootPerson>3</RootPerson></Root>');
 `
 
 // Rows only the importer's own test loads on top of SCHEMA: a stepfather and an adopted child, a temple,
-// a burial with only its cemetery filled in, and a picture filed under the cemetery.
+// a burial with only its cemetery filled in, and a picture filed under the cemetery. Then the columns SCHEMA
+// leaves out, as a file from an older RootsMagic would: a private fact and name, and facts with a proof mark.
 export const HOUSEHOLD = `
 INSERT INTO PersonTable VALUES (4,0,0,''),(5,1,0,'');
 INSERT INTO NameTable VALUES (5,4,'Hale','Owen','','','',1),(6,5,'Moss','Nell','','','',1);
@@ -50,4 +51,22 @@ INSERT INTO FactTypeTable VALUES (5,'Endowment (LDS)');
 INSERT INTO EventTable VALUES (6,5,0,1,3,0,'D.+19500000..+00000000..',0,'',''),(7,4,0,2,0,2,'.',1,'','');
 INSERT INTO MultimediaTable VALUES (4,'?\\Users\\x\\media','stone.jpg','','','');
 INSERT INTO MediaLinkTable VALUES (4,4,14,2,0);
+
+ALTER TABLE EventTable ADD COLUMN IsPrivate INTEGER DEFAULT 0;
+ALTER TABLE EventTable ADD COLUMN Proof INTEGER DEFAULT 0;
+ALTER TABLE NameTable ADD COLUMN IsPrivate INTEGER DEFAULT 0;
+INSERT INTO FactTypeTable VALUES (6,'Divorce'),(7,'Residence');
+INSERT INTO NameTable VALUES (7,2,'Lee','Ru','','','',0,1);
+-- 8: a private fact with a private aside in its note. 9: a second, disproven birth for Ivan, cited and pictured.
+-- 10 and 11: a disputed and a proven residence.
+INSERT INTO EventTable VALUES
+  (8,6,0,2,1,0,'D.+19200000..+00000000..',0,'','Granted. {Not to be repeated.} Filed in Ottawa.',1,0),
+  (9,1,0,1,1,0,'D.+18790214..+00000000..',1,'','',0,2),
+  (10,7,0,1,1,0,'D.+19000000..+00000000..',0,'','',0,3),
+  (11,7,0,1,1,0,'D.+19010000..+00000000..',0,'','',0,1);
+INSERT INTO SourceTable VALUES (2,'Divorce decree','');
+INSERT INTO CitationTable VALUES (2,2,'Decree, p. 1','');
+INSERT INTO CitationLinkTable VALUES (3,2,2,8),(4,1,2,9);
+INSERT INTO MultimediaTable VALUES (5,'?\\Users\\x\\media','decree.jpg','','',''),(6,'?\\Users\\x\\media','wrongbirth.jpg','','','');
+INSERT INTO MediaLinkTable VALUES (5,5,2,8,0),(6,6,2,9,0);
 `

@@ -228,10 +228,10 @@ export const DATE_RULES = 2
  * date rule changed gets it too. A tree already read with these rules is left alone, and so are free-text
  * dates: their stored text has lost the leading "T".
  */
-export function reparseDates(t: Pick<TreeData, 'events' | 'media' | 'dateRules'>) {
+export function reparseDates(t: Pick<TreeData, 'events' | 'disproven' | 'media' | 'dateRules'>) {
   if (t.dateRules === DATE_RULES) return
   const again = (d: GDate) => (ENCODED.test(d.raw) ? parseEncoded(d.raw) : d)
-  for (const e of Object.values(t.events)) e.date = again(e.date)
+  for (const e of [...Object.values(t.events), ...Object.values(t.disproven ?? {})]) e.date = again(e.date)
   for (const m of Object.values(t.media)) if (m.date) m.date = again(m.date)
   t.dateRules = DATE_RULES
 }

@@ -1,5 +1,6 @@
 import { gunzipSync, gzipSync, strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate'
 import type { TreeData } from './model'
+import { withoutPrivate } from './privacy'
 
 // Encrypted, shareable tree packs for a static site.
 //
@@ -79,13 +80,15 @@ export interface PackInput {
    * which makes a pack small enough to send as a file; `none` leaves media out.
    */
   media?: PackMedia
+  /** Keep what the owner marked private in RootsMagic. Left out unless asked for. */
+  includePrivate?: boolean
   onProgress?: (msg: string, pct: number) => void
 }
 
 export type PackMedia = 'full' | 'previews' | 'none'
 
 /** Build an encrypted pack and return it as a zip the site owner can deploy. */
-export async function createPack({ id, tree, passphrase, getBlob, media: mode = 'full', onProgress }: PackInput): Promise<Blob> {
+export async function createPack({ id, tree, passphrase, getBlob, media: mode = 'full', includePrivate = false, onProgress }: PackInput): Promise<Blob> {
   const salt = crypto.getRandomValues(new Uint8Array(16))
   onProgress?.('Deriving key', 2)
   const key = await deriveKey(passphrase, salt)
@@ -95,7 +98,7 @@ export async function createPack({ id, tree, passphrase, getBlob, media: mode = 
   }
 
   // Re-key media to opaque sequential names so file names reveal nothing
-  const copy: TreeData = structuredClone(tree)
+  const copy: TreeData = includePrivate ? structuredClone(tree) : withoutPrivate(tree)
   copy.id = id
   const media = Object.values(copy.media)
   let n = 0

@@ -6,6 +6,8 @@ import { useLoadedTree, useMediaUrl } from '../state/TreeContext'
 import type { Person, TreeData, TreeEvent } from '../lib/model'
 import { occupationTitle } from '../lib/text'
 import { birthDate, childrenOf, deathDate, fatherOf, isLikelyLiving, lifespanLabel, motherOf, spousesOf } from '../lib/tree'
+import { hasPrivate, withoutPrivate } from '../lib/privacy'
+import { PrivateNotKnown } from '../components/PrivateNotKnown'
 import { Button, PageHeader, Segmented, primaryImageKey, Select } from '../components/ui'
 import { Logo } from '../components/Logo'
 
@@ -82,7 +84,11 @@ function narrative(t: TreeData, p: Person, name: (p?: Person) => string): string
 
 export function BookPage() {
   const { id } = useParams()
-  const { tree, homeId, displayName } = useLoadedTree()
+  const { tree: full, homeId, displayName } = useLoadedTree()
+  // A book is made to be handed on, so what the owner marked private in RootsMagic stays out unless they ask for it
+  const [withPrivate, setWithPrivate] = useState(false)
+  const anyPrivate = useMemo(() => hasPrivate(full), [full])
+  const tree = useMemo(() => (anyPrivate && !withPrivate ? withoutPrivate(full) : full), [full, anyPrivate, withPrivate])
   const subjectId = id && tree.people[Number(id)] ? Number(id) : homeId!
   const [gens, setGens] = useState(4)
   const [living, setLiving] = useState<'exclude' | 'include'>('exclude')
@@ -109,6 +115,7 @@ export function BookPage() {
             </Button>
           }
         />
+        <PrivateNotKnown what="book printed" className="mb-4" />
         <div className="card mb-6 flex flex-wrap items-center gap-4 p-4 text-sm">
           <label className="flex items-center gap-2 text-muted">
             Generations
@@ -134,6 +141,11 @@ export function BookPage() {
           <label className="flex items-center gap-2 text-muted">
             <input type="checkbox" checked={sources} onChange={(e) => setSources(e.target.checked)} className="accent-[var(--accent)]" /> Sources
           </label>
+          {anyPrivate && (
+            <label className="flex items-center gap-2 text-muted">
+              <input type="checkbox" checked={withPrivate} onChange={(e) => setWithPrivate(e.target.checked)} className="accent-[var(--accent)]" /> Private facts and notes
+            </label>
+          )}
           <span className="text-muted">{visible.length} people · about {Math.ceil(visible.length / 2) + 2} pages</span>
         </div>
       </div>

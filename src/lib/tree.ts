@@ -115,6 +115,25 @@ export function siblingsOf(t: TreeData, pid: number): Person[] {
   return out
 }
 
+/** The fact type that fills each of a person's vital-event slots */
+export const VITAL_SLOT = { Birth: 'birthEventId', Death: 'deathEventId', Burial: 'burialEventId' } as const
+
+/**
+ * Every fact in the tree, the disproven ones with the rest. For showing, cleaning or removing facts only:
+ * nothing is worked out from a disproven fact, so anything derived reads `events`.
+ */
+export const allFacts = (t: Pick<TreeData, 'events' | 'disproven'>): TreeEvent[] => [...Object.values(t.events), ...Object.values(t.disproven ?? {})]
+/** A fact by its id, disproven or not */
+export const factOf = (t: Pick<TreeData, 'events' | 'disproven'>, id: number): TreeEvent | undefined => t.events[id] ?? t.disproven?.[id]
+
+/** The father and mother of a family, whichever of them it has */
+export function coupleOf(t: TreeData, familyId: number): number[] {
+  const f = t.families[familyId]
+  return [f?.fatherId, f?.motherId].filter((id) => id !== undefined)
+}
+/** The people a fact belongs to: its person, or the couple of a family fact */
+export const factOwnerIds = (t: TreeData, e: TreeEvent): number[] => (e.ownerType === 'person' ? [e.ownerId] : coupleOf(t, e.ownerId))
+
 export const birthOf = (t: TreeData, p: Person): TreeEvent | undefined =>
   p.birthEventId !== undefined ? t.events[p.birthEventId] : undefined
 export const deathOf = (t: TreeData, p: Person): TreeEvent | undefined =>
@@ -343,7 +362,7 @@ export function searchPeople(t: TreeData, query: string, limit = 20): Person[] {
   const terms = q.split(/\s+/)
   const scored: { p: Person; score: number }[] = []
   for (const p of Object.values(t.people)) {
-    const hay = `${p.fullName} ${p.altNames.join(' ')} ${p.nickname} ${birthYear(t, p) ?? ''}`
+    const hay = `${p.fullName} ${[...p.altNames, ...(p.privateNames ?? [])].join(' ')} ${p.nickname} ${birthYear(t, p) ?? ''}`
       .toLowerCase()
       .normalize('NFD')
       .replace(/[̀-ͯ]/g, '')

@@ -45,9 +45,10 @@ describe('parseRMDate', () => {
   it('reads stored dates again from their RootsMagic text', () => {
     const stale = { ...parseRMDate('DS+19000000..+19100000..'), modifier: 'after' as const, display: 'after 1900', year2: undefined }
     const text = parseRMDate('TThursday 5 May 1808')
-    const t = { events: { 1: { date: stale }, 2: { date: text } }, media: { 1: { date: { ...stale } }, 2: {} } }
+    const t = { events: { 1: { date: stale }, 2: { date: text } }, disproven: { 3: { date: { ...stale } } }, media: { 1: { date: { ...stale } }, 2: {} } }
     reparseDates(t as unknown as Parameters<typeof reparseDates>[0])
     expect(t.events[1].date).toMatchObject({ modifier: 'from', year2: 1910, display: 'from 1900 to 1910' })
+    expect(t.disproven[3].date).toMatchObject({ modifier: 'from', year2: 1910 })
     expect(t.media[1].date).toMatchObject({ modifier: 'from', year2: 1910 })
     expect(t.events[2].date).toBe(text)
     // Once read with the current rules, a tree is not read again
