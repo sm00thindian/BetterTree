@@ -1,6 +1,7 @@
 import { gunzipSync, gzipSync, strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate'
 import type { TreeData } from './model'
 import { withoutPrivate } from './privacy'
+import { loadTree, type TreeMeta } from './storage'
 
 // Encrypted, shareable tree packs for a static site.
 //
@@ -168,7 +169,22 @@ export function sameFamilyTree(a: TreeData, b: TreeData) {
   const ra = root(a)
   const rb = root(b)
   if (!ra || !rb || a.rootPersonId !== b.rootPersonId) return false
-  return ra.surname === rb.surname && ra.given === rb.given && ra.sex === rb.sex
+  if (ra.surname !== rb.surname || ra.given !== rb.given || ra.sex !== rb.sex) return false
+  // Two files begun with the same person are not one tree. In copies of one tree, a person's number names the
+  // same person, so most of the smaller copy's people are in the other under the same name.
+  const [fewer, more] = Object.keys(a.people).length <= Object.keys(b.people).length ? [a, b] : [b, a]
+  const all = Object.values(fewer.people)
+  const same = all.filter((p) => more.people[p.id]?.given === p.given && more.people[p.id]?.surname === p.surname).length
+  return same >= all.length * 0.8
+}
+
+/** The latest of these stored trees that is an earlier copy of the tree, if any is. Each is read whole, so pass only the ones that could be. */
+export async function earlierCopy(tree: TreeData, among: TreeMeta[]): Promise<TreeMeta | undefined> {
+  for (const m of among.toSorted((a, b) => b.importedAt.localeCompare(a.importedAt))) {
+    const copy = await loadTree(m.id)
+    if (copy && sameFamilyTree(copy, tree)) return m
+  }
+  return undefined
 }
 
 /** Try the passphrase against every published tree; return the one it opens, with the ids published now. */

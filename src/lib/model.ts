@@ -23,6 +23,8 @@ export interface GDate {
   year?: number
   month?: number
   day?: number
+  /** For a quarter date ("Q2 1845"), which quarter: such a date names no month */
+  quarter?: number
   /** Second date for ranges ("between X and Y") */
   year2?: number
   modifier: DateModifier
@@ -42,6 +44,10 @@ export interface Person {
   nickname: string
   fullName: string
   altNames: string[]
+  /** What kind of name an alternate name is, where RootsMagic says: "married name", "nickname"… Keyed by the name, and only for `altNames`. */
+  altNameKinds?: Record<string, string>
+  /** Web links the owner keeps with the person in RootsMagic */
+  urls?: WebLink[]
   /** Alternate names marked private in RootsMagic: shown to the owner, and left out of a pack unless they choose to include them */
   privateNames?: string[]
   /** The citations of those names. Each is in `citationIds` too, and is taken out of a pack with the names. */
@@ -134,6 +140,16 @@ export interface Place {
   geo?: PlaceGeo | null
   /** Latitude and longitude the owner gave the place in RootsMagic. It is shown there whatever a lookup finds (`coords` in TreeContext). */
   coords?: [number, number]
+  /** Web links the owner keeps with the place in RootsMagic */
+  urls?: WebLink[]
+}
+
+/** A web link kept in RootsMagic. Only http and https addresses are read. */
+export interface WebLink {
+  name: string
+  url: string
+  /** The place detail (a cemetery, church or address) a place's link is kept with, when it is not the place's own. Such a link goes out of a pack when only a private fact was at that detail. */
+  site?: string
 }
 
 export interface Source {
@@ -152,17 +168,19 @@ export interface Citation {
   text?: string
   /** The owner's own comments on the citation */
   comments?: string
-  urls: { name: string; url: string }[]
+  urls: WebLink[]
 }
 
 /** What a media item is attached to in RootsMagic, which explains why it exists. An `event` may be a disproven fact. */
 export type MediaLink =
-  | { type: 'person'; personId: number }
+  // `privateName` when the picture is filed under a name of theirs that is marked private: it goes with the name
+  | { type: 'person'; personId: number; privateName?: true }
   | { type: 'family'; familyId: number }
   | { type: 'event'; eventId: number }
   | { type: 'citation'; citationId: number }
   | { type: 'source'; sourceId: number }
-  | { type: 'place'; placeId: number }
+  // `site` when the picture is of a place detail (a cemetery, church or address), filed under the detail's place
+  | { type: 'place'; placeId: number; site?: string }
 
 export interface Media {
   id: number
@@ -198,6 +216,8 @@ export interface TreeData {
   dateRules?: number
   /** Which version of the importer (`IMPORT_RULES` in rmimport.ts) read the backup. Unset on a tree stored before there was one. */
   importRules?: number
+  /** The RootsMagic that wrote the backup: 12 for RootsMagic 12 */
+  rootsMagic?: number
   rootPersonId?: number
   people: Record<number, Person>
   families: Record<number, Family>

@@ -1,5 +1,6 @@
 import type { GDate, Person, Proof, TreeData } from './model'
 import { birthYear, deathYear, factOwners, sharedNames } from './tree'
+import { sortedAs } from './rmdate'
 
 // The tree's facts as flat rows: what the Facts page lists and exports. A
 // RootsMagic "fact" is an event here (`TreeEvent`), owned by a person or by a
@@ -81,7 +82,8 @@ export function factRows(t: TreeData, { type, only, isHidden }: FactFilter): Fac
       date: masked ? '' : e.date.display,
       year: masked ? undefined : e.date.year,
       // Where RootsMagic sorts the fact, when its owner set that apart from the date
-      sortDate: masked ? undefined : sortDate(e.sortDate ?? e.date),
+      // A quarter date names no month, so it is placed as RootsMagic places it: at the start of its quarter
+      sortDate: masked ? undefined : sortDate(e.sortDate ?? sortedAs(e.date)),
       place: masked ? '' : ((e.placeId !== undefined ? t.places[e.placeId]?.name : '') ?? ''),
       site: masked ? '' : (e.site ?? ''),
       details: masked ? '' : e.details,

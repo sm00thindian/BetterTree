@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router'
 import { AlertTriangle, ArrowLeft, ArrowRight, ExternalLink, FileArchive, Globe2, KeyRound, Loader2, Lock, Sparkles, UploadCloud, X } from 'lucide-react'
 import { useTree } from '../state/TreeContext'
 import type { ImportMessage } from '../workers/import.worker'
-import { newTreeId, saveTree } from '../lib/storage'
+import { carryPrefs, newTreeId, saveTree } from '../lib/storage'
 import { NotAPackError, packIdsIn } from '../lib/pack'
 import { formatBytes } from '../lib/text'
 import { installPlatform } from '../lib/install'
@@ -61,6 +61,13 @@ export function ImportPage() {
       } else {
         worker.terminate()
         setProgress({ stage: `Imported ${m.people.toLocaleString()} people`, pct: 100 })
+        // A backup added again takes over what was set up on the latest earlier copy of the same tree: the home
+        // person, the findings reviewed, how pictures were filed. That copy stays until its owner removes it.
+        try {
+          if (m.earlier) carryPrefs(m.earlier, m.id)
+        } catch {
+          // With no room left for what was set up, the new tree still opens
+        }
         await refresh(m.id)
         navigate('/')
       }
@@ -339,7 +346,7 @@ export function ImportPage() {
                 title: 'Explore, then share if you like',
                 text: (
                   <>
-                    Your tree stays in this browser until you remove it, and RootsMagic is never changed. To update it, make a new backup and open that. Sharing with family is optional: you make a passcode-encrypted file, send it, and they open it here.
+                    Your tree stays in this browser until you remove it, and RootsMagic is never changed. To update it, make a new backup and open that: what you set up comes along. Sharing with family is optional: you make a passcode-encrypted file, send it, and they open it here.
                   </>
                 ),
               },

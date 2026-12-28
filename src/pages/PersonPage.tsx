@@ -28,6 +28,7 @@ import {
 import { CATEGORY_LABEL, historyFor } from '../data/history'
 import { researchLinks } from '../lib/external'
 import { CitationText } from '../components/CitationText'
+import { WebLinks } from '../components/WebLinks'
 import { RULES } from '../lib/quality'
 import { surnameSummary, type WikiSummary } from '../lib/wiki'
 import { localHistory, type LocalEvent } from '../lib/localhistory'
@@ -276,7 +277,7 @@ export function PersonPage() {
             <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight md:text-4xl">{p.fullName}</h1>
             <div className="mt-1 text-muted">
               {lifespanLabel(tree, p)}
-              {p.altNames.length > 0 && <span> · also known as {p.altNames.join(', ')}</span>}
+              {p.altNames.length > 0 && <span> · also known as {p.altNames.map((n) => (p.altNameKinds?.[n] ? `${n} (${p.altNameKinds[n]})` : n)).join(', ')}</span>}
               {!!p.privateNames?.length && (
                 <span>
                   {' '}
@@ -555,6 +556,12 @@ export function PersonPage() {
           <SurnameCard key={p.surname} surname={p.surname} />
 
           <Card title="Keep researching" subtitle="Free sites, searched for this person" actions={<Sparkles size={16} className="text-muted" />}>
+            {!!p.urls?.length && (
+              <div className="mb-3 border-b border-line pb-3">
+                <div className="mb-1 text-xs font-medium text-muted">Web links kept in RootsMagic</div>
+                <WebLinks links={p.urls} />
+              </div>
+            )}
             <ul className="space-y-1">
               {researchLinks(tree, p).map((l) => (
                 <li key={l.name}>
@@ -585,11 +592,7 @@ function CitationItem({ citation: c }: { citation: Citation }) {
       {c.page && <div className="line-clamp-2 text-xs text-muted">{c.page}</div>}
       {c.text && <CitationText label="What the record says" text={c.text} />}
       {c.comments && <CitationText label="Comments" text={c.comments} />}
-      {c.urls.slice(0, 2).map((u) => (
-        <a key={u.url} href={u.url} target="_blank" rel="noreferrer" className="mt-0.5 flex items-center gap-1 text-xs text-accent-strong hover:underline">
-          <ExternalLink size={11} /> {u.name || 'Record link'}
-        </a>
-      ))}
+      <WebLinks links={c.urls.slice(0, 2)} unnamed="Record link" />
     </li>
   )
 }

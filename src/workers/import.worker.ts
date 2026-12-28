@@ -4,14 +4,16 @@ import wasmUrl from 'sql.js/dist/sql-wasm-browser.wasm?url'
 import { unzipSync } from 'fflate'
 import SparkMD5 from 'spark-md5'
 import { MEDIA_MIME, importRootsMagic } from '../lib/rmimport'
-import { deleteTree, saveMediaBatch, saveTree } from '../lib/storage'
+import { deleteTree, listTrees, ownBackup, saveMediaBatch, saveTree } from '../lib/storage'
+import { earlierCopy } from '../lib/pack'
 
 // Parses a .rmbackup (zip) or bare .rmtree (SQLite) entirely in the browser,
 // stores the normalized tree and extracted media in IndexedDB, and reports progress.
 
 export type ImportMessage =
   | { type: 'progress'; stage: string; pct: number }
-  | { type: 'done'; people: number; id: string }
+  // `earlier` is the latest copy of this same tree that was already here, when the backup has been added before
+  | { type: 'done'; people: number; id: string; earlier?: string }
   | { type: 'error'; message: string }
 
 const post = (m: ImportMessage) => self.postMessage(m)
@@ -86,7 +88,12 @@ self.onmessage = async (e: MessageEvent<{ file: File; id: string }>) => {
 
     post({ type: 'progress', stage: 'Saving tree', pct: 97 })
     await saveTree(tree, 'local')
-    post({ type: 'done', people: Object.keys(tree.people).length, id })
+    // Looked for here, where the tree is in memory and reading the earlier ones holds nothing up. The tree is
+    // saved by now, so a copy that cannot be read must not fail the import.
+    const earlier = await listTrees()
+      .then((stored) => earlierCopy(tree, stored.filter((m) => ownBackup(m) && m.id !== id)))
+      .catch(() => undefined)
+    post({ type: 'done', people: Object.keys(tree.people).length, id, earlier: earlier?.id })
   } catch (err) {
     // Photos are saved before the tree. Without the tree nothing could remove them, and they would keep using this device's storage.
     await deleteTree(id).catch(() => {})

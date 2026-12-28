@@ -7,9 +7,13 @@ import type { DateModifier, GDate, TreeData } from './model'
 //   "D-+19170000..+19180000.."  between 1917 and 1918
 //   "DS+19000000..+19100000.."  from 1900 to 1910
 //   "D.+17500210/.+00000000.."  10 Feb 1750/51, a double date ("/" at index 11)
+//   "D.-00450000..+00000000.."  45 BC (the sign before the year)
+//   "Q.+17080512..+00000000.."  12da 5mo 1708, a Quaker date: the month is the Quaker month's number
+//   "R.+18450200..+00000000.."  Q2 1845, a quarter date: the month is the quarter's number
 //   "T8 Août 1765"              free text (often French/Spanish records)
 //   "." or ""                   no date
 // The letters are the ones the RootsMagic community worked out (sqlitetoolsforrootsmagic.com, "Date Decoder").
+// The Quaker and quarter forms, and each word below, were checked against a file made in RootsMagic 12.
 
 const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
@@ -34,6 +38,13 @@ const QUALIFIER_CODES: Record<string, DateModifier> = {
   E: 'estimated',
   L: 'calculated',
 }
+
+// The word RootsMagic shows for each modifier. Several read the same way here ("by", "until" and "to" are all
+// "before"), and the date keeps the word its owner chose. "After", "before" and "from" are here although `PREFIX`
+// has them, because a modifier's word comes before a qualifier's: "before 1806", not "say 1806".
+const MODIFIER_WORDS: Record<string, string> = { A: 'after', I: 'since', B: 'before', Y: 'by', U: 'until', T: 'to', F: 'from' }
+// "Say 1806" is a genealogist's reasoned guess, read as "about" and shown as written
+const QUALIFIER_WORDS: Record<string, string> = { S: 'say' }
 
 // How sure the tree's owner is of a date. The word is shown as written; a doubted date is treated as approximate.
 const CONFIDENCE_WORDS: Record<string, string> = {
@@ -114,6 +125,25 @@ export function decodeSortDate(text: string): { year: number; month?: number; da
   return { year, month, day, sort: sortValue(year, month, day)! }
 }
 
+/**
+ * The year, month and day RootsMagic sorts a date by when its owner has not said otherwise: what a stored sort
+ * date is compared with to tell whether it was set by hand. A quarter sorts by its first month.
+ */
+export function sortedAs(d: GDate): { year?: number; month?: number; day?: number } {
+  return { year: d.year, month: d.quarter ? d.quarter * 3 - 2 : d.month, day: d.day }
+}
+
+/**
+ * Whether a stored sort date is RootsMagic's own for the date, and not one its owner set. A Quaker date in the
+ * eleventh or twelfth month of an old-style year is counted here by the next year; RootsMagic has not been seen
+ * to store one, so the year as written is taken for its own as well.
+ */
+export function sortsAsDated(sorted: { year: number; month?: number; day?: number }, d: GDate): boolean {
+  const dated = sortedAs(d)
+  if (sorted.month !== dated.month || sorted.day !== dated.day) return false
+  return sorted.year === dated.year || (sorted.year === Number(/^Q.\+(\d{4})/.exec(d.raw)?.[1]) && dated.year === sorted.year + 1)
+}
+
 export function formatYMD(year?: number, month?: number, day?: number, yearLabel?: string) {
   const parts: string[] = []
   if (day) parts.push(String(day))
@@ -141,15 +171,27 @@ const ENCODED = /^[A-Z].[+-]\d{8}/
 
 function parseEncoded(raw: string): GDate {
   // One half of the string: sign, year, month, day, then "/" for a double date
-  const half = (at: number) => {
+  // (every date gets the same fields in the same order, a quarter's and a plain one's alike: reading a large tree is quicker for it)
+  const half = (at: number): { year?: number; month?: number; day?: number; quarter?: number; text: string } => {
     const y = Number(raw.slice(at + 1, at + 5)) * (raw[at] === '-' ? -1 : 1)
-    const month = Number(raw.slice(at + 5, at + 7)) || undefined
+    const field = Number(raw.slice(at + 5, at + 7)) || undefined
     const day = Number(raw.slice(at + 7, at + 9)) || undefined
-    if (!y) return { month, day, text: formatYMD(undefined, month, day) }
     // A double date stores the old-style year. The year it is counted and sorted by is the next one, as RootsMagic does.
     const double = raw[at + 9] === '/'
-    const year = double ? y + 1 : y
-    return { year, month, day, text: formatYMD(year, month, day, double ? doubleYear(y) : undefined) }
+    const year = !y ? undefined : double ? y + 1 : y
+    const label = !y ? undefined : double ? doubleYear(y) : y < 0 ? `${-y} BC` : String(y)
+    // A quarter names no month
+    if (raw[0] === 'R' && field) return { year, month: undefined, day: undefined, quarter: field, text: [`Q${field}`, label].filter(Boolean).join(' ') }
+    if (raw[0] === 'Q' && field) {
+      // Friends numbered the months. Until 1752 their year began in March, so the fifth month was July, and the
+      // eleventh and twelfth were the January and February that closed it: "11mo 1708" is January 1709, counted
+      // by the later year as a double date is. Shown as written.
+      const oldStyle = year !== undefined && year < 1752
+      const month = oldStyle ? ((field + 1) % 12) + 1 : field
+      const closing = oldStyle && field >= 11 && !double
+      return { year: closing ? year + 1 : year, month, day, quarter: undefined, text: [day && `${day}da`, `${field}mo`, label].filter(Boolean).join(' ') }
+    }
+    return { year, month: field, day, quarter: undefined, text: formatYMD(year, field, day, label) }
   }
   const { text: a, ...first } = half(2)
   const second = raw.length >= 22 ? half(13) : { text: '', year: undefined }
@@ -160,12 +202,13 @@ function parseEncoded(raw: string): GDate {
 
   let display: string
   if (modifier === 'between') {
-    display = year2 ? `${a}–${second.text}` : a
+    display = !year2 ? a : raw[1] === 'O' ? `${a} or ${second.text}` : `${a}–${second.text}`
     if (qual) display = `abt. ${display}`
   } else if (modifier === 'from' && year2) {
     display = `from ${a} to ${second.text}`
   } else {
-    display = PREFIX[modifier] ? `${PREFIX[modifier]} ${a}` : a
+    const word = MODIFIER_WORDS[raw[1]] ?? QUALIFIER_WORDS[raw[12]] ?? PREFIX[modifier]
+    display = word ? `${word} ${a}` : a
   }
   // A doubted date is shown by its own word ("probably 1820") and treated as approximate; "certainly" (6) stays exact
   const confidence = CONFIDENCE_WORDS[raw[12]]
@@ -183,9 +226,19 @@ function parseEncoded(raw: string): GDate {
     ...first,
     year2,
     modifier,
-    sort: modifier === 'between' ? sortYear : sortValue(first.year, first.month, first.day),
+    // A quarter comes in the middle of its three months, as a year alone comes in the middle of the year
+    sort: modifier === 'between' ? sortYear : first.quarter && first.year !== undefined ? first.year + (first.quarter * 3 - 1.5) / 12 : sortValue(first.year, first.month, first.day),
   }
 }
+
+// How a text date says before, after or about, in the languages of the records
+const TEXT_MODIFIERS: [DateModifier, string[]][] = [
+  ['before', ['prior to', 'before', 'bef', 'avant']],
+  ['after', ['after', 'aft', 'après', 'apres']],
+  ['about', ['about', 'abt', 'circa', 'ca', 'vers']],
+]
+// The words of a text date that are read: those, and the ones that only link its parts ("le 8 août 1765", "3 de mayo de 1820")
+const TEXT_DATE_WORDS = new Set([...TEXT_MODIFIERS.flatMap(([, words]) => words.flatMap((w) => w.split(' '))), 'le', 'de', 'del', 'of', 'the', 'on'])
 
 /** Best-effort parse of a free-text date such as "14 Agosto 1923" or "Prior to 1834?". */
 export function parseTextDate(text: string): GDate {
@@ -197,25 +250,28 @@ export function parseTextDate(text: string): GDate {
     return { raw, display: formatYMD(year, month, day), year, month, day, modifier: 'exact', sort: sortValue(year, month, day) }
   }
   const lower = t.toLowerCase()
-  let modifier: DateModifier = 'text'
-  if (/^(prior to|before|bef\.?|avant)\b/.test(lower)) modifier = 'before'
-  else if (/^(after|aft\.?|après)\b/.test(lower)) modifier = 'after'
-  else if (/^(about|abt\.?|circa|ca\.?|vers)\b/.test(lower) || lower.endsWith('?')) modifier = 'about'
+  // The date opens with one of the words, and the word ends there: "ca. 1800", not "calendar 1800"
+  const opens = (word: string) => lower.startsWith(word) && !/\p{L}/u.test(lower[word.length] ?? '')
+  let modifier: DateModifier = TEXT_MODIFIERS.find(([, words]) => words.some(opens))?.[0] ?? (lower.endsWith('?') ? 'about' : 'text')
 
   const tokens = lower.replace(/[,.?]/g, ' ').split(/\s+/).filter(Boolean)
   let year: number | undefined
   let month: number | undefined
   let day: number | undefined
   let lang: GDate['lang']
+  // Words that were not read, as in "Whitsun week 1799": the date is then shown as it was written
+  let unread = false
   for (const tok of tokens) {
     if (/^\d{3,4}$/.test(tok)) year = Number(tok)
     else if (/^\d{1,2}$/.test(tok)) day = Number(tok)
-    else if (month === undefined) {
-      const hit = MONTH_WORDS.find((m) => m.re.test(tok))
+    else {
+      // A word that is read is not a month: "après 1800" is not April
+      if (TEXT_DATE_WORDS.has(tok)) continue
+      const hit = month === undefined ? MONTH_WORDS.find((m) => m.re.test(tok)) : undefined
       if (hit) {
         month = hit.month
         lang = hit.lang
-      }
+      } else unread = true
     }
   }
   if (year === undefined) return { raw, display: t, modifier: 'text' }
@@ -224,7 +280,7 @@ export function parseTextDate(text: string): GDate {
   const base = formatYMD(year, month, day)
   return {
     raw,
-    display: PREFIX[modifier] ? `${PREFIX[modifier]} ${base}` : base,
+    display: unread ? t : PREFIX[modifier] ? `${PREFIX[modifier]} ${base}` : base,
     year,
     month,
     day,
@@ -243,17 +299,21 @@ export function parseRMDate(raw: string | null | undefined): GDate {
 }
 
 /** Raise this when `parseEncoded` reads a date differently, so stored trees are read again. */
-export const DATE_RULES = 2
+export const DATE_RULES = 3
 
 /**
- * Reads every encoded date again from the RootsMagic text it was stored with, so a tree or pack saved before a
- * date rule changed gets it too. A tree already read with these rules is left alone, and so are free-text
- * dates: their stored text has lost the leading "T".
+ * Reads every date again from the text it was stored with, so a tree or pack saved before a date rule changed
+ * gets it too. A tree already read with these rules is left alone. A free-text date's stored text has lost its
+ * leading "T", so it is read as text and never as RootsMagic's code. A sort date that was kept because the date
+ * was read differently then is let go where it is only RootsMagic's own.
  */
 export function reparseDates(t: Pick<TreeData, 'events' | 'disproven' | 'media' | 'dateRules'>) {
   if (t.dateRules === DATE_RULES) return
-  const again = (d: GDate) => (ENCODED.test(d.raw) ? parseEncoded(d.raw) : d)
-  for (const e of [...Object.values(t.events), ...Object.values(t.disproven ?? {})]) e.date = again(e.date)
+  const again = (d: GDate) => (ENCODED.test(d.raw) ? parseEncoded(d.raw) : /[^\s.]/.test(d.raw) ? parseTextDate(d.raw) : d)
+  for (const e of [...Object.values(t.events), ...Object.values(t.disproven ?? {})]) {
+    e.date = again(e.date)
+    if (e.sortDate && sortsAsDated(e.sortDate, e.date)) delete e.sortDate
+  }
   for (const m of Object.values(t.media)) if (m.date) m.date = again(m.date)
   t.dateRules = DATE_RULES
 }

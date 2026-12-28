@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { toCsv } from '../csv'
 import { factRows, factTable, factTypes } from '../facts'
 import type { Person } from '../model'
+import { parseRMDate } from '../rmdate'
 import { TreeBuilder, yearDate } from './fixtures'
 
 // Fictional families only.
@@ -58,6 +59,15 @@ describe('facts as rows', () => {
     // Someone hidden as living is not named in another person's row either
     expect(shared((p) => p?.id === 1)).toBe('Living person (Mother); Tom Reed (Lodger)')
     expect(factRows(t, { type: 'Census', only: new Set([1]), isHidden: nobody }).map((r) => r.eventId)).toContain(census.id)
+  })
+
+  it('places a quarter date at the start of its quarter, where RootsMagic sorts it', () => {
+    const t = fenns()
+    const census = Object.values(t.events).find((e) => e.type === 'Census' && e.ownerId === 3)!
+    census.date = parseRMDate('R.+18750300..+00000000..')
+    const rows = factRows(t, { type: 'Census', isHidden: nobody })
+    expect(rows.find((r) => r.eventId === census.id)!.sortDate).toBe(18750700)
+    expect(rows.map((r) => r.year)).toEqual([1870, 1875, 1880])
   })
 
   it('gives nothing about a hidden living person but the fact type', () => {

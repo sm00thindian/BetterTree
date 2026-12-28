@@ -1,6 +1,6 @@
 import type { Database } from 'sql.js'
-import type { Citation, Family, Media, ParentTie, Person, Place, Proof, Source, TreeData, TreeEvent } from './model'
-import { DATE_RULES, decodeSortDate, parseRMDate } from './rmdate'
+import type { Citation, Family, Media, ParentTie, Person, Place, Proof, Source, TreeData, TreeEvent, WebLink } from './model'
+import { DATE_RULES, decodeSortDate, parseRMDate, sortsAsDated } from './rmdate'
 import { inferCountry, placeKey, splitPlace } from './places'
 import { cleanText } from './text'
 import { minOf } from './stats'
@@ -11,9 +11,11 @@ import { VITAL_SLOT } from './tree'
  * Raise this when the importer keeps something from the backup that it did not before, so a stored tree can be
  * told from one that has it. 2 is the first stamp there was, and the first to keep private and proof marks,
  * so a tree with no stamp has none of them (`knowsPrivate` in privacy.ts). 3 keeps shared facts, sort dates,
- * the owner's coordinates for a place, a citation's research note and comments, and FamilySearch links.
+ * the owner's coordinates for a place, a citation's research note and comments, and FamilySearch links. 4 keeps
+ * the kind of each alternate name, a picture filed under one, the web links of people and places, and which
+ * RootsMagic wrote the file.
  */
-export const IMPORT_RULES = 3
+export const IMPORT_RULES = 4
 
 // A person's id in the FamilySearch Family Tree, such as "KWCJ-RN4"
 const FAMILYSEARCH_ID = /^[A-Z0-9]{4}-[A-Z0-9]{3,4}$/
@@ -80,6 +82,12 @@ const nameOf = (r: Row) => [r.Prefix, r.Given, r.Surname, r.Suffix].map((part) =
 // ChildTable.RelFather and RelMother. 0 is birth and 7 is unknown, which is read as birth.
 const PARENT_TIES: Record<number, ParentTie> = { 1: 'adopted', 2: 'step', 3: 'foster', 4: 'related', 5: 'guardian', 6: 'sealed' }
 
+// NameTable.NameType. 0 is not set and 1 is "also known as", which every alternate name is. 5 and 6 were checked
+// against a file made in RootsMagic 12; the rest are as the community's data dictionary lists them.
+const NAME_KINDS: Record<number, string> = { 2: 'birth name', 3: 'immigrant name', 4: 'maiden name', 5: 'married name', 6: 'nickname', 7: 'other spelling' }
+
+const webLink = (r: Row): WebLink | undefined => (/^https?:\/\//i.test(str(r.URL)) ? { name: cleanText(str(r.Name)), url: str(r.URL) } : undefined)
+
 // EventTable.Proof. 0 is blank.
 const PROOFS: Record<number, Proof> = { 1: 'proven', 2: 'disproven', 3: 'disputed', 4: 'proposed' }
 
@@ -126,7 +134,7 @@ export function importRootsMagic(db: Database, sourceName: string, mediaKey: Med
 
   const nameOwner = new Map<number, number>()
   const privateNameIds = new Set<number>()
-  for (const r of select(db, 'NameTable', ['NameID', 'OwnerID', 'Surname', 'Given', 'Prefix', 'Suffix', 'Nickname', 'IsPrimary', 'IsPrivate'])) {
+  for (const r of select(db, 'NameTable', ['NameID', 'OwnerID', 'Surname', 'Given', 'Prefix', 'Suffix', 'Nickname', 'IsPrimary', 'IsPrivate', 'NameType'])) {
     const p = people[num(r.OwnerID)]
     if (!p) continue
     nameOwner.set(num(r.NameID), p.id)
@@ -145,6 +153,8 @@ export function importRootsMagic(db: Database, sourceName: string, mediaKey: Med
       if (full) (p.privateNames ??= []).push(full)
     } else if (full) {
       p.altNames.push(full)
+      const kind = NAME_KINDS[num(r.NameType)]
+      if (kind) (p.altNameKinds ??= {})[full] = kind
     }
   }
 
@@ -216,7 +226,7 @@ export function importRootsMagic(db: Database, sourceName: string, mediaKey: Med
     if (num(r.IsPrivate) === 1) ev.private = true
     // RootsMagic works the sort date out from the date, so it is kept only where it says something else
     const sorted = decodeSortDate(str(r.SortDate))
-    if (sorted && (sorted.year !== ev.date.year || sorted.month !== ev.date.month || sorted.day !== ev.date.day)) ev.sortDate = sorted
+    if (sorted && !sortsAsDated(sorted, ev.date)) ev.sortDate = sorted
     if (PROOFS[num(r.Proof)]) ev.proof = PROOFS[num(r.Proof)]
     // A disproven fact is kept apart, so it is neither a person's birth or death nor anything else that is counted
     if (ev.proof === 'disproven') {
@@ -324,9 +334,19 @@ export function importRootsMagic(db: Database, sourceName: string, mediaKey: Med
     }
   }
   for (const r of select(db, 'URLTable', ['OwnerType', 'OwnerID', 'Name', 'URL'])) {
-    if (num(r.OwnerType) !== 4) continue
-    const url = str(r.URL)
-    if (/^https?:\/\//i.test(url)) citations[num(r.OwnerID)]?.urls.push({ name: cleanText(str(r.Name)), url })
+    const link = webLink(r)
+    if (!link) continue
+    const owner = num(r.OwnerID)
+    const type = num(r.OwnerType)
+    // 0 is a person, 4 a citation and 5 a place. A place detail's link is kept with its place and says which
+    // detail it is for, so a pack can leave it out with a private fact. 14 is the number a detail's pictures use.
+    if (type === 4) citations[owner]?.urls.push(link)
+    else if (type === 0 && people[owner]) (people[owner].urls ??= []).push(link)
+    else if (type === 5 || type === 14) {
+      const placeId = placeOf(owner)
+      const site = details.get(owner)?.name
+      if (placeId) (places[placeId].urls ??= []).push(site ? { ...link, site } : link)
+    }
   }
 
   for (const r of select(db, 'MultimediaTable', ['MediaID', 'MediaPath', 'MediaFile', 'Caption', 'Date', 'Description'])) {
@@ -356,8 +376,9 @@ export function importRootsMagic(db: Database, sourceName: string, mediaKey: Med
   const mediaLinks = select(db, 'MediaLinkTable', ['MediaID', 'OwnerType', 'OwnerID', 'IsPrimary']).sort(
     (a, b) => num(b.IsPrimary) - num(a.IsPrimary),
   )
-  // Direct person links first so a person's primary photo wins over record images
-  const order = (t: number) => (t === 0 ? 0 : t === 1 ? 1 : t === 2 ? 2 : 3)
+  // Direct person links first so a person's primary photo wins over record images, and over a picture that is
+  // the primary one of a name of theirs
+  const order = (t: number) => (t === 0 ? 0 : t === 7 ? 1 : t === 1 ? 2 : t === 2 ? 3 : 4)
   mediaLinks.sort((a, b) => order(num(a.OwnerType)) - order(num(b.OwnerType)))
   for (const r of mediaLinks) {
     const m = media[num(r.MediaID)]
@@ -390,11 +411,23 @@ export function importRootsMagic(db: Database, sourceName: string, mediaKey: Med
         m.links.push({ type: 'citation', citationId: owner })
         for (const pid of citationPeople.get(owner) ?? []) linkPerson(m, pid)
         break
+      case 7: {
+        // A picture filed under one of a person's names is a picture of them
+        const pid = nameOwner.get(owner)
+        if (!pid) break
+        // One link to a person is enough, and a picture that is theirs some other way is not there for a private name
+        const theirs = m.links.find((l) => l.type === 'person' && l.personId === pid)
+        if (!theirs) m.links.push(privateNameIds.has(owner) ? { type: 'person', personId: pid, privateName: true } : { type: 'person', personId: pid })
+        else if (theirs.type === 'person' && !privateNameIds.has(owner)) delete theirs.privateName
+        linkPerson(m, pid)
+        break
+      }
       case 5:
       case 14: {
-        // 14 is a place detail: the picture is filed under the place it belongs to
+        // 14 is a place detail: the picture is filed under the place it belongs to, and says which detail it is of
         const placeId = placeOf(owner)
-        if (placeId) m.links.push({ type: 'place', placeId })
+        const site = details.get(owner)?.name
+        if (placeId) m.links.push(site ? { type: 'place', placeId, site } : { type: 'place', placeId })
         break
       }
     }
@@ -402,10 +435,14 @@ export function importRootsMagic(db: Database, sourceName: string, mediaKey: Med
   applyMediaRules({ people, events, citations, sources, media })
 
   let rootPersonId: number | undefined
+  let rootsMagic: number | undefined
   for (const r of select(db, 'ConfigTable', ['RecType', 'DataRec'])) {
     if (num(r.RecType) !== 1) continue
     const m = /<RootPerson>(\d+)<\/RootPerson>/.exec(str(r.DataRec))
     if (m && people[Number(m[1])]) rootPersonId = Number(m[1])
+    // "12000" is RootsMagic 12
+    const version = Number(/<Version>(\d+)<\/Version>/.exec(str(r.DataRec))?.[1])
+    if (version >= 8000) rootsMagic = Math.floor(version / 1000)
   }
   if (!rootPersonId) {
     const ids = Object.keys(people).map(Number)
@@ -418,6 +455,7 @@ export function importRootsMagic(db: Database, sourceName: string, mediaKey: Med
     sourceName,
     dateRules: DATE_RULES,
     importRules: IMPORT_RULES,
+    rootsMagic,
     rootPersonId,
     people,
     families,

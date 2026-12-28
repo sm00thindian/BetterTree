@@ -1,12 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Media, Person, Place, TreeData } from '../lib/model'
 import { placesByContext } from '../lib/places'
-import { deleteTree, listTrees, loadMedia, loadTree, loadTreeKey, readPref, renameTree, saveMedia, saveMediaBatch, saveTree, saveTreeKey, TREE_PREFS, type TreeMeta, writePref } from '../lib/storage'
+import { carryPrefs, deleteTree, listTrees, loadMedia, loadTree, loadTreeKey, readPref, renameTree, saveMedia, saveMediaBatch, saveTree, saveTreeKey, TREE_PREFS, type TreeMeta, writePref } from '../lib/storage'
 import { analyzeQuality, completeness, type Issue } from '../lib/quality'
 import { geocodePlaces, geoKey, loadGeocodeCache, locatablePlaces, placesAsLookedUp, type GeoResult } from '../lib/geocode'
 import { isLikelyLiving } from '../lib/tree'
 import { decodeHtml } from '../lib/text'
-import { fetchPublishedMedia, openPackFile, publishedIds, sameFamilyTree, unlockPublished } from '../lib/pack'
+import { earlierCopy, fetchPublishedMedia, openPackFile, publishedIds, sameFamilyTree, unlockPublished } from '../lib/pack'
 import { applyMediaRules, choiceOf, withChoices, type MediaChoice } from '../lib/mediakind'
 import { reparseDates } from '../lib/rmdate'
 
@@ -236,7 +236,7 @@ export function TreeProvider({ children }: { children: ReactNode }) {
         const earlier = await loadTree(m.id)
         if (!earlier || !sameFamilyTree(earlier, hit.tree)) continue
         name ??= m.name
-        for (const pref of TREE_PREFS) if (readPref<unknown>(`${pref}:${hit.id}`, undefined) === undefined) writePref(`${pref}:${hit.id}`, readPref<unknown>(`${pref}:${m.id}`, undefined))
+        carryPrefs(m.id, hit.id)
         await forgetTree(m.id)
       }
       await saveTree({ ...hit.tree, id: hit.id }, 'published', name)
@@ -262,9 +262,20 @@ export function TreeProvider({ children }: { children: ReactNode }) {
         )
         if (!hit) return false
         touched.add(hit.id)
-        const existing = (await listTrees()).find((m) => m.id === hit.id)
+        const stored = await listTrees()
+        const existing = stored.find((m) => m.id === hit.id)
         // Stored like a tree unlocked from the site, but with every photo already on this device and no key to fetch more
         await saveTree({ ...hit.tree, id: hit.id }, 'published', existing?.name)
+        // An updated pack of a tree that was shared before takes over what the viewer set up on the earlier copy,
+        // which stays until they remove it
+        if (!existing) {
+          const earlier = await earlierCopy(hit.tree, stored.filter((m) => m.source === 'published')).catch(() => undefined)
+          try {
+            if (earlier) carryPrefs(earlier.id, hit.id)
+          } catch {
+            // With no room left for what was set up, the tree still opens
+          }
+        }
         await refresh(hit.id)
         return true
       } catch (err) {

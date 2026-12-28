@@ -7,7 +7,8 @@ import { locatablePlaces } from '../lib/geocode'
 import { privateCounts } from '../lib/privacy'
 import { PrivateNotKnown } from '../components/PrivateNotKnown'
 import { formatBytes, plural } from '../lib/text'
-import { newTreeId, type TreeMeta } from '../lib/storage'
+import { newTreeId, ownBackup, type TreeMeta } from '../lib/storage'
+import { IMPORT_RULES } from '../lib/rmimport'
 import { Badge, Button, Card, PageHeader, Select, cx } from '../components/ui'
 
 export function TreesPage() {
@@ -59,7 +60,13 @@ export function TreesPage() {
                 )}
                 <div className="text-sm text-muted">
                   {t.people.toLocaleString()} people · added {new Date(t.importedAt).toLocaleDateString()}
+                  {t.rootsMagic ? ` · from RootsMagic ${t.rootsMagic}` : ''}
                 </div>
+                {ownBackup(t) && (t.importRules ?? 0) < IMPORT_RULES && (
+                  <p className="mt-1 text-xs text-muted">
+                    Added before BetterTree read as much from a backup as it does now. Add the backup again to see the rest: the home person and what you reviewed here come along, and this copy can then be removed.
+                  </p>
+                )}
               </div>
               <div className="flex flex-wrap gap-2">
                 {t.id !== activeId && <Button onClick={() => switchTree(t.id)}>Open</Button>}

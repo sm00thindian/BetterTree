@@ -9,6 +9,7 @@ import { birthDate, fatherOf, motherOf } from '../lib/tree'
 import { haversineKm, maxOf, mean, minOf } from '../lib/stats'
 import { placeSummary, type WikiSummary } from '../lib/wiki'
 import { locatablePlaces } from '../lib/geocode'
+import { WebLinks } from '../components/WebLinks'
 import { indigenousLand } from '../lib/heritage'
 import type { TreeEvent } from '../lib/model'
 
@@ -347,6 +348,11 @@ function PlacePanel({ placeId, onClose }: { placeId: number; onClose: () => void
         {land && <Badge tone="amber">Indigenous land</Badge>}
       </div>
       {land && <p className="mb-3 text-sm text-muted">{land}</p>}
+      {!!place.urls?.length && (
+        <div className="mb-3">
+          <WebLinks links={place.urls} />
+        </div>
+      )}
       {wiki === undefined && (
         <Button
           onClick={async () => {

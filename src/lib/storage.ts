@@ -12,7 +12,13 @@ export interface TreeMeta {
   importedAt: string
   /** local = imported from a RootsMagic file on this device; published = shared with a passcode, from this site or from a pack file */
   source: 'local' | 'published'
+  /** The RootsMagic that wrote the backup, and the importer that read it (`TreeData.rootsMagic` and `importRules`). Unset in an index entry written before they were kept. */
+  rootsMagic?: number
+  importRules?: number
 }
+
+/** A tree its owner added from their own RootsMagic backup: not one shared with them, and not the sample family */
+export const ownBackup = (m: TreeMeta) => m.source === 'local' && m.id !== SAMPLE_TREE_ID
 
 const treeStore = () => createStore('bettertree-trees', 'trees')
 const mediaStore = () => createStore('bettertree-media-v2', 'blobs')
@@ -38,6 +44,8 @@ export async function saveTree(t: TreeData & { id: string }, source: TreeMeta['s
     people: Object.keys(t.people).length,
     importedAt: t.importedAt,
     source,
+    rootsMagic: t.rootsMagic,
+    importRules: t.importRules,
   }
   const index = (await listTrees()).filter((m) => m.id !== t.id)
   await set('index', [...index, meta], store)
@@ -101,4 +109,9 @@ export function readPref<T>(key: string, fallback: T): T {
 export function writePref(key: string, value: unknown) {
   if (value === undefined) localStorage.removeItem(`bt:${key}`)
   else localStorage.setItem(`bt:${key}`, JSON.stringify(value))
+}
+
+/** What was set up on one copy of a tree (home person, reviewed findings…) goes to a later copy, where that has nothing of its own */
+export function carryPrefs(from: string, to: string) {
+  for (const pref of TREE_PREFS) if (readPref<unknown>(`${pref}:${to}`, undefined) === undefined) writePref(`${pref}:${to}`, readPref<unknown>(`${pref}:${from}`, undefined))
 }
