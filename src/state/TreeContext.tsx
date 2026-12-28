@@ -386,13 +386,19 @@ export function TreeProvider({ children }: { children: ReactNode }) {
 
   const stopGeocoding = useCallback(() => abortRef.current?.abort(), [])
 
+
+  const placeContext = useMemo(() => (baseTree ? placesByContext(baseTree) : new Map<number, number>()), [baseTree])
   const coords = useMemo(() => {
     const out: Record<number, [number, number] | undefined> = {}
     for (const [id, r] of Object.entries(geo.byPlace)) if (r) out[Number(id)] = [r.lat, r.lng]
+    // The point the owner gave a place in RootsMagic is where it is, whatever a lookup found. A lookup still adds
+    // the country and local history. A name too brief to place takes the point of the fuller place it is read as.
+    for (const pl of Object.values(baseTree?.places ?? {})) {
+      const own = pl.coords ?? baseTree?.places[placeContext.get(pl.id) ?? -1]?.coords
+      if (own) out[pl.id] = own
+    }
     return out
-  }, [geo.byPlace])
-
-  const placeContext = useMemo(() => (baseTree ? placesByContext(baseTree) : new Map<number, number>()), [baseTree])
+  }, [geo.byPlace, baseTree, placeContext])
   const countryOf = useCallback(
     (placeId?: number) => {
       if (!placeId || !tree) return undefined

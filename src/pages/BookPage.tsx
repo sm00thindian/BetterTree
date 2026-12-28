@@ -5,7 +5,7 @@ import { Printer } from 'lucide-react'
 import { useLoadedTree, useMediaUrl } from '../state/TreeContext'
 import type { Person, TreeData, TreeEvent } from '../lib/model'
 import { occupationTitle } from '../lib/text'
-import { birthDate, childrenOf, deathDate, fatherOf, isLikelyLiving, lifespanLabel, motherOf, spousesOf } from '../lib/tree'
+import { birthDate, childrenOf, deathDate, factOrder, fatherOf, isLikelyLiving, lifespanLabel, motherOf, spousesOf } from '../lib/tree'
 import { hasPrivate, withoutPrivate } from '../lib/privacy'
 import { PrivateNotKnown } from '../components/PrivateNotKnown'
 import { Button, PageHeader, Segmented, primaryImageKey, Select } from '../components/ui'
@@ -42,7 +42,7 @@ function narrative(t: TreeData, p: Person, name: (p?: Person) => string): string
   const first = p.given.split(/\s+/)[0] || name(p)
   const out: string[] = []
   const pron = p.sex === 'F' ? 'She' : p.sex === 'M' ? 'He' : 'They'
-  const evs = p.eventIds.map((id) => t.events[id]).sort((a, b) => (a.date.sort ?? 9999) - (b.date.sort ?? 9999))
+  const evs = p.eventIds.map((id) => t.events[id]).sort((a, b) => (factOrder(a) ?? 9999) - (factOrder(b) ?? 9999))
   const when = (e: TreeEvent) => (e.date.display ? (e.date.day ? ` on ${e.date.display}` : ` in ${e.date.display}`) : '')
   const where = (e: TreeEvent) => (placeOf(t, e) ? ` in ${placeOf(t, e)}` : '')
   const f = fatherOf(t, p.id)

@@ -49,4 +49,11 @@ export class TreeBuilder {
     for (const c of childIds) this.t.people[c].parentFamilyIds.push(id)
     return id
   }
+
+  /** Share a fact with someone else in the tree, as RootsMagic's shared facts do */
+  share(eventId: number, personId: number, role: string): this {
+    ;(this.t.events[eventId].shared ??= []).push({ personId, role })
+    ;(this.t.people[personId].sharedEventIds ??= []).push(eventId)
+    return this
+  }
 }

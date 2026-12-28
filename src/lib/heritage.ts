@@ -1,4 +1,4 @@
-import type { Person, TreeData } from './model'
+import type { Citation, Person, TreeData } from './model'
 import { parseDetailPairs } from './text'
 import { lineParents } from './tree'
 
@@ -310,8 +310,11 @@ function descriptionsIn(text: string): Description[] {
   const nfc = text.normalize('NFC')
   const folded = fold(nfc)
   const found: Description[] = []
-  for (const { re, read, field } of WORDINGS)
-    for (const m of folded.matchAll(re)) {
+  for (const { re, read, field } of WORDINGS) {
+    // `exec` from the start, not `matchAll`, which copies each of these large patterns for every text it reads
+    re.lastIndex = 0
+    for (let m = re.exec(folded); m; m = re.exec(folded)) {
+      if (!m[0]) re.lastIndex++
       const said = read(m, (g) => {
         const [from, to] = m.indices?.[g] ?? [0, 0]
         return nfc.slice(from, to)
@@ -326,6 +329,7 @@ function descriptionsIn(text: string): Description[] {
       }
       found.push({ ...said, word: nfc.slice(m.index, m.index + m[0].length).replace(/\s+/g, ' '), start: m.index, end: m.index + m[0].length, before: wordsOf(lead).slice(-NAME_WINDOW), named })
     }
+  }
   // Where two readings share words, the longer one stands: "of Cherokee descent", not also "Cherokee descent"
   const kept: Description[] = []
   for (const d of found.toSorted((a, b) => b.end - b.start - (a.end - a.start))) if (!kept.some((k) => k.start < d.end && d.start < k.end)) kept.push(d)
@@ -345,7 +349,23 @@ const distinctive = (words: string[]) => words.filter((w) => w.length >= 3 && !N
  * or a parent in the same entry, so it counts only for someone with no given name.
  */
 export function describedAs(text: string, p: Person): { word: string; group: string; indigenous: boolean }[] {
-  const found = descriptionsIn(text)
+  return saidOf(descriptionsIn(text), p)
+}
+
+// What a citation says does not depend on who it is cited for, and one record is often cited for a whole
+// household, so it is read once. Kept by the citation itself, so a tree that is replaced takes its readings with it.
+const CITED = new WeakMap<Citation, Description[]>()
+/** The descriptions in a citation: in what it says of the record, and in what the owner copied out of it. Their own comments are not the record. */
+function citedDescriptions(c: Citation): Description[] {
+  let found = CITED.get(c)
+  if (!found) {
+    found = [c.page, c.text].flatMap((text) => (text ? descriptionsIn(text) : []))
+    CITED.set(c, found)
+  }
+  return found
+}
+
+function saidOf(found: Description[], p: Person): { word: string; group: string; indigenous: boolean }[] {
   if (!found.length) return []
   const all = new Set(nameWords(p.given, p.surname, p.nickname, ...p.altNames, ...(p.privateNames ?? [])))
   const surname = new Set(nameWords(p.surname))
@@ -394,7 +414,7 @@ export function personRecordEvidence(t: TreeData, p: Person, nationsOf = (source
       indigenous = true
       for (const n of nations) if (!titled.has(groupKey(n))) titled.set(groupKey(n), n)
     }
-    for (const d of c.page ? describedAs(c.page, p) : []) {
+    for (const d of saidOf(citedDescriptions(c), p)) {
       described.set(`${c.sourceId}|${d.word.toLowerCase()}`, { sourceId: c.sourceId, word: d.word })
       if (d.indigenous) indigenous = true
       if (d.group === NATION_NOT_NAMED) continue

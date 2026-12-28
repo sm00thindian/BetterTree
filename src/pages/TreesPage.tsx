@@ -98,7 +98,7 @@ export function TreesPage() {
 }
 
 function SharePanel({ meta }: { meta: TreeMeta }) {
-  const { tree, geo, markShared } = useTree()
+  const { tree, geo, coords, markShared } = useTree()
   const [open, setOpen] = useState(false)
   const [p1, setP1] = useState('')
   const [p2, setP2] = useState('')
@@ -122,7 +122,7 @@ function SharePanel({ meta }: { meta: TreeMeta }) {
   const strength = passphraseStrength(pass)
   const matches = pass === p2.trim()
   const places = locatablePlaces(tree).length
-  const located = Object.values(geo.byPlace).filter(Boolean).length
+  const located = Object.values(coords).filter(Boolean).length
 
   const build = async () => {
     const id = newTreeId()

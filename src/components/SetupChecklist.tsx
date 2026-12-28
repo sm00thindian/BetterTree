@@ -15,7 +15,7 @@ const linkClass = 'tap inline-flex items-center gap-1 text-sm font-medium text-a
  * The sample family gets a note saying it is made up, and the way to a tree of one's own.
  */
 export function SetupChecklist() {
-  const { tree, activeMeta, geo, homeId, setHomeId, issues, reviewed, setup, dismissSetup, displayName } = useLoadedTree()
+  const { tree, activeMeta, geo, coords, homeId, setHomeId, issues, reviewed, setup, dismissSetup, displayName } = useLoadedTree()
   if (tree.id === SAMPLE_TREE_ID)
     return (
       <section className="card mb-4 flex flex-wrap items-center justify-between gap-3 p-5" aria-label="Sample family">
@@ -31,7 +31,7 @@ export function SetupChecklist() {
 
   const places = locatablePlaces(tree)
   const lookedUp = places.filter((pl) => geo.byPlace[pl.id] !== undefined).length
-  const located = places.filter((pl) => geo.byPlace[pl.id]).length
+  const located = places.filter((pl) => coords[pl.id]).length
   const critical = openCounts(issues, reviewed).critical
   const home = homeId ? tree.people[homeId] : undefined
 

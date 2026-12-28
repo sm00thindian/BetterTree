@@ -20,9 +20,14 @@ import {
   relationship,
   siblingsOf,
   spousesOf,
+  factOrder,
+  factOwners,
+  sharedFactsOf,
+  sharedNames,
 } from '../lib/tree'
 import { CATEGORY_LABEL, historyFor } from '../data/history'
 import { researchLinks } from '../lib/external'
+import { CitationText } from '../components/CitationText'
 import { RULES } from '../lib/quality'
 import { surnameSummary, type WikiSummary } from '../lib/wiki'
 import { localHistory, type LocalEvent } from '../lib/localhistory'
@@ -100,6 +105,7 @@ export function PersonPage() {
     if (hash === '#issues') document.getElementById('issues')?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
   }, [id, hash])
 
+  // Names in the story are masked for hidden living people, so it is made again when that is switched
   const timeline = useMemo(() => {
     if (!p) return []
     const items = buildTimeline(p)
@@ -116,7 +122,7 @@ export function PersonPage() {
         age: b?.year !== undefined ? Math.max(0, le.year - b.year) : undefined,
       })
     return items.sort((a, z) => a.sort - z.sort)
-  }, [p, tree, countryOf, localEvents, lifePlaces]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [p, tree, countryOf, localEvents, lifePlaces, isHidden, displayName]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Returns to the People list as it was left when that is the previous page; otherwise opens it with its last filters
   const back = (
@@ -152,24 +158,39 @@ export function PersonPage() {
     const b = birthDate(tree, person)
     const d = deathDate(tree, person)
     const age = (s?: number) => (s !== undefined && b?.sort !== undefined ? Math.floor(s - b.sort) : undefined)
-    const push = (e: TreeEvent, kind: TimelineItem['kind'], title: string, detail?: ReactNode) => {
-      if (e.date.sort === undefined || e.date.year === undefined) return
+    // Who else takes part in a fact: "with Ruth Lee (Witness), Agnes Boyle (Boarder)"
+    const sharedWith = (e: TreeEvent) => {
+      const others = sharedNames(tree, e, displayName, person.id)
+      return others.length ? `with ${others.join(', ')}` : ''
+    }
+    const push = (e: TreeEvent, kind: TimelineItem['kind'], title: string, lead?: string) => {
+      // A fact with no date still has its place in the story when RootsMagic was given a sort date for it
+      const at = factOrder(e)
+      if (at === undefined) return
+      const dated = e.date.year !== undefined
       items.push({
         key: `e${e.id}-${title}`,
-        sort: e.date.sort,
-        year: e.date.year,
+        sort: at,
+        year: e.date.year ?? Math.floor(at),
+        yearLabel: dated ? undefined : 'Undated',
         title,
-        detail: detail ?? [e.date.display, e.details].filter(Boolean).join(' · '),
+        detail: [lead, e.date.display, e.details, sharedWith(e)].filter(Boolean).join(' · '),
         place: [e.site, tree.places[e.placeId ?? -1]?.name].filter(Boolean).join(', '),
         land: tree.places[e.placeId ?? -1] && indigenousLand(tree.places[e.placeId!].name),
         kind,
-        age: age(e.date.sort),
+        age: dated ? age(e.date.sort) : undefined,
         citationIds: e.citationIds,
         proof: e.proof,
         private: e.private,
       })
     }
     for (const eid of person.eventIds) push(tree.events[eid], 'self', tree.events[eid].type)
+    // Facts of other people that this person takes part in: a census of the household, a wedding they witnessed
+    for (const { fact, role } of sharedFactsOf(tree, person)) {
+      const owners = factOwners(tree, fact)
+      if (owners.some(isHidden)) continue
+      push(fact, 'self', `${fact.type} of ${owners.map(displayName).join(' & ')}`, `as ${role}`)
+    }
     for (const { spouse, familyId } of spousesOf(tree, person.id)) {
       for (const eid of tree.families[familyId].eventIds) {
         const e = tree.events[eid]
@@ -562,6 +583,8 @@ function CitationItem({ citation: c }: { citation: Citation }) {
     <li>
       <div className="font-medium">{tree.sources[c.sourceId]?.name ?? 'Unknown source'}</div>
       {c.page && <div className="line-clamp-2 text-xs text-muted">{c.page}</div>}
+      {c.text && <CitationText label="What the record says" text={c.text} />}
+      {c.comments && <CitationText label="Comments" text={c.comments} />}
       {c.urls.slice(0, 2).map((u) => (
         <a key={u.url} href={u.url} target="_blank" rel="noreferrer" className="mt-0.5 flex items-center gap-1 text-xs text-accent-strong hover:underline">
           <ExternalLink size={11} /> {u.name || 'Record link'}

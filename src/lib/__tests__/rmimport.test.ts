@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest'
 import initSqlJs from 'sql.js'
 import { importRootsMagic } from '../rmimport'
 import { withoutPrivate } from '../privacy'
-import { HOUSEHOLD, SCHEMA } from './schema'
+import { HOUSEHOLD, SCHEMA, SHARED } from './schema'
+import { factOrder, sharedFactsOf } from '../tree'
+import { researchLinks } from '../external'
+import { factRows } from '../facts'
+import { personHasSources } from '../quality'
 
 describe('importRootsMagic', async () => {
   const SQL = await initSqlJs()
@@ -135,5 +139,74 @@ describe('importRootsMagic', async () => {
     expect(t.media[3].personIds.sort()).toEqual([1, 2])
     // Record images never become someone's profile photo ahead of a portrait
     expect(t.people[1].mediaIds[0]).toBe(1)
+  })
+})
+
+describe('what a current RootsMagic file also holds', async () => {
+  const SQL = await initSqlJs()
+  const db = new SQL.Database()
+  db.exec(SCHEMA)
+  db.exec(HOUSEHOLD)
+  db.exec(SHARED)
+  const t = importRootsMagic(db, 'test.rmbackup', (p, f) => `${p}|${f}`)
+
+  it('reads who a fact is shared with, in the order and the roles RootsMagic gives', () => {
+    // Ivan sharing his own census with himself says nothing, and neither does a row with no person and no name
+    expect(t.events[13].shared).toEqual([
+      { personId: 2, role: 'Wife' },
+      { personId: 5, role: 'Daughter' },
+      { name: 'Agnes Boyle', role: 'Boarder' },
+    ])
+    expect(sharedFactsOf(t, t.people[5]).map((s) => [s.fact.type, s.role])).toEqual([['Census', 'Daughter']])
+    // The couple's marriage, witnessed by Owen, who also witnessed the private divorce
+    expect(t.events[4].shared).toEqual([{ personId: 4, role: 'Witness' }])
+    expect(t.people[4].sharedEventIds).toEqual([4, 8])
+    expect(t.events[1].shared).toBeUndefined()
+  })
+  it('keeps a disproven fact out of what a person takes part in, and a private one out of a pack', () => {
+    expect(t.disproven![9].shared).toEqual([{ personId: 2, role: 'Witness' }])
+    expect(t.people[2].sharedEventIds).toEqual([13])
+    expect(withoutPrivate(t).people[4].sharedEventIds).toEqual([4])
+  })
+  it('keeps a sort date only where it is not what the date gives', () => {
+    expect(t.events[13].sortDate).toBeUndefined()
+    expect(t.events[3].sortDate).toBeUndefined()
+    // An occupation with no date, placed in 1902
+    expect(t.events[14].date.year).toBeUndefined()
+    expect(Math.floor(factOrder(t.events[14])!)).toBe(1902)
+    expect(factOrder(t.events[13])).toBe(t.events[13].date.sort)
+    // The Facts list and its "Sort date" column follow it
+    expect(factRows(t, { type: 'Occupation', isHidden: () => false })[0]).toMatchObject({ date: '', sortDate: 19020000 })
+  })
+  it('counts a record cited for a shared fact as a record of everyone in it', () => {
+    // Nell is in the tree by the census alone: it is her source, and its image is hers as well
+    expect(t.people[5].citationIds).toEqual([])
+    expect(personHasSources(t, t.people[5])).toBe(true)
+    expect(t.media[3].personIds).toEqual(expect.arrayContaining([1, 2, 5]))
+    expect(t.people[5].mediaIds).toContain(3)
+    // Owen witnessed the wedding, which is not cited, and the private divorce, which is: without that, nothing is his
+    expect(personHasSources(t, t.people[4])).toBe(true)
+    const pub = withoutPrivate(t)
+    expect(personHasSources(pub, pub.people[4])).toBe(false)
+    // Without the census, the image is no longer hers
+    const without = structuredClone(t)
+    without.events[13].private = true
+    expect(withoutPrivate(without).media[3].personIds).not.toContain(5)
+  })
+  it('reads the coordinates the owner gave a place', () => {
+    expect(t.places[1].coords).toEqual([45.42153, -75.69719])
+  })
+  it('reads what the record says and the owner’s comments on a citation', () => {
+    expect(t.citations[1]).toMatchObject({ text: 'Moss, Ivan, head, 31, born Ontario', comments: 'Checked against the film. {Ask Aunt Nell.}' })
+    expect(t.citations[2].text).toBeUndefined()
+    // A braced aside in them is private, like one in a note
+    expect(withoutPrivate(t).citations[1].comments).toBe('Checked against the film.')
+  })
+  it('links a person to FamilySearch only by an id of the right shape, for a person', () => {
+    expect(t.people[1].familySearchId).toBe('KWCJ-RN4')
+    expect(t.people[2].familySearchId).toBeUndefined()
+    expect(t.people[3].familySearchId).toBeUndefined()
+    expect(researchLinks(t, t.people[1])[0]).toMatchObject({ name: 'FamilySearch Family Tree', url: 'https://www.familysearch.org/tree/person/details/KWCJ-RN4' })
+    expect(researchLinks(t, t.people[2])[0].name).toBe('FamilySearch records')
   })
 })

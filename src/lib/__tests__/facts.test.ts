@@ -49,16 +49,27 @@ describe('facts as rows', () => {
     expect(factRows(t, { only: new Set([3]), isHidden: nobody }).map((r) => r.type)).toEqual(['Birth', 'Census'])
   })
 
+  it('says who a fact is shared with, and counts it for them', () => {
+    const t = fenns()
+    const census = Object.values(t.events).find((e) => e.type === 'Census' && e.ownerId === 3)!
+    census.shared = [{ personId: 1, role: 'Mother' }, { name: 'Tom Reed', role: 'Lodger' }]
+    const shared = (isHidden: (p?: Person) => boolean) => factRows(t, { type: 'Census', isHidden }).find((r) => r.eventId === census.id)!.shared
+    expect(shared(nobody)).toBe('Ada Fenn (Mother); Tom Reed (Lodger)')
+    // Someone hidden as living is not named in another person's row either
+    expect(shared((p) => p?.id === 1)).toBe('Living person (Mother); Tom Reed (Lodger)')
+    expect(factRows(t, { type: 'Census', only: new Set([1]), isHidden: nobody }).map((r) => r.eventId)).toContain(census.id)
+  })
+
   it('gives nothing about a hidden living person but the fact type', () => {
     const hidden = (p?: Person) => p?.id === 3
     const row = factRows(fenns(), { type: 'Census', isHidden: hidden }).find((r) => r.masked)!
     expect(row).toMatchObject({ person: 'Living person', personId: undefined, born: undefined, date: '', year: undefined, sortDate: undefined, place: '', details: '', note: '' })
-    expect(factTable([row])[1].join('|')).toBe('Census||Living person|||||||||||||')
+    expect(factTable([row])[1].join('|')).toBe('Census||Living person||||||||||||||')
   })
 
   it('leaves notes out of the spreadsheet unless they are asked for', () => {
     const rows = factRows(fenns(), { type: 'Census', isHidden: nobody })
-    expect(factTable(rows)[0]).toEqual(['Fact type', 'Person ID', 'Person', 'Partner ID', 'Partner', 'Born', 'Died', 'Date', 'Year', 'Sort date', 'Place', 'Place details', 'Description', 'Sources', 'Proof', 'Private'])
+    expect(factTable(rows)[0]).toEqual(['Fact type', 'Person ID', 'Person', 'Partner ID', 'Partner', 'Born', 'Died', 'Date', 'Year', 'Sort date', 'Place', 'Place details', 'Description', 'Shared with', 'Sources', 'Proof', 'Private'])
     expect(JSON.stringify(factTable(rows))).not.toContain('Checked against the film')
     const withNotes = factTable(rows, { notes: true })
     expect(withNotes[0].at(-1)).toBe('Note')

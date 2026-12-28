@@ -53,6 +53,10 @@ export interface Person {
   eventIds: number[]
   mediaIds: number[]
   citationIds: number[]
+  /** Facts of someone else's that this person takes part in (RootsMagic's shared facts). Disproven facts are not among them. */
+  sharedEventIds?: number[]
+  /** The person's id in the FamilySearch Family Tree, when RootsMagic has them linked */
+  familySearchId?: string
   birthEventId?: number
   deathEventId?: number
   burialEventId?: number
@@ -90,6 +94,21 @@ export interface TreeEvent {
   /** Marked private in RootsMagic: shown to the owner, and left out of a pack unless they choose to include it */
   private?: true
   proof?: Proof
+  /**
+   * Where RootsMagic sorts the fact, with `sort` a fractional year like `GDate.sort`. Set only when that is not
+   * what the date itself gives: the owner placed an undated fact, or moved one. Order facts with `factOrder` in tree.ts.
+   */
+  sortDate?: { year: number; month?: number; day?: number; sort: number }
+  /** Who else takes part in the fact, and as what (RootsMagic's shared facts) */
+  shared?: FactShare[]
+}
+
+/** One person a fact is shared with: someone in the tree, or only a name when they are not in it */
+export interface FactShare {
+  personId?: number
+  name?: string
+  /** "Witness", "Head", "Godparent"… as the tree calls it */
+  role: string
 }
 
 export interface PlaceGeo {
@@ -113,6 +132,8 @@ export interface Place {
   key: string
   /** Baked-in geocode (published packs include these so visitors needn't geocode) */
   geo?: PlaceGeo | null
+  /** Latitude and longitude the owner gave the place in RootsMagic. It is shown there whatever a lookup finds (`coords` in TreeContext). */
+  coords?: [number, number]
 }
 
 export interface Source {
@@ -127,13 +148,14 @@ export interface Citation {
   id: number
   sourceId: number
   page?: string
+  /** What the record says, as the owner copied it out (RootsMagic's research note) */
+  text?: string
+  /** The owner's own comments on the citation */
+  comments?: string
   urls: { name: string; url: string }[]
 }
 
-/**
- * What a media item is attached to in RootsMagic, which explains why it exists. A picture on a disproven fact is
- * linked to the fact's person or couple, and `private` says the fact was private, so the link leaves a pack with it.
- */
+/** What a media item is attached to in RootsMagic, which explains why it exists. An `event` may be a disproven fact. */
 export type MediaLink =
   | { type: 'person'; personId: number }
   | { type: 'family'; familyId: number }

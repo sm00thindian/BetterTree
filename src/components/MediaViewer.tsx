@@ -7,6 +7,7 @@ import { PersonChip, Select, cx } from './ui'
 import { MEDIA_CHOICES, choiceLabel, choiceOf, mediaLabel, type MediaChoice } from '../lib/mediakind'
 import { useFocusTrap } from './useFocusTrap'
 import { factOf, factOwnerIds } from '../lib/tree'
+import { CitationText } from './CitationText'
 
 export const CATEGORY_INFO: Record<Media['category'], { label: string; icon: typeof ImageIcon; blurb: string }> = {
   portrait: { label: 'Photos', icon: ImageIcon, blurb: 'Pictures attached to people, families or life events' },
@@ -21,6 +22,8 @@ export interface MediaContext {
   /** Source title for record images */
   source?: string
   page?: string
+  /** What the record says, as the owner copied it out */
+  text?: string
   /** What the item supports, e.g. "Birth of Jane Doe, 1890" */
   supports: string[]
   places: string[]
@@ -35,6 +38,7 @@ export function describeMedia(t: TreeData, m: Media, name: (id: number) => strin
   const urls: { name: string; url: string }[] = []
   let source: string | undefined
   let page: string | undefined
+  let text: string | undefined
   let year = m.date?.year
   const evText = (eid: number) => {
     const e = factOf(t, eid)
@@ -58,6 +62,7 @@ export function describeMedia(t: TreeData, m: Media, name: (id: number) => strin
       if (!c) continue
       source ??= t.sources[c.sourceId]?.name
       page ??= c.page
+      text ??= c.text
       urls.push(...c.urls)
       for (const e of Object.values(t.events)) if (e.citationIds.includes(c.id)) supports.push(evText(e.id)!)
       for (const p of Object.values(t.people)) if (p.citationIds.includes(c.id)) supports.push(`Facts about ${name(p.id)}`)
@@ -78,7 +83,7 @@ export function describeMedia(t: TreeData, m: Media, name: (id: number) => strin
   else if (direct.length) headline = `${m.gravestone ? 'Gravestone of' : 'Photo of'} ${names}`
   else if (supports.length) headline = `Picture for ${supports[0]}`
   else headline = 'Not attached to anyone in the tree'
-  return { headline, source, page, supports: [...new Set(supports)].slice(0, 12), places: [...places], urls: urls.slice(0, 3), year }
+  return { headline, source, page, text, supports: [...new Set(supports)].slice(0, 12), places: [...places], urls: urls.slice(0, 3), year }
 }
 
 /** Human-friendly title: caption, else a cleaned file name, else the headline. */
@@ -210,6 +215,7 @@ export function MediaLightbox({ items, index, onIndex, onClose, contextOf }: { i
             <Row icon={BookOpen}>
               <div className="font-medium">{ctx.source}</div>
               {ctx.page && <div className="text-xs text-muted">{ctx.page}</div>}
+              {ctx.text && <CitationText label="What the record says" text={ctx.text} />}
             </Row>
           )}
           {(m.date?.display || ctx.year) && <Row icon={CalendarDays}>{m.date?.display || ctx.year}</Row>}
