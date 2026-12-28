@@ -13,7 +13,7 @@ You can keep **several trees** on one device and switch between them. To share a
 | **Overview** | Key numbers, births by decade, top surnames, documented heritage, “on this day” anniversaries, and tree health |
 | **Family tree** | A pan/zoom hourglass (ancestors left, descendants right, with spouses and siblings) and a fan chart colored by country, birth century or sex |
 | **People** | Search, filter (surname, century, direct ancestors, has issues, possibly living), relationship to the home person, completeness, CSV export |
-| **Person profile** | Life-story timeline that combines personal events, family events, the facts other people shared with them (a household’s census, a wedding they witnessed) and historical context; a map of the life; family; sources and record links; surname origin; research links |
+| **Person profile** | Life-story timeline that combines personal events, family events, the facts other people shared with them (a household’s census, a wedding they witnessed) and historical context; a map of the life; family; sources and record links; the web links kept with the person in RootsMagic; surname origin; research links |
 | **Map** | Places sized by activity, parent-to-child migration arcs, and the family’s “center of gravity” drifting over time, with a time-lapse slider |
 | **Timeline** | Lifelines of ancestors against wars, epidemics, migrations and more |
 | **Insights** | *Social*: lifespan, child mortality, family size, parental and marriage ages, seasonality, occupations, military service. *Culture*: paper-trail heritage, birth country by century, surnames through time, naming traditions, record languages, religion. *Geography*: cross-border lives and lifetime distance. *Correlations*: Pearson matrix and a scatter explorer with a trend line |
@@ -54,7 +54,7 @@ Open **https://sm00thindian.github.io/BetterTree/** in any modern browser. There
 
 1. **Make a backup in RootsMagic.** Open the **File** page and choose **Backup**. Tick **Backup media files** to bring your photos and record images. RootsMagic saves one `.rmbackup` file. Tested with RootsMagic 12. Versions 8 to 11 use the same file format and may work, with no guarantee. Version 7 and earlier are not supported.
 2. **Open it in BetterTree.** Drop the file on the landing page, or tap the box to choose it. On a phone or tablet, save the backup to iCloud Drive, Google Drive or Dropbox first and pick it from there. A bare `.rmtree` file also works, but without photos.
-3. **Explore.** The tree stays in that browser until you remove it. BetterTree only reads the backup; it never changes your RootsMagic database. To update the tree, make a new backup and open that.
+3. **Explore.** The tree stays in that browser until you remove it. BetterTree only reads the backup; it never changes your RootsMagic database. To update the tree, make a new backup and open that: what you set up (the home person, the findings you reviewed) comes along, and the earlier copy can be removed under **Trees & sharing**.
 
 **On a phone or tablet** the site offers to add itself to the Home Screen, so it opens from its own icon like an app. On Android, use the **Add to Home Screen** button. On iPhone and iPad, tap **Share** in Safari, then **Add to Home Screen**; the Home Screen app keeps its own copy of your trees, so add it first and open your tree from there.
 
@@ -131,6 +131,10 @@ Things to know:
 ## Tech
 
 React 19, TypeScript, Vite, Tailwind CSS v4, sql.js (SQLite in WebAssembly), fflate, d3-hierarchy and d3-zoom, Recharts, Leaflet, idb-keyval.
+
+## Thanks
+
+BetterTree reads the RootsMagic database, whose layout RootsMagic does not publish. What is known about it was worked out and written down by volunteers at [SQLite Tools for RootsMagic](https://sqlitetoolsforrootsmagic.com/): the data dictionary, the date decoder, and R. Steven Turley’s layout of the sort date. BetterTree uses none of their code, and owes them much of what it understands.
 
 ## Contributing
 

@@ -106,3 +106,20 @@ INSERT INTO CitationLinkTable VALUES (6,1,2,13);
 UPDATE CitationTable SET ActualText = 'Moss, Ivan, head, 31, born Ontario', Comments = 'Checked against the film. {Ask Aunt Nell.}' WHERE CitationID = 1;
 INSERT INTO FamilySearchTable VALUES (1,0,1,'kwcj-rn4'),(2,0,2,'not an id'),(3,4,3,'KWCJ-RN5');
 `
+
+// On top of the three above: the kind of each alternate name, pictures filed under a name (the married name, and
+// the private one), web links on a person, a place and a place detail, and the RootsMagic that wrote the file.
+export const DETAILS = `
+ALTER TABLE NameTable ADD COLUMN NameType INTEGER DEFAULT 0;
+UPDATE NameTable SET NameType = 5 WHERE NameID = 3;
+UPDATE NameTable SET NameType = 6 WHERE NameID = 7;
+INSERT INTO NameTable VALUES (8,1,'Moss','John','','','',0,0,1);
+INSERT INTO MultimediaTable VALUES (7,'?\\Users\\x\\media','ruthmoss.jpg','','',''),(8,'?\\Users\\x\\media','ru.jpg','','','');
+INSERT INTO MediaLinkTable VALUES (7,7,7,3,0),(8,8,7,7,0),(9,1,7,7,0);
+INSERT INTO URLTable VALUES
+  (3,0,1,0,'Ivan at the archive','https://example.org/people/ivan'),
+  (4,5,1,0,'','https://example.org/ottawa'),
+  (5,5,2,0,'Cemetery','https://example.org/st-mary'),
+  (6,0,1,0,'Bad','file:///etc/passwd');
+UPDATE ConfigTable SET DataRec = '<Root><Version>12000</Version><RootPerson>3</RootPerson></Root>' WHERE RecID = 1;
+`

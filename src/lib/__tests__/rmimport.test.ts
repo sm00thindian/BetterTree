@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import initSqlJs from 'sql.js'
 import { importRootsMagic } from '../rmimport'
 import { withoutPrivate } from '../privacy'
-import { HOUSEHOLD, SCHEMA, SHARED } from './schema'
+import { DETAILS, HOUSEHOLD, SCHEMA, SHARED } from './schema'
 import { factOrder, sharedFactsOf } from '../tree'
 import { researchLinks } from '../external'
 import { factRows } from '../facts'
@@ -33,7 +33,7 @@ describe('importRootsMagic', async () => {
   it('reads a place detail as the site, and files it under its place', () => {
     // A burial with only the cemetery filled in is still at the cemetery's town
     expect(t.events[7]).toMatchObject({ site: 'St. Mary Cemetery', placeId: 1 })
-    expect(t.media[4].links).toEqual([{ type: 'place', placeId: 1 }])
+    expect(t.media[4].links).toEqual([{ type: 'place', placeId: 1, site: 'St. Mary Cemetery' }])
   })
   it('names a temple without its code, and never as a place of its own', () => {
     expect(t.events[6].site).toBe('Ottawa Ontario')
@@ -208,5 +208,73 @@ describe('what a current RootsMagic file also holds', async () => {
     expect(t.people[3].familySearchId).toBeUndefined()
     expect(researchLinks(t, t.people[1])[0]).toMatchObject({ name: 'FamilySearch Family Tree', url: 'https://www.familysearch.org/tree/person/details/KWCJ-RN4' })
     expect(researchLinks(t, t.people[2])[0].name).toBe('FamilySearch records')
+  })
+})
+
+describe('the smaller things a RootsMagic file says', async () => {
+  const SQL = await initSqlJs()
+  const db = new SQL.Database()
+  for (const part of [SCHEMA, HOUSEHOLD, SHARED, DETAILS]) db.exec(part)
+  const t = importRootsMagic(db, 'test.rmbackup', (p, f) => `${p}|${f}`)
+
+  it('says what kind of name an alternate name is, where the file does', () => {
+    expect(t.people[2].altNames).toEqual(['Ruth Moss'])
+    expect(t.people[2].altNameKinds).toEqual({ 'Ruth Moss': 'married name' })
+    // "Also known as" is what every alternate name is, so it is not said twice
+    expect(t.people[1].altNames).toEqual(['John Moss'])
+    expect(t.people[1].altNameKinds).toBeUndefined()
+    // A private name stays where private names are kept, and its kind is not kept apart from it
+    expect(t.people[2].privateNames).toEqual(['Ru Lee'])
+    expect(Object.keys(t.people[2].altNameKinds!)).not.toContain('Ru Lee')
+  })
+  it('takes a picture filed under a name as a picture of the person', () => {
+    expect(t.media[7]).toMatchObject({ personIds: [2], links: [{ type: 'person', personId: 2 }] })
+    expect(t.people[2].mediaIds).toEqual(expect.arrayContaining([7, 8]))
+    expect(t.media[8].links).toEqual([{ type: 'person', personId: 2, privateName: true }])
+  })
+  it('leaves a picture that is only under a private name out of a pack', () => {
+    const pub = withoutPrivate(t)
+    expect(pub.media[7]).toBeDefined()
+    expect(pub.media[8]).toBeUndefined()
+    expect(pub.people[2].mediaIds).not.toContain(8)
+    // Ivan's photo is his own as well as under Ruth's private name: it stays, and is no longer hers
+    expect(t.media[1].personIds).toEqual([1, 2])
+    expect(pub.media[1]).toMatchObject({ personIds: [1], links: [{ type: 'person', personId: 1 }] })
+    expect(pub.people[2].mediaIds).not.toContain(1)
+  })
+  it('keeps the web links of a person and of a place, a place detail under its place', () => {
+    expect(t.people[1].urls).toEqual([{ name: 'Ivan at the archive', url: 'https://example.org/people/ivan' }])
+    expect(t.places[1].urls).toEqual([
+      { name: '', url: 'https://example.org/ottawa' },
+      { name: 'Cemetery', url: 'https://example.org/st-mary', site: 'St. Mary Cemetery' },
+    ])
+    expect(t.citations[1].urls).toEqual([{ name: 'Record', url: 'https://example.org/record/1' }])
+    expect(JSON.stringify(t)).not.toContain('file:///')
+  })
+  it('leaves the web link and the picture of a place detail out of a pack when only private facts were there', () => {
+    // Two burials are at the cemetery, which has a link and a photo of its gate. With one burial private both
+    // stay; with both private they go, and the town's own link stays
+    const marked = structuredClone(t)
+    marked.events[3].private = true
+    expect(withoutPrivate(marked).places[1].urls).toHaveLength(2)
+    expect(withoutPrivate(marked).media[4]).toBeDefined()
+    marked.events[7].private = true
+    expect(withoutPrivate(marked).places[1].urls).toEqual([{ name: '', url: 'https://example.org/ottawa' }])
+    expect(withoutPrivate(marked).media[4]).toBeUndefined()
+  })
+  it('links a picture to a person once, however many of their names it is filed under', async () => {
+    const more = new (await initSqlJs()).Database()
+    for (const part of [SCHEMA, HOUSEHOLD, SHARED, DETAILS]) more.exec(part)
+    // Ruth's married-name picture is also under her private name, and Ivan's own photo is under his other name
+    more.exec('INSERT INTO MediaLinkTable VALUES (10,7,7,7,0),(11,1,7,8,0)')
+    const again = importRootsMagic(more, 'test.rmbackup', (p, f) => `${p}|${f}`)
+    expect(again.media[7].links).toEqual([{ type: 'person', personId: 2 }])
+    expect(again.media[1].links.filter((l) => l.type === 'person' && l.personId === 1)).toEqual([{ type: 'person', personId: 1 }])
+    // Under a public name as well, it is not there for the private one
+    expect(withoutPrivate(again).media[7]).toBeDefined()
+  })
+  it('says which RootsMagic wrote the file', () => {
+    expect(t.rootsMagic).toBe(12)
+    expect(t.rootPersonId).toBe(3)
   })
 })

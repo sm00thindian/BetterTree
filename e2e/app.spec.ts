@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import initSqlJs from 'sql.js'
 import { unzipSync, zipSync } from 'fflate'
 import { createHash } from 'node:crypto'
-import { HOUSEHOLD, SCHEMA, SHARED } from '../src/lib/__tests__/schema'
+import { DETAILS, HOUSEHOLD, SCHEMA, SHARED } from '../src/lib/__tests__/schema'
 
 // End-to-end: import a (fictional) RootsMagic database, browse, create an
 // encrypted pack, then unlock that pack in a brand-new browser profile with the
@@ -661,6 +661,11 @@ test('a pack sent as a file opens with its passcode, photos included', async ({ 
   await v.goto('/#/trees')
   await expect(v.getByText('Shared', { exact: true })).toBeVisible()
 
+  // The visitor chooses a home person on it
+  await v.goto('/#/person/2')
+  await v.getByRole('button', { name: 'Set as home' }).click()
+  await expect(v.getByRole('button', { name: 'Set as home' })).toHaveCount(0)
+
   // The previews-only pack opens too, and still shows the photo
   await v.goto('/#/import')
   // Dropped on the "own backup" box, a pack is handed to the shared-tree card
@@ -672,6 +677,10 @@ test('a pack sent as a file opens with its passcode, photos included', async ({ 
   await v.waitForURL(/#\/$/)
   await openNav(v, 'Media')
   await expect(v.locator('main button img').first()).toBeVisible()
+  // It is a later pack of the same tree, so the home person chosen on the first came along
+  await v.goto('/#/person/2')
+  await expect(v.getByRole('heading', { level: 1, name: 'Ruth Lee' })).toBeVisible()
+  await expect(v.getByRole('button', { name: 'Set as home' })).toHaveCount(0)
   await visitor.close()
 })
 
@@ -823,6 +832,43 @@ test('shared facts: a household census is on each person in it, with what the ci
   await page.goto('/#/map')
   await expect(page.getByText('Ottawa, Carleton, Ontario, Canada').first()).toBeVisible()
   expect(lookups).toBe(0)
+})
+
+test('a backup added again takes over what was set up, and the smaller details of a file are shown', async ({ page }) => {
+  const SQL = await initSqlJs()
+  const db = new SQL.Database()
+  for (const part of [SCHEMA, HOUSEHOLD, SHARED, DETAILS]) db.exec(part)
+  const file = { name: 'moss.rmtree', mimeType: 'application/octet-stream', buffer: Buffer.from(db.export()) }
+  await page.goto('/')
+  await page.locator('label input[type=file]').setInputFiles(file)
+  await page.waitForURL(/#\/$/)
+
+  // The kind of an alternate name, and the web link kept with the person
+  await page.goto('/#/person/2')
+  await expect(page.getByText('also known as Ruth Moss (married name)')).toBeVisible()
+  await page.getByRole('button', { name: 'Set as home' }).click()
+  await expect(page.getByRole('button', { name: 'Set as home' })).toHaveCount(0)
+  await page.goto('/#/person/1')
+  await expect(page.getByRole('link', { name: 'Ivan at the archive' })).toHaveAttribute('href', 'https://example.org/people/ivan')
+
+  // A place's links are with the place, its cemetery's among them
+  await page.goto('/#/map?place=1')
+  await expect(page.getByRole('link', { name: 'Cemetery' })).toHaveAttribute('href', 'https://example.org/st-mary')
+
+  // The tree list says which RootsMagic wrote the file, and has nothing to say about a tree read just now
+  await page.goto('/#/trees')
+  await expect(page.getByText(/from RootsMagic 12/)).toHaveCount(1)
+  await expect(page.getByText(/Add the backup again to see the rest/)).toHaveCount(0)
+
+  // The same backup, added again: a second copy, which has the home person chosen on the first
+  await page.goto('/#/import')
+  await page.locator('label input[type=file]').setInputFiles(file)
+  await page.waitForURL(/#\/$/)
+  await page.goto('/#/trees')
+  await expect(page.getByText(/from RootsMagic 12/)).toHaveCount(2)
+  await page.goto('/#/person/2')
+  await expect(page.getByRole('heading', { level: 1, name: 'Ruth Lee' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Set as home' })).toHaveCount(0)
 })
 
 test('a shared tree that was updated says so, and its passcode brings the current one', async ({ page, browser }) => {

@@ -149,6 +149,21 @@ describe('sameFamilyTree', () => {
     expect(sameFamilyTree(earlier, updated)).toBe(true)
   })
 
+  it('does not take two files begun with the same person for one tree', () => {
+    const one = family(1)
+    const other = family(1)
+    for (let id = 3; id <= 12; id++) {
+      one.people[id] = { ...one.people[2], id, given: `Fenn${id}` }
+      other.people[id] = { ...other.people[2], id, given: `Marsh${id}` }
+    }
+    expect(sameFamilyTree(one, other)).toBe(false)
+    // A few people renamed or removed since the earlier copy do not make it another tree
+    const updated = structuredClone(one)
+    updated.people[3].given = 'Renamed'
+    delete updated.people[4]
+    expect(sameFamilyTree(one, updated)).toBe(true)
+  })
+
   it('does not take another family, or a tree with no root person, for the same one', () => {
     expect(sameFamilyTree(family(1), family(2))).toBe(false)
     expect(sameFamilyTree(family(1), family(1, 'Ada', 'Marsh'))).toBe(false)

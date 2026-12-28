@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { decodeSortDate, earliest, latest, parseRMDate, reparseDates } from '../rmdate'
+import { decodeSortDate, earliest, latest, parseRMDate, reparseDates, sortedAs, sortsAsDated } from '../rmdate'
 
 describe('parseRMDate', () => {
   it('parses exact encoded dates', () => {
@@ -24,7 +24,62 @@ describe('parseRMDate', () => {
     expect(open).toMatchObject({ year: 1915, modifier: 'from', display: 'from 1915' })
     expect(open.year2).toBeUndefined()
     expect(latest(open)).toBe(Infinity)
-    expect(parseRMDate('DI+19120000..+00000000..')).toMatchObject({ year: 1912, modifier: 'after', display: 'after 1912' })
+    expect(parseRMDate('DI+19120000..+00000000..')).toMatchObject({ year: 1912, modifier: 'after', display: 'since 1912' })
+  })
+  it('keeps the word the owner chose, whatever it is read as', () => {
+    const shown = (raw: string) => [parseRMDate(raw).display, parseRMDate(raw).modifier]
+    expect(shown('DY+18700000..+00000000..')).toEqual(['by 1870', 'before'])
+    expect(shown('DU+18680000..+00000000..')).toEqual(['until 1868', 'before'])
+    expect(shown('DT+18690000..+00000000..')).toEqual(['to 1869', 'before'])
+    expect(shown('DB+18390000..+00000000..')).toEqual(['before 1839', 'before'])
+    expect(shown('DO+18900000..+18910000..')).toEqual(['1890 or 1891', 'between'])
+    expect(shown('DR+18800000..+18850000..')).toEqual(['1880–1885', 'between'])
+  })
+  it('reads a quarter date, which names no month', () => {
+    const q2 = parseRMDate('R.+18450200..+00000000..')
+    expect(q2).toMatchObject({ display: 'Q2 1845', year: 1845, modifier: 'exact' })
+    expect(q2.month).toBeUndefined()
+    expect(q2.quarter).toBe(2)
+    // It comes among dated facts in the middle of April to June
+    expect(q2.sort).toBeGreaterThan(parseRMDate('D.+18450401..+00000000..').sort!)
+    expect(q2.sort).toBeLessThan(parseRMDate('D.+18450630..+00000000..').sort!)
+    // The same kind of date with no quarter in it is a plain year, here a double one
+    expect(parseRMDate('R.+17960000/.+00000000..')).toMatchObject({ display: '1796/97', year: 1797 })
+  })
+  it('reads a Quaker date by the calendar of its time', () => {
+    // Fifth month, when the year began in March
+    expect(parseRMDate('Q.+17080512..+00000000..')).toMatchObject({ display: '12da 5mo 1708', year: 1708, month: 7, day: 12 })
+    // The eleventh and twelfth months closed the old-style year: January and February of the next
+    expect(parseRMDate('Q.+17081100..+00000000..')).toMatchObject({ display: '11mo 1708', year: 1709, month: 1 })
+    expect(parseRMDate('Q.+17080300..+00000000..').sort!).toBeLessThan(parseRMDate('Q.+17081200..+00000000..').sort!)
+    expect(parseRMDate('Q.+17081000..+00000000..')).toMatchObject({ year: 1708, month: 12 })
+    // From 1752 the first month is January
+    expect(parseRMDate('Q.+17600512..+00000000..')).toMatchObject({ display: '12da 5mo 1760', month: 5 })
+  })
+  it('knows what RootsMagic sorts each of these by, so its own sort date is not taken for one set by hand', () => {
+    // The sort dates are the ones RootsMagic 12 stored for these dates
+    const same = (raw: string, stored: string) => {
+      const { year, month, day } = decodeSortDate(stored)!
+      expect({ year, month, day }).toEqual(sortedAs(parseRMDate(raw)))
+      expect(sortsAsDated(decodeSortDate(stored)!, parseRMDate(raw))).toBe(true)
+    }
+    same('R.+18450200..+00000000..', '6668282952942616588')
+    same('Q.+17080512..+00000000..', '6591270959509929996')
+    same('D.+17500210/.+00000000..', '6615300786134974476')
+    same('D.-00450000..+00000000..', '5604166803487981580')
+    same('DI+19120000..+00000000..', '6706422262532144158')
+  })
+  it('shows "say" as written, and a text date with words it cannot read as it was written', () => {
+    expect(parseRMDate('D.+18060000.S+00000000..')).toMatchObject({ display: 'say 1806', modifier: 'about' })
+    expect(parseRMDate('TWhitsun week 1799')).toMatchObject({ display: 'Whitsun week 1799', year: 1799 })
+    expect(parseRMDate('T1er janvier 1800')).toMatchObject({ display: '1er janvier 1800', year: 1800, month: 1 })
+    // Linking words are not in the way
+    expect(parseRMDate('Tle 8 Août 1765')).toMatchObject({ display: '8 Aug 1765' })
+    expect(parseRMDate('T3 de mayo de 1820')).toMatchObject({ display: '3 May 1820' })
+    expect(parseRMDate('TPrior to 1834?')).toMatchObject({ display: 'before 1834', modifier: 'before' })
+  })
+  it('writes a year before the common era as BC', () => {
+    expect(parseRMDate('D.-00450000..+00000000..')).toMatchObject({ display: '45 BC', year: -45 })
   })
   it('shows a double date as written and counts it by the later year', () => {
     const d = parseRMDate('D.+17500210/.+00000000..')
@@ -40,7 +95,7 @@ describe('parseRMDate', () => {
     expect(parseRMDate('D.+18010000.?+00000000..').display).toBe('maybe 1801')
     expect(parseRMDate('D.+18050000.6+00000000..')).toMatchObject({ modifier: 'exact', display: 'certainly 1805' })
     expect(parseRMDate('DB+18500000.5+00000000..')).toMatchObject({ modifier: 'before', display: 'probably before 1850' })
-    expect(parseRMDate('D.+18060000.S+00000000..')).toMatchObject({ modifier: 'about', display: 'abt. 1806' })
+    expect(parseRMDate('D.+18060000.S+00000000..')).toMatchObject({ modifier: 'about', display: 'say 1806' })
   })
   it('reads stored dates again from their RootsMagic text', () => {
     const stale = { ...parseRMDate('DS+19000000..+19100000..'), modifier: 'after' as const, display: 'after 1900', year2: undefined }
@@ -50,11 +105,29 @@ describe('parseRMDate', () => {
     expect(t.events[1].date).toMatchObject({ modifier: 'from', year2: 1910, display: 'from 1900 to 1910' })
     expect(t.disproven[3].date).toMatchObject({ modifier: 'from', year2: 1910 })
     expect(t.media[1].date).toMatchObject({ modifier: 'from', year2: 1910 })
-    expect(t.events[2].date).toBe(text)
+    // A text date is read again as text: its day of the week is not a word that is read, so it is shown as written
+    expect(t.events[2].date).toMatchObject({ display: 'Thursday 5 May 1808', year: 1808, month: 5, day: 5 })
     // Once read with the current rules, a tree is not read again
     const read = t.events[1].date
     reparseDates(t as unknown as Parameters<typeof reparseDates>[0])
     expect(t.events[1].date).toBe(read)
+  })
+  it('lets go of a stored sort date that is only RootsMagic\'s own for the date as it is read now', () => {
+    // Kept when a quarter was read as a month, and one the owner did set
+    const quarter = { date: { ...parseRMDate('R.+18450200..+00000000..'), month: 2 }, sortDate: decodeSortDate('6668282952942616588') }
+    const set = { date: parseRMDate('.'), sortDate: decodeSortDate('6643021123538649100') }
+    const blank = { date: parseRMDate('.') }
+    const t = { events: { 1: quarter, 2: set, 3: blank }, media: {} }
+    reparseDates(t as unknown as Parameters<typeof reparseDates>[0])
+    expect(t.events[1].sortDate).toBeUndefined()
+    expect(t.events[1].date).toMatchObject({ display: 'Q2 1845', quarter: 2 })
+    expect(t.events[2].sortDate).toMatchObject({ year: 1800, month: 6, day: 1 })
+    expect(t.events[3].date).toBe(blank.date)
+  })
+  it('reads the words that open a text date', () => {
+    expect(parseRMDate('Tca. 1800')).toMatchObject({ modifier: 'about', display: 'abt. 1800' })
+    expect(parseRMDate('Tapres 1800')).toMatchObject({ modifier: 'after', display: 'after 1800' })
+    expect(parseRMDate('Tcalendar 1800')).toMatchObject({ modifier: 'exact', display: 'calendar 1800' })
   })
   it('parses French and Spanish free-text dates', () => {
     expect(parseRMDate('T8 Août 1765')).toMatchObject({ year: 1765, month: 8, day: 8, lang: 'fr' })

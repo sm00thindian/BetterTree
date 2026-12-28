@@ -64,14 +64,19 @@ function references(t: TreeData) {
     }
   }
   const places = new Set<number>()
+  const sites = new Set<string>()
   for (const p of Object.values(t.people)) cite(p, [p.id])
   for (const f of Object.values(t.families)) cite(f, coupleOf(t, f.id))
   for (const e of allFacts(t)) {
     cite(e, factPeopleIds(t, e))
-    if (e.placeId !== undefined) places.add(e.placeId)
+    if (e.placeId === undefined) continue
+    places.add(e.placeId)
+    if (e.site) sites.add(siteKey(e.placeId, e.site))
   }
-  return { cited, places }
+  return { cited, places, sites }
 }
+/** A place detail (a cemetery, church or address) as facts and web links name it: by its place and its own name */
+const siteKey = (placeId: number, site: string) => `${placeId}|${site}`
 type Cited = ReturnType<typeof references>['cited']
 
 /** Everyone a picture's links tie it to, the way the importer works it out */
@@ -135,9 +140,15 @@ function dropCitations(t: TreeData, lost: number[]) {
 }
 
 /** A picture stays only with the people its remaining links tie it to, and goes when the last of its links does */
-function dropPictures(t: TreeData, shownWith: Map<number, Set<number>>, cited: Cited) {
+function dropPictures(t: TreeData, shownWith: Map<number, Set<number>>, cited: Cited, lostSites: Set<string>) {
   const stands = (l: MediaLink) => {
     switch (l.type) {
+      case 'place':
+        // The picture of a cemetery or address goes when only a private fact was there
+        return !l.site || !lostSites.has(siteKey(l.placeId, l.site))
+      case 'person':
+        // Filed under a private name, the picture is there for the name
+        return !l.privateName
       case 'event':
         return !!factOf(t, l.eventId)
       case 'citation':
@@ -171,6 +182,16 @@ function dropPlaces(t: TreeData, lost: number[]) {
   for (const id of lost) if (!filed.has(id)) delete t.places[id]
 }
 
+/** A web link kept with a place detail names it, so it goes when only a private fact was at that cemetery or address */
+function dropSiteLinks(t: TreeData, lost: Set<string>) {
+  if (!lost.size) return
+  for (const place of Object.values(t.places)) {
+    if (!place.urls) continue
+    place.urls = place.urls.filter((u) => !u.site || !lost.has(siteKey(place.id, u.site)))
+    if (!place.urls.length) delete place.urls
+  }
+}
+
 /**
  * A copy of the tree without what is marked private: the facts, the alternate names and the {braced} parts of
  * notes, and with them any citation, source, picture or place that was there only for a private fact or name.
@@ -183,8 +204,10 @@ export function withoutPrivate(tree: TreeData): TreeData {
   const shownWith = new Map(Object.values(t.media).map((m) => [m.id, peopleOf(t, m.links, before.cited)]))
   removeMarked(t)
   const after = references(t)
+  const lostSites = new Set([...before.sites].filter((s) => !after.sites.has(s)))
   dropCitations(t, [...before.cited.keys()].filter((c) => !after.cited.has(c)))
-  dropPictures(t, shownWith, after.cited)
+  dropPictures(t, shownWith, after.cited, lostSites)
   dropPlaces(t, [...before.places].filter((id) => !after.places.has(id)))
+  dropSiteLinks(t, lostSites)
   return t
 }
