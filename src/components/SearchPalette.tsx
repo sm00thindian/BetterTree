@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { BookOpen, MapPin, Search, Users } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
+import { plural } from '../lib/text'
 import type { Person } from '../lib/model'
 import { readRecent } from '../lib/recent'
 import { searchTree } from '../lib/search'
@@ -18,7 +19,6 @@ interface Item {
   to: string
 }
 
-const plural = (n: number, word: string, many = `${word}s`) => `${n.toLocaleString()} ${n === 1 ? word : many}`
 
 /**
  * Search across the tree: people, surnames, places, sources and the app's pages.

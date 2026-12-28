@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
-import { ArrowLeft, BookOpen, CheckCircle2, ChevronDown, Circle, ExternalLink, GitFork, Globe2, Home, Landmark, Loader2, MapPin, ScrollText, Sparkles } from 'lucide-react'
+import { ArrowLeft, BookOpen, CheckCircle2, ChevronDown, Circle, ExternalLink, GitFork, Globe2, Home, Landmark, Loader2, Lock, MapPin, ScrollText, Sparkles } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
 import { MediaLightbox, MediaTile, describeMedia } from '../components/MediaViewer'
-import type { Citation, Media, Person, TreeEvent } from '../lib/model'
+import type { Citation, Media, Person, Proof, TreeEvent } from '../lib/model'
+import { FactMarks } from '../components/FactMarks'
 import { THIS_YEAR } from '../lib/now'
 import { readPref, writePref } from '../lib/storage'
 import {
@@ -50,6 +51,9 @@ interface TimelineItem {
   age?: number
   /** Citations for a recorded event (empty = unsourced); absent for derived and history entries */
   citationIds?: number[]
+  /** What the owner marked on the fact in RootsMagic */
+  proof?: Proof
+  private?: boolean
 }
 
 export function PersonPage() {
@@ -161,6 +165,8 @@ export function PersonPage() {
         kind,
         age: age(e.date.sort),
         citationIds: e.citationIds,
+        proof: e.proof,
+        private: e.private,
       })
     }
     for (const eid of person.eventIds) push(tree.events[eid], 'self', tree.events[eid].type)
@@ -226,6 +232,7 @@ export function PersonPage() {
   if (facts.has('Occupation')) facts.set('Occupation', occupationTitle(facts.get('Occupation')!))
   for (const f of recordedHeritage(tree, p)) facts.set(f.label, facts.has(f.label) ? `${facts.get(f.label)}, ${f.value}` : f.value)
   const namedIn = personRecordEvidence(tree, p)
+  const disproven = Object.values(tree.disproven ?? {}).filter((e) => (e.ownerType === 'person' ? e.ownerId === p.id : p.spouseFamilyIds.includes(e.ownerId)))
   const media = p.mediaIds.map((m) => tree.media[m]).filter((m) => m?.blobKey && !isMediaHidden(m))
   const visibleTimeline = timeline.filter((t) => showHistory || t.kind !== 'history')
   const historyCount = timeline.filter((t) => t.kind === 'history').length
@@ -249,6 +256,12 @@ export function PersonPage() {
             <div className="mt-1 text-muted">
               {lifespanLabel(tree, p)}
               {p.altNames.length > 0 && <span> · also known as {p.altNames.join(', ')}</span>}
+              {!!p.privateNames?.length && (
+                <span>
+                  {' '}
+                  · <Lock size={12} className="inline align-[-1px]" aria-hidden /> private name{p.privateNames.length === 1 ? '' : 's'}: {p.privateNames.join(', ')}
+                </span>
+              )}
               {p.nickname && <span> · “{p.nickname}”</span>}
             </div>
             <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
@@ -308,6 +321,7 @@ export function PersonPage() {
                     <div className="flex flex-wrap items-baseline gap-x-2">
                       <span className="font-display text-lg font-semibold tabular-nums">{t.yearLabel ?? t.year}</span>
                       <span className={cx('font-medium', t.kind === 'history' && 'text-amber')}>{t.title}</span>
+                      <FactMarks proof={t.proof} isPrivate={t.private} />
                       {t.age !== undefined && t.age >= 0 && <span className="text-xs text-muted">{t.kind === 'history' && t.yearLabel && t.age === 0 ? 'during childhood' : `age ${t.age}`}</span>}
                     </div>
                     {t.detail && <div className={cx('mt-0.5 text-sm', t.kind === 'history' ? 'text-muted italic' : 'text-muted')}>{t.detail}</div>}
@@ -363,6 +377,20 @@ export function PersonPage() {
               {kinds.has('history') && <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-amber" /> Historical context</span>}
             </div>
           </Card>
+
+          {disproven.length > 0 && (
+            <Card title="Disproven" subtitle="Marked disproven in RootsMagic, so nothing is worked out from these">
+              <ul className="space-y-2 text-sm">
+                {disproven.map((e) => (
+                  <li key={e.id} className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                    <span className="font-medium">{e.type}</span>
+                    <FactMarks proof={e.proof} isPrivate={e.private} />
+                    <span className="text-muted">{[e.date.display, e.details, e.site, tree.places[e.placeId ?? -1]?.name].filter(Boolean).join(' · ')}</span>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
 
           <Card title="Places in this life" subtitle="Where recorded events happened">
             <LifeMap person={p} />

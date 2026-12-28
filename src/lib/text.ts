@@ -93,6 +93,9 @@ export function wrapLabel(text: string, maxWidth: number, measure: (s: string) =
 }
 
 /** A file size people can read: "840 KB", "12 MB", "1.4 GB" */
+/** A count with its noun: "1 fact", "3 facts", "2 people" */
+export const plural = (n: number, word: string, many = `${word}s`) => `${n.toLocaleString()} ${n === 1 ? word : many}`
+
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
   const units = ['KB', 'MB', 'GB']

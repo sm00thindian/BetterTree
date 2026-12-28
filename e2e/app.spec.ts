@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import initSqlJs from 'sql.js'
 import { unzipSync, zipSync } from 'fflate'
 import { createHash } from 'node:crypto'
-import { SCHEMA } from '../src/lib/__tests__/schema'
+import { HOUSEHOLD, SCHEMA } from '../src/lib/__tests__/schema'
 
 // End-to-end: import a (fictional) RootsMagic database, browse, create an
 // encrypted pack, then unlock that pack in a brand-new browser profile with the
@@ -727,6 +727,64 @@ test('shareable pack unlocks with its passcode only', async ({ page, browser }) 
   await visitor.close()
 })
 
+test('private and proof: the owner sees what they marked in RootsMagic, and a pack leaves the private part out', async ({ page, browser }) => {
+  test.slow()
+  const SQL = await initSqlJs()
+  const db = new SQL.Database()
+  db.exec(SCHEMA)
+  db.exec(HOUSEHOLD)
+  await page.goto('/')
+  await page.locator('label input[type=file]').setInputFiles({ name: 'moss.rmtree', mimeType: 'application/octet-stream', buffer: Buffer.from(db.export()) })
+  await page.waitForURL(/#\/$/)
+
+  // The owner's copy: a private fact and name with a lock, and the proof marks
+  await page.goto('/#/person/2')
+  await expect(page.getByRole('heading', { level: 1, name: 'Ruth Lee' })).toBeVisible()
+  await expect(page.getByText('private name: Ru Lee')).toBeVisible()
+  const divorce = page.getByRole('listitem').filter({ hasText: 'Divorce' })
+  await expect(divorce.getByText('Private', { exact: true })).toBeVisible()
+  await page.goto('/#/person/1')
+  await expect(page.getByRole('listitem').filter({ hasText: '1900' }).getByText('Disputed')).toBeVisible()
+  await expect(page.getByRole('listitem').filter({ hasText: '1901' }).getByText('Proven')).toBeVisible()
+  // The disproven birth is listed as such and is not his birth
+  await expect(page.getByRole('heading', { name: 'Disproven' })).toBeVisible()
+  await expect(page.getByText('14 Feb 1879')).toBeVisible()
+  await expect(page.getByText('1880–1940')).toBeVisible()
+
+  // The share dialog says what is private, and leaves it out unless asked
+  await page.goto('/#/trees')
+  await page.getByRole('button', { name: 'Create shareable pack' }).click()
+  const include = page.getByLabel('Include what is marked private in RootsMagic')
+  await expect(include).not.toBeChecked()
+  await expect(page.getByText('1 fact and 1 alternate name will be left out of this pack.')).toBeVisible()
+  const pass = 'maple river tuesday lantern'
+  await page.getByPlaceholder(/Passcode, e.g./).fill(pass)
+  await page.getByPlaceholder('Repeat passcode').fill(pass)
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Create pack' }).click()
+  const zip = unzipSync(new Uint8Array(await (await (await download).createReadStream()).toArray().then((c) => Buffer.concat(c))))
+  const ids = [...new Set(Object.keys(zip).map((k) => k.split('/')[0]))]
+
+  const visitor = await browser.newContext()
+  const v = await visitor.newPage()
+  await v.route('**/trees/**', (route) => {
+    const path = new URL(route.request().url()).pathname.split('/trees/')[1]
+    if (path === 'index.json') return route.fulfill({ json: { trees: ids } })
+    const body = zip[path]
+    return body ? route.fulfill({ body: Buffer.from(body) }) : route.fulfill({ status: 404 })
+  })
+  await v.goto('/')
+  await v.getByLabel('Passcode').fill(pass)
+  await v.getByRole('button', { name: /Unlock/ }).click()
+  await expect(v.getByRole('heading', { name: /The Moss family/ })).toBeVisible({ timeout: 20_000 })
+  await v.goto('/#/person/2')
+  await expect(v.getByRole('heading', { level: 1, name: 'Ruth Lee' })).toBeVisible()
+  await expect(v.getByText('also known as Ruth Moss')).toBeVisible()
+  await expect(v.getByText('Ru Lee')).toHaveCount(0)
+  await expect(v.getByText('Divorce')).toHaveCount(0)
+  await visitor.close()
+})
+
 test('a shared tree that was updated says so, and its passcode brings the current one', async ({ page, browser }) => {
   test.slow()
   await importBackupWithPhoto(page)
@@ -824,7 +882,7 @@ test('facts: one fact type can be listed and exported as a spreadsheet', async (
   // A byte-order mark, so a spreadsheet reads accented names correctly
   expect(marriage.text.charCodeAt(0)).toBe(0xfeff)
   const [header, row, ...rest] = marriage.text.slice(1).trim().split('\r\n')
-  expect(header).toBe('"Fact type","Person ID","Person","Partner ID","Partner","Born","Died","Date","Year","Sort date","Place","Place details","Description","Sources"')
+  expect(header).toBe('"Fact type","Person ID","Person","Partner ID","Partner","Born","Died","Date","Year","Sort date","Place","Place details","Description","Sources","Proof","Private"')
   expect(row).toContain('"Marriage","1","Ivan Moss Jr.","2","Ruth Lee","1880","1940"')
   expect(row).toContain('"1905","19050503","Ottawa, Carleton, Ontario, Canada"')
   expect(row).toContain('"Religion: Roman Catholic"')
@@ -832,7 +890,7 @@ test('facts: one fact type can be listed and exported as a spreadsheet', async (
 
   // Notes are a column only when asked for
   await page.getByLabel('Include notes in the file').check()
-  expect((await downloaded(page, () => exportButton.click())).text).toContain('"Sources","Note"')
+  expect((await downloaded(page, () => exportButton.click())).text).toContain('"Private","Note"')
 
   // A hidden living person is in the file as nothing but the fact type
   await page.getByLabel('Fact type').selectOption('Birth')

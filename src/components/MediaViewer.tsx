@@ -6,6 +6,7 @@ import { canOpenInTab, useLoadedTree, useMediaHtml, useMediaUrl } from '../state
 import { PersonChip, Select, cx } from './ui'
 import { MEDIA_CHOICES, choiceLabel, choiceOf, mediaLabel, type MediaChoice } from '../lib/mediakind'
 import { useFocusTrap } from './useFocusTrap'
+import { factOf, factOwnerIds } from '../lib/tree'
 
 export const CATEGORY_INFO: Record<Media['category'], { label: string; icon: typeof ImageIcon; blurb: string }> = {
   portrait: { label: 'Photos', icon: ImageIcon, blurb: 'Pictures attached to people, families or life events' },
@@ -36,9 +37,11 @@ export function describeMedia(t: TreeData, m: Media, name: (id: number) => strin
   let page: string | undefined
   let year = m.date?.year
   const evText = (eid: number) => {
-    const e = t.events[eid]
+    const e = factOf(t, eid)
     if (!e) return undefined
-    const who = e.ownerType === 'person' ? name(e.ownerId) : [t.families[e.ownerId]?.fatherId, t.families[e.ownerId]?.motherId].filter(Boolean).map((id) => name(id!)).join(' & ')
+    const who = factOwnerIds(t, e).map(name).join(' & ')
+    // Nothing is worked out from a disproven fact, so it lends the picture neither its place nor its year
+    if (!t.events[eid]) return `${e.type} of ${who}, marked disproven`
     if (e.placeId && t.places[e.placeId]) places.add(t.places[e.placeId].name)
     year ??= e.date.year
     return `${e.type} of ${who}${e.date.display ? `, ${e.date.display}` : ''}`

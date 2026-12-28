@@ -116,6 +116,8 @@ Multiple people can each publish their own tree with their own passcode. A passc
 
 Things to know:
 - Living people are included in packs (the passcode is the protection). Visitors can still turn on *Hide living* for screen sharing.
+- What you marked private in RootsMagic is left out of a pack unless you tick the box when you create it: facts and alternate names with the Private box ticked, and the part of a note inside {braces}. You still see all of it in your own copy, marked with a lock. A tree you added before this was introduced has none of those marks stored, and the share dialog says so: add the backup again before making a new pack from it. The printable family book follows the same rule.
+- A fact you marked *Disproven* in RootsMagic is listed as disproven on the person's page and is not counted anywhere else.
 - Notes, review marks and the home person are saved per device. Visitors can’t change the published tree.
 - Anyone who has the passcode can keep a copy. Revoking access means removing the pack and publishing a new one with a new passcode. A pack sent as a file cannot be taken back.
 

@@ -42,6 +42,10 @@ export interface Person {
   nickname: string
   fullName: string
   altNames: string[]
+  /** Alternate names marked private in RootsMagic: shown to the owner, and left out of a pack unless they choose to include them */
+  privateNames?: string[]
+  /** The citations of those names. Each is in `citationIds` too, and is taken out of a pack with the names. */
+  privateCitationIds?: number[]
   living: boolean
   note: string
   parentFamilyIds: number[]
@@ -68,6 +72,9 @@ export interface Family {
   citationIds: number[]
 }
 
+/** What the tree's owner has concluded about a fact, from RootsMagic's Proof setting */
+export type Proof = 'proven' | 'disproven' | 'disputed' | 'proposed'
+
 export interface TreeEvent {
   id: number
   type: string
@@ -80,6 +87,9 @@ export interface TreeEvent {
   details: string
   note: string
   citationIds: number[]
+  /** Marked private in RootsMagic: shown to the owner, and left out of a pack unless they choose to include it */
+  private?: true
+  proof?: Proof
 }
 
 export interface PlaceGeo {
@@ -120,7 +130,10 @@ export interface Citation {
   urls: { name: string; url: string }[]
 }
 
-/** What a media item is attached to in RootsMagic, which explains why it exists. */
+/**
+ * What a media item is attached to in RootsMagic, which explains why it exists. A picture on a disproven fact is
+ * linked to the fact's person or couple, and `private` says the fact was private, so the link leaves a pack with it.
+ */
 export type MediaLink =
   | { type: 'person'; personId: number }
   | { type: 'family'; familyId: number }
@@ -161,10 +174,17 @@ export interface TreeData {
   sourceName: string
   /** Which version of the date rules (`DATE_RULES` in rmdate.ts) the stored dates were read with */
   dateRules?: number
+  /** Which version of the importer (`IMPORT_RULES` in rmimport.ts) read the backup. Unset on a tree stored before there was one. */
+  importRules?: number
   rootPersonId?: number
   people: Record<number, Person>
   families: Record<number, Family>
   events: Record<number, TreeEvent>
+  /**
+   * Facts the owner marked disproven. They are kept so a person's page can show them as such, and kept out of
+   * `events` and out of every `eventIds` list so that nothing is worked out from them.
+   */
+  disproven?: Record<number, TreeEvent>
   places: Record<number, Place>
   sources: Record<number, Source>
   citations: Record<number, Citation>

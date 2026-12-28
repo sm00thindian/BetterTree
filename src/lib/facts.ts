@@ -1,9 +1,11 @@
-import type { GDate, Person, TreeData, TreeEvent } from './model'
-import { birthYear, deathYear } from './tree'
+import type { GDate, Person, Proof, TreeData, TreeEvent } from './model'
+import { birthYear, deathYear, factOwnerIds } from './tree'
 
 // The tree's facts as flat rows: what the Facts page lists and exports. A
 // RootsMagic "fact" is an event here (`TreeEvent`), owned by a person or by a
 // family, and its type is whatever the tree calls it, custom fact types included.
+
+export const PROOF_LABEL: Record<Proof, string> = { proven: 'Proven', disproven: 'Disproven', disputed: 'Disputed', proposed: 'Proposed' }
 
 export interface FactRow {
   eventId: number
@@ -26,6 +28,10 @@ export interface FactRow {
   details: string
   sources: number
   note: string
+  /** What the owner concluded about the fact in RootsMagic. A disproven fact is not a row at all. */
+  proof?: Proof
+  /** Marked private in RootsMagic, so the owner can see what a pack would leave out */
+  private: boolean
   /** Someone in it is hidden as living: only the fact type and "Living person" are given */
   masked: boolean
 }
@@ -49,11 +55,7 @@ export function sortDate(d: GDate): number | undefined {
   return d.year === undefined ? undefined : d.year * 10000 + (d.month ?? 0) * 100 + (d.day ?? 0)
 }
 
-function owners(t: TreeData, e: TreeEvent): Person[] {
-  if (e.ownerType === 'person') return t.people[e.ownerId] ? [t.people[e.ownerId]] : []
-  const f = t.families[e.ownerId]
-  return [f?.fatherId, f?.motherId].flatMap((id) => (id !== undefined && t.people[id] ? [t.people[id]] : []))
-}
+const owners = (t: TreeData, e: TreeEvent): Person[] => factOwnerIds(t, e).flatMap((id) => (t.people[id] ? [t.people[id]] : []))
 
 /** One row per fact, ordered by fact type, then date (undated last), then name. */
 export function factRows(t: TreeData, { type, only, isHidden }: FactFilter): FactRow[] {
@@ -81,6 +83,8 @@ export function factRows(t: TreeData, { type, only, isHidden }: FactFilter): Fac
       details: masked ? '' : e.details,
       sources: masked ? 0 : e.citationIds.length,
       note: masked ? '' : e.note,
+      proof: masked ? undefined : e.proof,
+      private: !masked && !!e.private,
       masked,
     })
   }
@@ -89,11 +93,11 @@ export function factRows(t: TreeData, { type, only, isHidden }: FactFilter): Fac
 
 /** The rows as a spreadsheet, header first. Notes can be long or private, so they are a column only when asked for. */
 export function factTable(rows: readonly FactRow[], { notes = false }: { notes?: boolean } = {}): unknown[][] {
-  const header = ['Fact type', 'Person ID', 'Person', 'Partner ID', 'Partner', 'Born', 'Died', 'Date', 'Year', 'Sort date', 'Place', 'Place details', 'Description', 'Sources']
+  const header = ['Fact type', 'Person ID', 'Person', 'Partner ID', 'Partner', 'Born', 'Died', 'Date', 'Year', 'Sort date', 'Place', 'Place details', 'Description', 'Sources', 'Proof', 'Private']
   return [
     notes ? [...header, 'Note'] : header,
     ...rows.map((r) => {
-      const row = [r.type, r.personId, r.person, r.partnerId, r.partner, r.born, r.died, r.date, r.year, r.sortDate, r.place, r.site, r.details, r.masked ? '' : r.sources]
+      const row = [r.type, r.personId, r.person, r.partnerId, r.partner, r.born, r.died, r.date, r.year, r.sortDate, r.place, r.site, r.details, r.masked ? '' : r.sources, r.proof ? PROOF_LABEL[r.proof] : '', r.private ? 'Yes' : '']
       return notes ? [...row, r.note] : row
     }),
   ]

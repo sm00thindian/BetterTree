@@ -5,6 +5,7 @@ import { useLoadedTree } from '../state/TreeContext'
 import { liveSearchParams } from '../components/urlState'
 import { saveCsv } from '../components/saveCsv'
 import { Badge, Button, Empty, PageHeader, Select } from '../components/ui'
+import { FactMarks } from '../components/FactMarks'
 import { factRows, factTable, factTypes } from '../lib/facts'
 import { ancestorsOf } from '../lib/tree'
 
@@ -76,6 +77,7 @@ export function FactsPage() {
           {visible.map((r) => (
             <li key={r.eventId} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-4 py-2.5 text-sm">
               <Badge>{r.type}</Badge>
+              <FactMarks proof={r.proof} isPrivate={r.private} />
               <span className="min-w-0 font-medium">
                 {person(r.personId, r.person)}
                 {r.partner && <> and {person(r.partnerId, r.partner)}</>}

@@ -53,12 +53,12 @@ describe('facts as rows', () => {
     const hidden = (p?: Person) => p?.id === 3
     const row = factRows(fenns(), { type: 'Census', isHidden: hidden }).find((r) => r.masked)!
     expect(row).toMatchObject({ person: 'Living person', personId: undefined, born: undefined, date: '', year: undefined, sortDate: undefined, place: '', details: '', note: '' })
-    expect(factTable([row])[1].join('|')).toBe('Census||Living person|||||||||||')
+    expect(factTable([row])[1].join('|')).toBe('Census||Living person|||||||||||||')
   })
 
   it('leaves notes out of the spreadsheet unless they are asked for', () => {
     const rows = factRows(fenns(), { type: 'Census', isHidden: nobody })
-    expect(factTable(rows)[0]).toEqual(['Fact type', 'Person ID', 'Person', 'Partner ID', 'Partner', 'Born', 'Died', 'Date', 'Year', 'Sort date', 'Place', 'Place details', 'Description', 'Sources'])
+    expect(factTable(rows)[0]).toEqual(['Fact type', 'Person ID', 'Person', 'Partner ID', 'Partner', 'Born', 'Died', 'Date', 'Year', 'Sort date', 'Place', 'Place details', 'Description', 'Sources', 'Proof', 'Private'])
     expect(JSON.stringify(factTable(rows))).not.toContain('Checked against the film')
     const withNotes = factTable(rows, { notes: true })
     expect(withNotes[0].at(-1)).toBe('Note')

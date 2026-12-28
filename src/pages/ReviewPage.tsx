@@ -2,13 +2,13 @@ import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { CheckCheck, CheckCircle2, Circle, Download, MapPinOff, Undo2, X } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
+import { plural } from '../lib/text'
 import { Button, Card, PageHeader, PersonChip, Segmented, SeverityBadge, cx, Select } from '../components/ui'
 import { saveCsv } from '../components/saveCsv'
 import { FindingDetail, useFindingPeople } from '../components/Finding'
 import { RULES, openCounts, openSummary, placeVariants, type Issue, type RuleId, type Severity } from '../lib/quality'
 
 const SEVERITY_RANK: Record<Severity, number> = { critical: 0, warning: 1, info: 2 }
-const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`
 
 export function ReviewPage() {
   const { tree, issues, reviewed, setReviewedMany, isHidden, displayName } = useLoadedTree()
@@ -129,7 +129,7 @@ export function ReviewPage() {
 
         <div className="min-w-0 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="min-w-0 flex-1 basis-64 text-sm text-muted">{rule === 'all' ? `${plural(list.length, 'finding')}${group === 'person' ? ` for ${plural(byPerson.length, 'person').replace('persons', 'people')}` : ''}` : RULES[rule].hint}</p>
+            <p className="min-w-0 flex-1 basis-64 text-sm text-muted">{rule === 'all' ? `${plural(list.length, 'finding')}${group === 'person' ? ` for ${plural(byPerson.length, 'person', 'people')}` : ''}` : RULES[rule].hint}</p>
             <div className="flex flex-wrap items-center gap-2">
               {!placesOnly && (
                 <Segmented

@@ -347,7 +347,7 @@ const distinctive = (words: string[]) => words.filter((w) => w.length >= 3 && !N
 export function describedAs(text: string, p: Person): { word: string; group: string; indigenous: boolean }[] {
   const found = descriptionsIn(text)
   if (!found.length) return []
-  const all = new Set(nameWords(p.given, p.surname, p.nickname, ...p.altNames))
+  const all = new Set(nameWords(p.given, p.surname, p.nickname, ...p.altNames, ...(p.privateNames ?? [])))
   const surname = new Set(nameWords(p.surname))
   const given = distinctive([...all]).filter((w) => !surname.has(w))
   const own = new Set(given.length ? given : distinctive([...surname]))

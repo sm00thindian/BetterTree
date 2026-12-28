@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Check, Download, FileArchive, KeyRound, Loader2, Lock, MapPinned, Pencil, Plus, Share2, Trash2 } from 'lucide-react'
 import { getMediaBlob, useTree } from '../state/TreeContext'
 import { createPack, passphraseStrength, type PackMedia } from '../lib/pack'
 import { locatablePlaces } from '../lib/geocode'
-import { formatBytes } from '../lib/text'
+import { privateCounts } from '../lib/privacy'
+import { PrivateNotKnown } from '../components/PrivateNotKnown'
+import { formatBytes, plural } from '../lib/text'
 import { newTreeId, type TreeMeta } from '../lib/storage'
 import { Badge, Button, Card, PageHeader, Select, cx } from '../components/ui'
 
@@ -104,6 +106,14 @@ function SharePanel({ meta }: { meta: TreeMeta }) {
   const [done, setDone] = useState<{ name: string; size: number; media: PackMedia }>()
   const [media, setMedia] = useState<PackMedia>('full')
   const [error, setError] = useState<string>()
+  const [includePrivate, setIncludePrivate] = useState(false)
+  // What the owner marked private in RootsMagic, as "2 facts, 1 alternate name and part of 3 notes"
+  const privateItems = useMemo(() => {
+    if (!tree) return ''
+    const { facts, names, notes } = privateCounts(tree)
+    const parts = [facts && plural(facts, 'fact'), names && plural(names, 'alternate name'), notes && `part of ${plural(notes, 'note')}`].filter((part) => part !== 0)
+    return new Intl.ListFormat('en-GB').format(parts)
+  }, [tree])
   if (!tree) return null
   const mediaCount = Object.values(tree.media).filter((m) => m.blobKey).length
   const siteUrl = `${window.location.origin}${window.location.pathname}`
@@ -132,6 +142,7 @@ function SharePanel({ meta }: { meta: TreeMeta }) {
         passphrase: pass,
         getBlob: getMediaBlob,
         media,
+        includePrivate,
         onProgress: (msg, pct) => setProgress({ msg, pct }),
       })
       const a = document.createElement('a')
@@ -142,6 +153,8 @@ function SharePanel({ meta }: { meta: TreeMeta }) {
       markShared()
       setP1('')
       setP2('')
+      // Private items are a choice made for each pack, so the next one starts without them
+      setIncludePrivate(false)
     } catch {
       // Most often the browser ran out of memory holding every full-size photo at once
       setError(media === 'full' ? 'The pack could not be created. With many photos it can be too large for this browser: try “Small previews only”.' : 'The pack could not be created. Try again.')
@@ -168,6 +181,7 @@ function SharePanel({ meta }: { meta: TreeMeta }) {
         <p className="mt-1 text-sm text-muted">
           Everything in this tree, including living relatives and photos, is encrypted with AES-256 using a key derived from the passcode. Anyone with the passcode can view it, so share it only with family.
         </p>
+        <PrivateNotKnown what="pack made" className="mt-3" />
         <input type="password" value={p1} onChange={(e) => setP1(e.target.value)} placeholder="Passcode, e.g. four random words" autoComplete="new-password" className="mt-4 h-11 w-full rounded-xl border border-line bg-surface-2 px-3" />
         <div className="mt-2 flex items-center gap-2 text-xs">
           <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-3">
@@ -192,6 +206,17 @@ function SharePanel({ meta }: { meta: TreeMeta }) {
                 : media === 'previews'
                   ? 'Photos appear at reduced size. Documents such as PDFs are left out.'
                   : 'People, events, places and sources only.'}
+            </span>
+          </label>
+        )}
+        {privateItems && (
+          <label className="mt-4 flex items-start gap-2 text-sm">
+            <input type="checkbox" checked={includePrivate} onChange={(e) => setIncludePrivate(e.target.checked)} className="mt-1 accent-[var(--accent)]" />
+            <span>
+              <span className="font-medium">Include what is marked private in RootsMagic</span>
+              <span className="mt-0.5 block text-xs text-muted first-letter:uppercase">
+                {privateItems} {includePrivate ? 'will be in this pack, for everyone with the passcode to see.' : 'will be left out of this pack.'}
+              </span>
             </span>
           </label>
         )}
