@@ -3,6 +3,7 @@ import { regionsOf, sameTown } from './places'
 import { earliest, latest } from './rmdate'
 import {
   ancestorsOf,
+  birthChildrenOf,
   birthDate,
   birthOf,
   birthYear,
@@ -11,7 +12,7 @@ import {
   deathDate,
   deathOf,
   isLikelyLiving,
-  parentsOf,
+  parentLinks,
   spousesOf,
 } from './tree'
 
@@ -150,7 +151,8 @@ export function analyzeQuality(t: TreeData, now = new Date().getFullYear()): Iss
       add('living-flag', p, `Marked living but born ${b.year}`)
     if (p.living && (p.deathEventId !== undefined || d)) add('living-flag', p, 'Marked living but has a death record')
 
-    for (const c of childrenOf(t, p.id)) {
+    // An adopted child or a stepchild says nothing about how old this parent was, or whether they were alive
+    for (const c of birthChildrenOf(t, p.id)) {
       const cb = birthDate(t, c)
       const [cE, cL] = [earliest(cb), latest(cb)]
       if (cE === undefined || cL === undefined) continue
@@ -191,7 +193,7 @@ export function analyzeQuality(t: TreeData, now = new Date().getFullYear()): Iss
 
     if (!b) add('no-birth', p, 'No birth or baptism date')
     if (!personHasSources(t, p)) add('no-sources', p, 'No citations')
-    const hasParents = parentsOf(t, p.id).length > 0
+    const hasParents = parentLinks(t, p.id).length > 0
     if (!hasParents && !isLikelyLiving(t, p, now)) add('no-parents', p, 'No parents recorded')
     if (!hasParents && !spousesOf(t, p.id).some((s) => s.spouse) && childrenOf(t, p.id).length === 0)
       add('isolated', p, 'No family links')
@@ -262,7 +264,7 @@ export function completeness(t: TreeData, p: Person): number {
     checks.push(!!deathDate(t, p))
     checks.push(!!deathOf(t, p)?.placeId)
   }
-  checks.push(parentsOf(t, p.id).length > 0)
+  checks.push(parentLinks(t, p.id).length > 0)
   checks.push(personHasSources(t, p))
   checks.push(p.sex !== 'U')
   return Math.round((checks.filter(Boolean).length / checks.length) * 100)

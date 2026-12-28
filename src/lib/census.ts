@@ -1,6 +1,6 @@
 import type { Person, TreeData, TreeEvent } from './model'
 import { earliest, latest } from './rmdate'
-import { birthDate, birthYear, childrenOf, datedAfterDeath, deathDate, deathYear } from './tree'
+import { birthChildrenOf, birthDate, birthYear, datedAfterDeath, deathDate, deathYear } from './tree'
 
 // Which censuses each person should be in, and which the tree already has: the
 // grid a researcher otherwise keeps by hand. A census counts as found from what
@@ -110,7 +110,7 @@ function lifeBounds(t: TreeData, p: Person) {
     ...eventsOf(t, p)
       .filter((e) => !datedAfterDeath(e.type))
       .map((e) => e.date.year),
-    ...childrenOf(t, p.id).map((c) => birthYear(t, c)),
+    ...birthChildrenOf(t, p.id).map((c) => birthYear(t, c)),
   ].filter((y): y is number => y !== undefined)
   const firstSeen = seen.length ? Math.min(...seen) : undefined
   const lastSeen = seen.length ? Math.max(...seen) : undefined

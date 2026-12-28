@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { earliest, latest, parseRMDate } from '../rmdate'
+import { earliest, latest, parseRMDate, reparseDates } from '../rmdate'
 
 describe('parseRMDate', () => {
   it('parses exact encoded dates', () => {
@@ -15,6 +15,45 @@ describe('parseRMDate', () => {
     const d = parseRMDate('D-+19170000..+19180000..')
     expect(d).toMatchObject({ year: 1917, year2: 1918, modifier: 'between', display: '1917–1918' })
     expect(d.sort).toBe(1917.5)
+  })
+  it('reads "from … to …", an open "from" and "since" as RootsMagic writes them', () => {
+    const span = parseRMDate('DS+19000000..+19100000..')
+    expect(span).toMatchObject({ year: 1900, year2: 1910, modifier: 'from', display: 'from 1900 to 1910' })
+    expect(latest(span)).toBe(1911)
+    const open = parseRMDate('DF+19150000..+00000000..')
+    expect(open).toMatchObject({ year: 1915, modifier: 'from', display: 'from 1915' })
+    expect(open.year2).toBeUndefined()
+    expect(latest(open)).toBe(Infinity)
+    expect(parseRMDate('DI+19120000..+00000000..')).toMatchObject({ year: 1912, modifier: 'after', display: 'after 1912' })
+  })
+  it('shows a double date as written and counts it by the later year', () => {
+    const d = parseRMDate('D.+17500210/.+00000000..')
+    expect(d).toMatchObject({ year: 1751, month: 2, day: 10, modifier: 'exact', display: '10 Feb 1750/51' })
+    expect(Math.floor(d.sort!)).toBe(1751)
+    expect(parseRMDate('D.+16990000/.+00000000..').display).toBe('1699/1700')
+    expect(parseRMDate('D.+17090301/.+00000000..').display).toBe('1 Mar 1709/10')
+    expect(parseRMDate('D-+17500000/.+17520000..')).toMatchObject({ year: 1751, year2: 1752, display: '1750/51–1752' })
+  })
+  it('keeps the word for how sure a date is, and treats a doubted date as approximate', () => {
+    expect(parseRMDate('D.+18200000.5+00000000..')).toMatchObject({ year: 1820, modifier: 'about', display: 'probably 1820' })
+    expect(parseRMDate('D.+18210103.4+00000000..')).toMatchObject({ day: 3, modifier: 'about', display: 'possibly 3 Jan 1821' })
+    expect(parseRMDate('D.+18010000.?+00000000..').display).toBe('maybe 1801')
+    expect(parseRMDate('D.+18050000.6+00000000..')).toMatchObject({ modifier: 'exact', display: 'certainly 1805' })
+    expect(parseRMDate('DB+18500000.5+00000000..')).toMatchObject({ modifier: 'before', display: 'probably before 1850' })
+    expect(parseRMDate('D.+18060000.S+00000000..')).toMatchObject({ modifier: 'about', display: 'abt. 1806' })
+  })
+  it('reads stored dates again from their RootsMagic text', () => {
+    const stale = { ...parseRMDate('DS+19000000..+19100000..'), modifier: 'after' as const, display: 'after 1900', year2: undefined }
+    const text = parseRMDate('TThursday 5 May 1808')
+    const t = { events: { 1: { date: stale }, 2: { date: text } }, media: { 1: { date: { ...stale } }, 2: {} } }
+    reparseDates(t as unknown as Parameters<typeof reparseDates>[0])
+    expect(t.events[1].date).toMatchObject({ modifier: 'from', year2: 1910, display: 'from 1900 to 1910' })
+    expect(t.media[1].date).toMatchObject({ modifier: 'from', year2: 1910 })
+    expect(t.events[2].date).toBe(text)
+    // Once read with the current rules, a tree is not read again
+    const read = t.events[1].date
+    reparseDates(t as unknown as Parameters<typeof reparseDates>[0])
+    expect(t.events[1].date).toBe(read)
   })
   it('parses French and Spanish free-text dates', () => {
     expect(parseRMDate('T8 Août 1765')).toMatchObject({ year: 1765, month: 8, day: 8, lang: 'fr' })

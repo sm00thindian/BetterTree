@@ -36,7 +36,7 @@ import {
   personFeatures,
   type PersonFeatures,
 } from '../lib/stats'
-import { ageAtDeath, birthDate, childrenOf, deathDate, deathOf } from '../lib/tree'
+import { ageAtDeath, birthChildrenOf, birthDate, deathDate, deathOf } from '../lib/tree'
 import type { Person } from '../lib/model'
 
 type Tab = 'social' | 'culture' | 'geography' | 'correlations'
@@ -118,7 +118,7 @@ function Social() {
       if (f.ageAtMarriage !== undefined) (p.sex === 'F' ? marryF : marryM).push(f.ageAtMarriage)
       if (f.spouseAgeGap !== undefined && p.sex === 'M') gaps.push(f.spouseAgeGap)
       const bs = birthDate(tree, p)?.sort
-      for (const c of childrenOf(tree, p.id)) {
+      for (const c of birthChildrenOf(tree, p.id)) {
         const cs = birthDate(tree, c)?.sort
         if (bs !== undefined && cs !== undefined && cs - bs > 12 && cs - bs < 70) genLen.push(cs - bs)
       }

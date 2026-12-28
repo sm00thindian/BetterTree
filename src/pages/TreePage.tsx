@@ -7,7 +7,7 @@ import { arc } from 'd3-shape'
 import { Home, Locate, Maximize2, Minus, Plus, UserRound, X } from 'lucide-react'
 import { useLoadedTree, useMediaUrl } from '../state/TreeContext'
 import type { Person, TreeData } from '../lib/model'
-import { birthDate, birthYear, childrenOf, fatherOf, lifespanLabel, motherOf, relationship, spousesOf } from '../lib/tree'
+import { birthDate, birthYear, fatherOf, lifespanLabel, lineChildrenOf, motherOf, relationship, siblingsOf, spousesOf } from '../lib/tree'
 import { personCountry } from '../lib/stats'
 import { ellipsize, wrapLabel } from '../lib/text'
 import { Avatar, Button, PageHeader, PersonChip, SERIES, Segmented, cx, primaryImageKey, sexColor, Select } from '../components/ui'
@@ -73,7 +73,7 @@ function descendantTree(t: TreeData, id: number, depth: number, seen = new Set<n
   seen.add(id)
   const node: Node = { id }
   if (depth > 0) {
-    const kids = childrenOf(t, id)
+    const kids = lineChildrenOf(t, id)
       .filter((c) => !seen.has(c.id))
       .sort((a, b) => (birthDate(t, a)?.sort ?? 0) - (birthDate(t, b)?.sort ?? 0))
       .map((c) => descendantTree(t, c.id, depth - 1, seen))
@@ -472,11 +472,8 @@ function PersonCard({ person, x, y, focus, spouse, selected, onSelect }: { perso
 
 function FocusPanel({ focusId }: { focusId: number }) {
   const { tree } = useLoadedTree()
-  const p = tree.people[focusId]
-  const sibs = useMemo(() => {
-    const fam = tree.families[p.parentFamilyIds[0]]
-    return (fam?.childIds ?? []).filter((c) => c !== focusId).map((c) => tree.people[c])
-  }, [tree, p, focusId])
+  // Every family the person is a child in, as on their own page: the first one listed may be a step-parent's
+  const sibs = useMemo(() => siblingsOf(tree, focusId), [tree, focusId])
   if (!sibs.length) return null
   return (
     <div className="scroll-thin absolute right-4 top-4 z-10 hidden max-h-[45%] w-60 overflow-y-auto rounded-xl border border-line bg-surface/90 p-2 backdrop-blur md:block">

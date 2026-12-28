@@ -1,5 +1,6 @@
 import type { Person, TreeData } from './model'
 import { parseDetailPairs } from './text'
+import { lineParents } from './tree'
 
 // Cultural heritage as the tree records it. Nothing here guesses a person's
 // identity from a name, a place or DNA: a group comes from a fact someone
@@ -488,18 +489,18 @@ export function lineShares(t: TreeData, rootId: number, own: (p: Person) => Orig
     if (!p || seen.has(pid) || gen > 40) return credit(inherited, w)
     const held = originOf(p) ?? inherited
     const next = new Set(seen).add(pid)
-    const fam = t.families[p.parentFamilyIds[0]]
-    for (const par of [fam?.fatherId, fam?.motherId]) {
-      if (par && t.people[par]) walk(par, gen + 1, next, held)
+    const line = lineParents(t, pid)
+    for (const par of [line.father, line.mother]) {
+      if (par) walk(par.id, gen + 1, next, held)
       else credit(held, w / 2)
     }
   }
   const root = t.people[rootId]
   if (!root) return []
   const rootHeld = opts.inheritRoot ? originOf(root) : undefined
-  const fam = t.families[root.parentFamilyIds[0]]
-  for (const par of [fam?.fatherId, fam?.motherId]) {
-    if (par && t.people[par]) walk(par, 1, new Set([rootId]), rootHeld)
+  const line = lineParents(t, rootId)
+  for (const par of [line.father, line.mother]) {
+    if (par) walk(par.id, 1, new Set([rootId]), rootHeld)
     else credit(undefined, 0.5)
   }
   // One decimal, except for a share too small to show at one: a line many generations back keeps three, so it is not shown as nothing
@@ -581,8 +582,8 @@ export function heritageConnections(t: TreeData, p: Person, generations = 3): Se
         if (ev.indigenous) out.add(INDIGENOUS)
         for (const g of ev.groups) out.add(g.toLowerCase())
       }
-      const fam = t.families[q.parentFamilyIds[0]]
-      for (const par of [fam?.fatherId, fam?.motherId]) if (par && t.people[par]) next.push(t.people[par])
+      const line = lineParents(t, q.id)
+      for (const par of [line.father, line.mother]) if (par) next.push(par)
     }
     level = next
   }

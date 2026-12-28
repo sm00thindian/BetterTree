@@ -1,27 +1,60 @@
-import type { GDate, Person, TreeData, TreeEvent } from './model'
+import type { GDate, ParentTie, Person, TreeData, TreeEvent } from './model'
 
 // Graph helpers over TreeData. All functions are pure and cheap enough to call
 // from render; heavier derived data is memoized in state/TreeContext.
 
-export function parentsOf(t: TreeData, pid: number): Person[] {
-  const p = t.people[pid]
-  if (!p) return []
-  const out: Person[] = []
-  for (const fid of p.parentFamilyIds) {
+/** Ties that make someone a parent in the household without making their forebears the child's. Birth (no tie) and adoption carry the line. */
+const NOT_A_LINE = new Set<ParentTie | undefined>(['step', 'foster', 'guardian'])
+
+/** Adds a link to a person unless one by birth is already there: a birth tie wins when the two are in two families together */
+function addLink<L extends { tie?: ParentTie }>(out: Map<number, L>, id: number, link: L) {
+  const had = out.get(id)
+  if (!had || (had.tie && !link.tie)) out.set(id, link)
+}
+
+export interface ParentLink {
+  parent: Person
+  side: 'father' | 'mother'
+  /** Unset for a parent by birth */
+  tie?: ParentTie
+  familyId: number
+}
+
+/** Everyone recorded as a parent, once each, with how the child is tied to them */
+export function parentLinks(t: TreeData, pid: number): ParentLink[] {
+  const out = new Map<number, ParentLink>()
+  for (const fid of t.people[pid]?.parentFamilyIds ?? []) {
     const f = t.families[fid]
-    for (const id of [f?.fatherId, f?.motherId]) if (id && t.people[id]) out.push(t.people[id])
+    for (const side of ['father', 'mother'] as const) {
+      const parent = t.people[(side === 'father' ? f?.fatherId : f?.motherId) ?? 0]
+      if (!parent) continue
+      addLink(out, parent.id, { parent, side, tie: f.ties?.[pid]?.[side], familyId: fid })
+    }
   }
-  return out
+  return [...out.values()]
+}
+
+/**
+ * The father and mother a person's ancestry runs through: the parents by birth where the tree has either of
+ * them, otherwise the couple who adopted them. A birth parent is never paired with an adoptive parent from
+ * another family, and a step-parent, foster parent or guardian is never one, so their forebears are not counted as the child's.
+ */
+export function lineParents(t: TreeData, pid: number): { father?: Person; mother?: Person } {
+  const links = parentLinks(t, pid).filter((l) => !NOT_A_LINE.has(l.tie))
+  const byBirth = links.filter((l) => !l.tie)
+  // With no birth parent at all, the line is the first family that took the child as their own
+  const familyId = (byBirth[0] ?? links[0])?.familyId
+  const pick = (side: ParentLink['side']) =>
+    (byBirth.find((l) => l.side === side) ?? links.find((l) => l.side === side && l.familyId === familyId))?.parent
+  return { father: pick('father'), mother: pick('mother') }
 }
 
 export function fatherOf(t: TreeData, pid: number): Person | undefined {
-  const f = t.families[t.people[pid]?.parentFamilyIds[0]]
-  return f?.fatherId ? t.people[f.fatherId] : undefined
+  return lineParents(t, pid).father
 }
 
 export function motherOf(t: TreeData, pid: number): Person | undefined {
-  const f = t.families[t.people[pid]?.parentFamilyIds[0]]
-  return f?.motherId ? t.people[f.motherId] : undefined
+  return lineParents(t, pid).mother
 }
 
 export function spousesOf(t: TreeData, pid: number): { spouse?: Person; familyId: number }[] {
@@ -34,18 +67,38 @@ export function spousesOf(t: TreeData, pid: number): { spouse?: Person; familyId
   })
 }
 
+export interface ChildLink {
+  child: Person
+  /** Unset for a child by birth */
+  tie?: ParentTie
+}
+
+/** A person's children, once each, with how each is tied to them */
+export function childLinks(t: TreeData, pid: number): ChildLink[] {
+  const out = new Map<number, ChildLink>()
+  for (const fid of t.people[pid]?.spouseFamilyIds ?? []) {
+    const f = t.families[fid]
+    const side = f?.fatherId === pid ? 'father' : 'mother'
+    for (const cid of f?.childIds ?? []) {
+      const child = t.people[cid]
+      if (child) addLink(out, cid, { child, tie: f.ties?.[cid]?.[side] })
+    }
+  }
+  return [...out.values()]
+}
+
 export function childrenOf(t: TreeData, pid: number): Person[] {
-  const p = t.people[pid]
-  if (!p) return []
-  const seen = new Set<number>()
-  const out: Person[] = []
-  for (const fid of p.spouseFamilyIds)
-    for (const cid of t.families[fid]?.childIds ?? [])
-      if (!seen.has(cid) && t.people[cid]) {
-        seen.add(cid)
-        out.push(t.people[cid])
-      }
-  return out
+  return childLinks(t, pid).map((l) => l.child)
+}
+
+/** Children by birth: the ones whose birth says something about when this parent was alive and how old they were */
+export function birthChildrenOf(t: TreeData, pid: number): Person[] {
+  return childLinks(t, pid).filter((l) => !l.tie).map((l) => l.child)
+}
+
+/** Children a line of descent runs through: by birth or adoption, not a stepchild, foster child or ward */
+export function lineChildrenOf(t: TreeData, pid: number): Person[] {
+  return childLinks(t, pid).filter((l) => !NOT_A_LINE.has(l.tie)).map((l) => l.child)
 }
 
 export function siblingsOf(t: TreeData, pid: number): Person[] {
@@ -124,15 +177,20 @@ export function ageAtDeath(t: TreeData, p: Person): number | undefined {
   return age >= 0 && age < 125 ? age : undefined
 }
 
-/** Ancestors with generation numbers (1 = parents). Uses BFS, so pedigree collapse shows the shortest path. */
+/**
+ * Ancestors with generation numbers (1 = parents). Uses BFS, so pedigree collapse shows the shortest path.
+ * This is kinship, so it is wider than `lineParents`: someone with birth and adoptive parents has both families
+ * as kin, while a chart or a share of ancestry needs one father and one mother. A step-parent, foster parent or
+ * guardian is in neither.
+ */
 export function ancestorsOf(t: TreeData, pid: number, maxGen = 50): Map<number, number> {
   const out = new Map<number, number>()
   let frontier = [pid]
   for (let gen = 1; gen <= maxGen && frontier.length; gen++) {
     const next: number[] = []
     for (const id of frontier)
-      for (const par of parentsOf(t, id))
-        if (!out.has(par.id) && par.id !== pid) {
+      for (const { parent: par, tie } of parentLinks(t, id))
+        if (!NOT_A_LINE.has(tie) && !out.has(par.id) && par.id !== pid) {
           out.set(par.id, gen)
           next.push(par.id)
         }
@@ -147,7 +205,7 @@ export function descendantsOf(t: TreeData, pid: number, maxGen = 50): Map<number
   for (let gen = 1; gen <= maxGen && frontier.length; gen++) {
     const next: number[] = []
     for (const id of frontier)
-      for (const c of childrenOf(t, id))
+      for (const c of lineChildrenOf(t, id))
         if (!out.has(c.id) && c.id !== pid) {
           out.set(c.id, gen)
           next.push(c.id)
@@ -165,6 +223,45 @@ function gendered(p: Person, m: string, f: string, u: string) {
   return p.sex === 'M' ? m : p.sex === 'F' ? f : u
 }
 
+const cap = (s: string) => s.replace(/^./, (c) => c.toUpperCase())
+
+/** How each tie is worded: the heading over such parents on a person's page, and the parent and the child given "father" or "son" */
+const TIE_WORDS: Record<ParentTie, { heading: string; parent: (word: string) => string; child: (word: string) => string }> = {
+  adopted: { heading: 'Adoptive parents', parent: (w) => `Adoptive ${w}`, child: (w) => `Adopted ${w}` },
+  step: { heading: 'Step-parents', parent: (w) => `Step${w}`, child: (w) => `Step${w}` },
+  foster: { heading: 'Foster parents', parent: (w) => `Foster ${w}`, child: (w) => `Foster ${w}` },
+  guardian: { heading: 'Guardians', parent: () => 'Guardian', child: () => 'Ward' },
+  related: { heading: 'Parents (related)', parent: (w) => `${cap(w)} (related)`, child: (w) => `${cap(w)} (related)` },
+  sealed: { heading: 'Parents (sealed)', parent: (w) => `${cap(w)} (sealed)`, child: (w) => `${cap(w)} (sealed)` },
+}
+
+/** What a parent is to the child: "Mother", "Stepfather", "Adoptive mother", "Guardian" */
+export function parentWord({ parent, tie }: ParentLink) {
+  const word = gendered(parent, 'father', 'mother', 'parent')
+  return tie ? TIE_WORDS[tie].parent(word) : cap(word)
+}
+
+/** What a child is to the parent: "Daughter", "Stepson", "Adopted daughter", "Ward" */
+export function childWord({ child, tie }: ChildLink) {
+  const word = gendered(child, 'son', 'daughter', 'child')
+  return tie ? TIE_WORDS[tie].child(word) : cap(word)
+}
+
+/** A person's parents under the headings their page shows them by: "Parents" for those by birth, then one per tie */
+export function parentGroups(t: TreeData, pid: number): { heading: string; people: Person[] }[] {
+  const links = parentLinks(t, pid)
+  const group = (tie: ParentTie | undefined, heading: string) => ({ heading, people: links.filter((l) => l.tie === tie).map((l) => l.parent) })
+  return [group(undefined, 'Parents'), ...(Object.keys(TIE_WORDS) as ParentTie[]).map((tie) => group(tie, TIE_WORDS[tie].heading))].filter((g) => g.people.length)
+}
+
+/** A step-parent, foster parent or guardian and their charge, who are family without being kin by descent */
+function householdRelationship(t: TreeData, fromId: number, targetId: number): string | undefined {
+  const up = parentLinks(t, fromId).find((l) => l.parent.id === targetId)
+  if (up?.tie) return parentWord(up)
+  const down = childLinks(t, fromId).find((l) => l.child.id === targetId)
+  return down?.tie ? childWord(down) : undefined
+}
+
 function greats(n: number) {
   return n <= 0 ? '' : n === 1 ? 'great-' : `${ordinal(n)} great-`
 }
@@ -177,6 +274,8 @@ export function relationship(t: TreeData, fromId: number, targetId: number): str
   if (fromId === targetId) return 'Self'
   const blood = bloodRelationship(t, fromId, targetId)
   if (blood) return blood
+  const household = householdRelationship(t, fromId, targetId)
+  if (household) return household
   for (const s of spousesOf(t, fromId)) if (s.spouse?.id === targetId) return 'Spouse'
   // Spouse of a blood relative ("Spouse of great-grandfather")
   for (const s of spousesOf(t, targetId)) {
@@ -211,24 +310,24 @@ function bloodRelationship(t: TreeData, fromId: number, targetId: number): strin
     if (gb === 0) {
       // target is an ancestor of `from`
       if (ga === 1) return gendered(target, 'Father', 'Mother', 'Parent')
-      return `${greats(ga - 2)}${gendered(target, 'grandfather', 'grandmother', 'grandparent')}`.replace(/^./, (c) => c.toUpperCase())
+      return cap(`${greats(ga - 2)}${gendered(target, 'grandfather', 'grandmother', 'grandparent')}`)
     }
     if (ga === 0) {
       if (gb === 1) return gendered(target, 'Son', 'Daughter', 'Child')
-      return `${greats(gb - 2)}${gendered(target, 'grandson', 'granddaughter', 'grandchild')}`.replace(/^./, (c) => c.toUpperCase())
+      return cap(`${greats(gb - 2)}${gendered(target, 'grandson', 'granddaughter', 'grandchild')}`)
     }
     if (ga === 1 && gb === 1) return gendered(target, 'Brother', 'Sister', 'Sibling')
     if (ga === 1) {
       const base = gendered(target, 'nephew', 'niece', 'nibling')
-      return `${gb === 2 ? '' : greats(gb - 3) + 'grand-'}${base}`.replace(/^./, (c) => c.toUpperCase())
+      return cap(`${gb === 2 ? '' : greats(gb - 3) + 'grand-'}${base}`)
     }
     if (gb === 1) {
       const base = gendered(target, 'uncle', 'aunt', 'parent’s sibling')
-      return `${ga === 2 ? '' : greats(ga - 3) + 'grand-'}${base}`.replace(/^./, (c) => c.toUpperCase())
+      return cap(`${ga === 2 ? '' : greats(ga - 3) + 'grand-'}${base}`)
     }
     const degree = Math.min(ga, gb) - 1
     const removed = Math.abs(ga - gb)
-    return `${ordinal(degree)} cousin${removed ? ` ${times(removed)} removed` : ''}`.replace(/^./, (c) => c.toUpperCase())
+    return cap(`${ordinal(degree)} cousin${removed ? ` ${times(removed)} removed` : ''}`)
   }
   return undefined
 }

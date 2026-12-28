@@ -6,9 +6,10 @@ import {
   ancestorsOf,
   birthDate,
   birthOf,
+  birthChildrenOf,
   birthYear,
-  childrenOf,
   deathOf,
+  lineParents,
   spousesOf,
 } from './tree'
 
@@ -98,7 +99,8 @@ export type Coords = Record<number, [number, number] | undefined>
 
 export function personFeatures(t: TreeData, p: Person, coords: Coords = {}): PersonFeatures {
   const by = birthDate(t, p)
-  const kids = childrenOf(t, p.id)
+  // Children born to the person: an adopted child or a stepchild says nothing of family size or age at a first birth
+  const kids = birthChildrenOf(t, p.id)
   const kidYears = kids.map((c) => birthDate(t, c)?.sort).filter((y): y is number => y !== undefined)
   const f: PersonFeatures = { id: p.id, birthYear: by?.year, lifespan: ageAtDeath(t, p) }
   // Only count children for people whose reproductive years are likely complete and recorded
@@ -189,20 +191,15 @@ export function namingPatterns(t: TreeData) {
   let afterParent = 0
   let afterGrandparent = 0
   const firstNames = new Map<string, number>()
+  const lineOf = (x: Person) => Object.values(lineParents(t, x.id)).filter((y): y is Person => !!y)
   for (const p of Object.values(t.people)) {
     const given = p.given.split(/\s+/).filter(Boolean)
     if (given[0]) firstNames.set(given[0], (firstNames.get(given[0]) ?? 0) + 1)
-    const fam = t.families[p.parentFamilyIds[0]]
-    if (!fam || !given.length) continue
+    if (!p.parentFamilyIds.length || !given.length) continue
     checked++
-    const parents = [fam.fatherId, fam.motherId].map((id) => (id ? t.people[id] : undefined)).filter(Boolean) as Person[]
+    const parents = lineOf(p)
     const pNames = new Set(parents.flatMap((x) => x.given.split(/\s+/)))
-    const gpNames = new Set(
-      parents.flatMap((x) => {
-        const f = t.families[x.parentFamilyIds[0]]
-        return [f?.fatherId, f?.motherId].flatMap((id) => (id ? t.people[id]?.given.split(/\s+/) ?? [] : []))
-      }),
-    )
+    const gpNames = new Set(parents.flatMap((x) => lineOf(x).flatMap((g) => g.given.split(/\s+/))))
     if (given.some((g) => pNames.has(g))) afterParent++
     else if (given.some((g) => gpNames.has(g))) afterGrandparent++
   }
@@ -241,9 +238,8 @@ export function originsByGeneration(
   for (let gen = 1; gen <= maxGen; gen++) {
     const next: (number | undefined)[] = []
     for (const id of frontier) {
-      const fam = id ? t.families[t.people[id]?.parentFamilyIds[0]] : undefined
-      next.push(fam?.fatherId && t.people[fam.fatherId] ? fam.fatherId : undefined)
-      next.push(fam?.motherId && t.people[fam.motherId] ? fam.motherId : undefined)
+      const line = id ? lineParents(t, id) : undefined
+      next.push(line?.father?.id, line?.mother?.id)
     }
     const countries: Record<string, number> = {}
     let found = 0
