@@ -1,6 +1,6 @@
-import type { Person, TreeData, TreeEvent } from './model'
+import type { Citation, Person, TreeData, TreeEvent } from './model'
 import { earliest, latest } from './rmdate'
-import { birthChildrenOf, birthDate, birthYear, datedAfterDeath, deathDate, deathYear } from './tree'
+import { birthChildrenOf, birthDate, birthYear, datedAfterDeath, deathDate, deathYear, sharedFactsOf } from './tree'
 
 // Which censuses each person should be in, and which the tree already has: the
 // grid a researcher otherwise keeps by hand. A census counts as found from what
@@ -46,8 +46,23 @@ const CENSUS_WORD = new RegExp(CENSUS, 'i')
 const YEAR = '(1[5-9]\\d\\d|20\\d\\d)'
 // A citation's own text can hold any number (a roll, the year it was looked up), so only a year that is
 // labelled, or that stands with the word itself ("1900 census", "census of 1900"), is taken from it
-const YEAR_IN_TEXT = [new RegExp(`\\byear:?\\s*${YEAR}\\b`, 'i'), new RegExp(`\\b${YEAR}\\b(?:\\W+\\w+){0,3}?\\W+(?:${CENSUS})`, 'i'), new RegExp(`(?:${CENSUS})\\W+(?:\\w+\\W+){0,2}?${YEAR}\\b`, 'i')]
-const LIVED_THERE = /^(residence|census)/i
+const YEAR_BY_WORD = [new RegExp(`\\b${YEAR}\\b(?:\\W+\\w+){0,3}?\\W+(?:${CENSUS})`, 'i'), new RegExp(`(?:${CENSUS})\\W+(?:\\w+\\W+){0,2}?${YEAR}\\b`, 'i')]
+const YEAR_IN_TEXT = [new RegExp(`\\byear:?\\s*${YEAR}\\b`, 'i'), ...YEAR_BY_WORD]
+// What the owner copied out of a record has years of its own ("Birth Year: 1850", "Immigration Year: 1885"), so there
+// a "year" label counts only at the start of a line or a clause, or with the word itself ("Census Year: 1885")
+const YEAR_IN_RECORD = [new RegExp(`(?:^\\s*|[;,.]\\s*|\\b(?:${CENSUS})\\s+)year:?\\s*${YEAR}\\b`, 'im'), ...YEAR_BY_WORD]
+/** The first year any of the patterns finds in a text */
+function firstYear(patterns: RegExp[], text?: string): number | undefined {
+  if (!text) return undefined
+  for (const re of patterns) {
+    const m = re.exec(text)
+    if (m) return Number(m[1])
+  }
+  return undefined
+}
+const isCensus = (type: string) => CENSUS_WORD.test(type)
+/** A fact that says where the person was living: a census or a residence */
+const livedThere = (type: string) => isCensus(type) || /^residence/i.test(type)
 /** Facts that date a move from one country to another */
 const MOVE = /immigra|emigra|arriv|depart|passenger/i
 
@@ -57,11 +72,21 @@ function singleYear(text?: string): number | undefined {
   return years.size === 1 ? Number([...years][0]) : undefined
 }
 
-/** A person's own facts and those of the couples they were part of */
+/**
+ * A person's own facts, those of the couples they were part of, and any census or residence shared with them:
+ * RootsMagic records a household's census once, on one person, and shares it with the others who were there.
+ */
 function eventsOf(t: TreeData, p: Person): TreeEvent[] {
   const ids = [...p.eventIds, ...p.spouseFamilyIds.flatMap((f) => t.families[f]?.eventIds ?? [])]
-  return ids.flatMap((id) => (t.events[id] ? [t.events[id]] : []))
+  return [...ids.flatMap((id) => (t.events[id] ? [t.events[id]] : [])), ...householdFacts(t, p)]
 }
+
+/** The censuses and residences other people shared with a person: where their household was, by someone else's fact */
+export const householdFacts = (t: TreeData, p: Person): TreeEvent[] => sharedFactsOf(t, p).flatMap(({ fact }) => (livedThere(fact.type) ? [fact] : []))
+
+// A citation is read once however many people of a household it is cited for. Kept by the citation itself, so a
+// tree that is replaced takes its readings with it.
+const CITED_YEAR = new WeakMap<Citation, { census: boolean; year?: number }>()
 
 export interface CensusRecord {
   year: number
@@ -85,17 +110,22 @@ export function censusRecords(t: TreeData, p: Person, countryOf: CountryOf): Cen
     const c = t.citations[citationId]
     const title = c ? t.sources[c.sourceId]?.name : undefined
     if (!c || !title || !CENSUS_WORD.test(title)) return { census: false }
-    const inText = YEAR_IN_TEXT.map((re) => re.exec(c.page ?? '')).find(Boolean)
-    return { census: true, year: singleYear(title) ?? (inText ? Number(inText[1]) : undefined) }
+    let cited = CITED_YEAR.get(c)
+    if (!cited) {
+      // The title, then the page reference, which is about the census, then what was copied out of the record, which is about the people in it
+      cited = { census: true, year: singleYear(title) ?? firstYear(YEAR_IN_TEXT, c.page) ?? firstYear(YEAR_IN_RECORD, c.text) }
+      CITED_YEAR.set(c, cited)
+    }
+    return cited
   }
   for (const e of eventsOf(t, p)) {
-    const censusFact = CENSUS_WORD.test(e.type)
-    const livedThere = censusFact || LIVED_THERE.test(e.type)
-    const country = livedThere ? countryOf(e.placeId) : undefined
+    const censusFact = isCensus(e.type)
+    const household = livedThere(e.type)
+    const country = household ? countryOf(e.placeId) : undefined
     if (censusFact) add(e.date.year ?? singleYear(e.type) ?? singleYear(e.details), country)
     for (const id of e.citationIds) {
       const cited = citedYear(id)
-      if (cited.census) add(cited.year ?? (livedThere ? e.date.year : undefined), country)
+      if (cited.census) add(cited.year ?? (household ? e.date.year : undefined), country)
     }
   }
   for (const id of p.citationIds) add(citedYear(id).year)

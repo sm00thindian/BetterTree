@@ -126,6 +126,21 @@ export const allFacts = (t: Pick<TreeData, 'events' | 'disproven'>): TreeEvent[]
 /** A fact by its id, disproven or not */
 export const factOf = (t: Pick<TreeData, 'events' | 'disproven'>, id: number): TreeEvent | undefined => t.events[id] ?? t.disproven?.[id]
 
+/** Where a fact comes among the others: where RootsMagic sorts it when that differs from its date, else by its date */
+export const factOrder = (e: TreeEvent): number | undefined => e.sortDate?.sort ?? e.date.sort
+
+/** Whether shared facts were read into this tree: the importer has kept them since `IMPORT_RULES` 3, so an earlier copy has none */
+export const knowsShared = (t: Pick<TreeData, 'importRules'>) => (t.importRules ?? 0) >= 3
+
+/** The facts of other people that a person takes part in (RootsMagic's shared facts), each with the person's role in it */
+export function sharedFactsOf(t: TreeData, p: Person): { fact: TreeEvent; role: string }[] {
+  return (p.sharedEventIds ?? []).flatMap((id) => {
+    const fact = t.events[id]
+    const role = fact?.shared?.find((s) => s.personId === p.id)?.role
+    return fact && role !== undefined ? [{ fact, role }] : []
+  })
+}
+
 /** The father and mother of a family, whichever of them it has */
 export function coupleOf(t: TreeData, familyId: number): number[] {
   const f = t.families[familyId]
@@ -133,6 +148,18 @@ export function coupleOf(t: TreeData, familyId: number): number[] {
 }
 /** The people a fact belongs to: its person, or the couple of a family fact */
 export const factOwnerIds = (t: TreeData, e: TreeEvent): number[] => (e.ownerType === 'person' ? [e.ownerId] : coupleOf(t, e.ownerId))
+export const factOwners = (t: TreeData, e: TreeEvent): Person[] => factOwnerIds(t, e).flatMap((id) => (t.people[id] ? [t.people[id]] : []))
+/** Everyone in the tree a record of the fact would name: those it belongs to and those it is shared with */
+export const factPeopleIds = (t: TreeData, e: TreeEvent): number[] => [...factOwnerIds(t, e), ...(e.shared ?? []).flatMap((s) => (s.personId !== undefined ? [s.personId] : []))]
+
+/** Who a fact is shared with, each as "Ruth Lee (Witness)". `nameOf` names someone in the tree, so it can hide the living. */
+export function sharedNames(t: TreeData, e: TreeEvent, nameOf: (p: Person) => string, exceptId?: number): string[] {
+  return (e.shared ?? []).flatMap((s) => {
+    if (s.personId !== undefined && s.personId === exceptId) return []
+    const who = s.personId !== undefined ? t.people[s.personId] && nameOf(t.people[s.personId]) : s.name
+    return who ? [`${who} (${s.role})`] : []
+  })
+}
 
 export const birthOf = (t: TreeData, p: Person): TreeEvent | undefined =>
   p.birthEventId !== undefined ? t.events[p.birthEventId] : undefined

@@ -1,5 +1,5 @@
-import type { GDate, Person, Proof, TreeData, TreeEvent } from './model'
-import { birthYear, deathYear, factOwnerIds } from './tree'
+import type { GDate, Person, Proof, TreeData } from './model'
+import { birthYear, deathYear, factOwners, sharedNames } from './tree'
 
 // The tree's facts as flat rows: what the Facts page lists and exports. A
 // RootsMagic "fact" is an event here (`TreeEvent`), owned by a person or by a
@@ -21,11 +21,13 @@ export interface FactRow {
   died?: number
   date: string
   year?: number
-  /** The date as one number, YYYYMMDD with 00 for a part that is not known, so any spreadsheet sorts it */
+  /** Where the fact sorts, as one number: YYYYMMDD with 00 for a part that is not known, so any spreadsheet sorts it. RootsMagic's sort date when the owner set one, else the date. */
   sortDate?: number
   place: string
   site: string
   details: string
+  /** Who else takes part in the fact and as what: "Ruth Lee (Witness); Agnes Boyle (Boarder)" */
+  shared: string
   sources: number
   note: string
   /** What the owner concluded about the fact in RootsMagic. A disproven fact is not a row at all. */
@@ -39,7 +41,7 @@ export interface FactRow {
 export interface FactFilter {
   /** One fact type, or every type when left out */
   type?: string
-  /** Only facts of these people. A family fact counts when either partner is among them. */
+  /** Only facts of these people. A family fact counts when either partner is among them, and a shared fact when anyone it is shared with is. */
   only?: ReadonlySet<number>
   isHidden: (p?: Person) => boolean
 }
@@ -51,19 +53,20 @@ export function factTypes(t: TreeData): { type: string; count: number }[] {
   return [...counts].map(([type, count]) => ({ type, count })).sort((a, b) => b.count - a.count || a.type.localeCompare(b.type))
 }
 
-export function sortDate(d: GDate): number | undefined {
+/** A date as one number, YYYYMMDD with 00 for a part that is not known */
+export function sortDate(d: Pick<GDate, 'year' | 'month' | 'day'>): number | undefined {
   return d.year === undefined ? undefined : d.year * 10000 + (d.month ?? 0) * 100 + (d.day ?? 0)
 }
-
-const owners = (t: TreeData, e: TreeEvent): Person[] => factOwnerIds(t, e).flatMap((id) => (t.people[id] ? [t.people[id]] : []))
 
 /** One row per fact, ordered by fact type, then date (undated last), then name. */
 export function factRows(t: TreeData, { type, only, isHidden }: FactFilter): FactRow[] {
   const rows: FactRow[] = []
   for (const e of Object.values(t.events)) {
     if (type !== undefined && e.type !== type) continue
-    const [a, b] = owners(t, e)
-    if (only && !(a && only.has(a.id)) && !(b && only.has(b.id))) continue
+    const [a, b] = factOwners(t, e)
+    // A fact counts for the people it is shared with too: a household's census is on one of them
+    const takesPart = (id?: number) => id !== undefined && !!only?.has(id)
+    if (only && !takesPart(a?.id) && !takesPart(b?.id) && !e.shared?.some((s) => takesPart(s.personId))) continue
     const masked = isHidden(a) || isHidden(b)
     const name = (p?: Person) => (!p ? '' : isHidden(p) ? 'Living person' : p.fullName)
     rows.push({
@@ -77,10 +80,12 @@ export function factRows(t: TreeData, { type, only, isHidden }: FactFilter): Fac
       died: a && !isHidden(a) ? deathYear(t, a) : undefined,
       date: masked ? '' : e.date.display,
       year: masked ? undefined : e.date.year,
-      sortDate: masked ? undefined : sortDate(e.date),
+      // Where RootsMagic sorts the fact, when its owner set that apart from the date
+      sortDate: masked ? undefined : sortDate(e.sortDate ?? e.date),
       place: masked ? '' : ((e.placeId !== undefined ? t.places[e.placeId]?.name : '') ?? ''),
       site: masked ? '' : (e.site ?? ''),
       details: masked ? '' : e.details,
+      shared: masked ? '' : sharedNames(t, e, name).join('; '),
       sources: masked ? 0 : e.citationIds.length,
       note: masked ? '' : e.note,
       proof: masked ? undefined : e.proof,
@@ -93,11 +98,11 @@ export function factRows(t: TreeData, { type, only, isHidden }: FactFilter): Fac
 
 /** The rows as a spreadsheet, header first. Notes can be long or private, so they are a column only when asked for. */
 export function factTable(rows: readonly FactRow[], { notes = false }: { notes?: boolean } = {}): unknown[][] {
-  const header = ['Fact type', 'Person ID', 'Person', 'Partner ID', 'Partner', 'Born', 'Died', 'Date', 'Year', 'Sort date', 'Place', 'Place details', 'Description', 'Sources', 'Proof', 'Private']
+  const header = ['Fact type', 'Person ID', 'Person', 'Partner ID', 'Partner', 'Born', 'Died', 'Date', 'Year', 'Sort date', 'Place', 'Place details', 'Description', 'Shared with', 'Sources', 'Proof', 'Private']
   return [
     notes ? [...header, 'Note'] : header,
     ...rows.map((r) => {
-      const row = [r.type, r.personId, r.person, r.partnerId, r.partner, r.born, r.died, r.date, r.year, r.sortDate, r.place, r.site, r.details, r.masked ? '' : r.sources, r.proof ? PROOF_LABEL[r.proof] : '', r.private ? 'Yes' : '']
+      const row = [r.type, r.personId, r.person, r.partnerId, r.partner, r.born, r.died, r.date, r.year, r.sortDate, r.place, r.site, r.details, r.shared, r.masked ? '' : r.sources, r.proof ? PROOF_LABEL[r.proof] : '', r.private ? 'Yes' : '']
       return notes ? [...row, r.note] : row
     }),
   ]

@@ -48,6 +48,13 @@ export function researchLinks(t: TreeData, p: Person): ResearchLink[] {
       url: `https://www.wikitree.com/index.php?${q({ title: 'Special:SearchPerson', wpFirst: given, wpLast: surname })}`,
     },
   ]
+  // The one link that goes to a page about this person, by the id RootsMagic holds for them
+  if (p.familySearchId)
+    links.unshift({
+      name: 'FamilySearch Family Tree',
+      description: 'This person in the shared tree, as linked in RootsMagic (account required to view)',
+      url: `https://www.familysearch.org/tree/person/details/${p.familySearchId}`,
+    })
   if (by) {
     const from = Math.max(1756, by)
     const to = Math.min(1963, (dy ?? by + 90) + 1)

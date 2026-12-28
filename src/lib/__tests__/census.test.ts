@@ -57,6 +57,29 @@ describe('the censuses a tree has for a person', () => {
     expect(censusRecords(b.t, b.t.people[1], countryOf).map((r) => r.year)).toEqual([1860, 1870, 1880, 1900, 1910, 1920])
   })
 
+  it('reads the census year from what was copied out of the record, and not a birth or arrival year in it', () => {
+    const b = new Family().person(1, 'Ada', 'Fenn', 'F', yearDate(1850), yearDate(1930))
+    b.cite(b.at(1, 'Residence', yearDate(0), 1), 'Kent County census returns, 1850-1900')
+    b.t.citations[1].text = 'Name: Ada Fenn\nBirth Year: 1850\nImmigration Year: 1871\nCensus Year: 1885'
+    // The page reference says which census it is, whatever the transcription goes on to say
+    b.cite(b.at(1, 'Residence', yearDate(0), 1), 'United States census, Kent County, Iowa', '1900 census, household of Ada Fenn')
+    b.t.citations[2].text = 'Year: 1899; Ada Fenn, head'
+    expect(censusRecords(b.t, b.t.people[1], countryOf).map((r) => r.year)).toEqual([1885, 1900])
+  })
+
+  it('counts a census shared with the rest of the household for each of them, and no other shared fact', () => {
+    const b = new Family().person(1, 'Ada', 'Fenn', 'F', yearDate(1850), yearDate(1930)).person(2, 'Bo', 'Fenn', 'M', yearDate(1875)).person(3, 'Cy', 'Dale', 'M', yearDate(1850))
+    b.share(b.at(1, 'Census', yearDate(1880), 1), 2, 'Son')
+    // Witnessing a will that is cited to a census says nothing of where the witness was counted
+    const will = b.at(1, 'Will', yearDate(1900), 1)
+    b.cite(will, '1900 United States Federal Census')
+    b.share(will, 3, 'Witness')
+    expect(censusRecords(b.t, b.t.people[2], countryOf)).toEqual([{ year: 1880, country: 'United States' }])
+    expect(censusRecords(b.t, b.t.people[3], countryOf)).toEqual([])
+    // Bo has no death in the tree: the shared census is a sign of him, in that country
+    expect(cellsOf(b.t)[2][1880]).toBe('found')
+  })
+
   it('counts a census fact recorded on the couple for both of them', () => {
     const b = new Family().person(1, 'Ada', 'Fenn', 'F', yearDate(1850)).person(2, 'Hugh', 'Marsh', 'M', yearDate(1848))
     const fam = b.family(2, 1, [])

@@ -13,7 +13,7 @@ You can keep **several trees** on one device and switch between them. To share a
 | **Overview** | Key numbers, births by decade, top surnames, documented heritage, “on this day” anniversaries, and tree health |
 | **Family tree** | A pan/zoom hourglass (ancestors left, descendants right, with spouses and siblings) and a fan chart colored by country, birth century or sex |
 | **People** | Search, filter (surname, century, direct ancestors, has issues, possibly living), relationship to the home person, completeness, CSV export |
-| **Person profile** | Life-story timeline that combines personal events, family events and historical context; a map of the life; family; sources and record links; surname origin; research links |
+| **Person profile** | Life-story timeline that combines personal events, family events, the facts other people shared with them (a household’s census, a wedding they witnessed) and historical context; a map of the life; family; sources and record links; surname origin; research links |
 | **Map** | Places sized by activity, parent-to-child migration arcs, and the family’s “center of gravity” drifting over time, with a time-lapse slider |
 | **Timeline** | Lifelines of ancestors against wars, epidemics, migrations and more |
 | **Insights** | *Social*: lifespan, child mortality, family size, parental and marriage ages, seasonality, occupations, military service. *Culture*: paper-trail heritage, birth country by century, surnames through time, naming traditions, record languages, religion. *Geography*: cross-border lives and lifetime distance. *Correlations*: Pearson matrix and a scatter explorer with a trend line |
@@ -35,7 +35,9 @@ All are optional, keyless and called only from your browser:
 - **OpenStreetMap Nominatim** to locate places. It runs only when you click *Locate places*, makes 1 request per second, and caches the results. Only place names are sent.
 - **Wikipedia REST API** for place descriptions and surname origins, on demand. Only the place name or surname is sent.
 - **Wikidata SPARQL** for local history, on demand. Only Wikidata place IDs and a year range are sent.
-- **Research deep links** to FamilySearch, Find a Grave, WikiTree and the Library of Congress’s Chronicling America. Nothing is sent until you click a link.
+- **Research deep links** to FamilySearch, Find a Grave, WikiTree and the Library of Congress’s Chronicling America. Nothing is sent until you click a link. A link carries that one person’s name and years, or their FamilySearch ID when RootsMagic has them linked.
+
+A place you gave coordinates in RootsMagic is on the map at that point from the start. Looking it up only adds its country and local history, and never moves it.
 
 Historical context comes from a curated dataset bundled with the app (`src/data/history.ts`).
 

@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import initSqlJs from 'sql.js'
 import { unzipSync, zipSync } from 'fflate'
 import { createHash } from 'node:crypto'
-import { HOUSEHOLD, SCHEMA } from '../src/lib/__tests__/schema'
+import { HOUSEHOLD, SCHEMA, SHARED } from '../src/lib/__tests__/schema'
 
 // End-to-end: import a (fictional) RootsMagic database, browse, create an
 // encrypted pack, then unlock that pack in a brand-new browser profile with the
@@ -785,6 +785,46 @@ test('private and proof: the owner sees what they marked in RootsMagic, and a pa
   await visitor.close()
 })
 
+test('shared facts: a household census is on each person in it, with what the citation says', async ({ page }) => {
+  const SQL = await initSqlJs()
+  const db = new SQL.Database()
+  db.exec(SCHEMA)
+  db.exec(HOUSEHOLD)
+  db.exec(SHARED)
+  await page.goto('/')
+  await page.locator('label input[type=file]').setInputFiles({ name: 'moss.rmtree', mimeType: 'application/octet-stream', buffer: Buffer.from(db.export()) })
+  await page.waitForURL(/#\/$/)
+
+  // The census is Ivan's fact, and names who it is shared with, someone outside the tree included
+  await page.goto('/#/person/1')
+  await expect(page.getByRole('heading', { level: 1, name: 'Ivan Moss Jr.' })).toBeVisible()
+  await expect(page.getByRole('listitem').filter({ hasText: 'with Ruth Lee (Wife), Nell Moss (Daughter), Agnes Boyle (Boarder)' })).toContainText('Census')
+  // An occupation with no date sits where RootsMagic sorts it
+  await expect(page.getByRole('listitem').filter({ hasText: 'Undated' })).toContainText('Stonemason')
+  // What the owner copied out of the record is under its source, folded away
+  await page.getByText('What the record says').first().click()
+  await expect(page.getByText('Moss, Ivan, head, 31, born Ontario').first()).toBeVisible()
+  await expect(page.getByRole('link', { name: /FamilySearch Family Tree/ })).toHaveAttribute('href', 'https://www.familysearch.org/tree/person/details/KWCJ-RN4')
+
+  // The same census is in his daughter's story, as her part in it
+  await page.goto('/#/person/5')
+  const hers = page.getByRole('listitem').filter({ hasText: 'Census of Ivan Moss Jr.' })
+  await expect(hers).toContainText('as Daughter')
+
+  await page.goto('/#/facts?type=Census')
+  await expect(page.getByText('Shared with Ruth Lee (Wife); Nell Moss (Daughter); Agnes Boyle (Boarder)')).toBeVisible()
+
+  // Ottawa has the coordinates given in RootsMagic, so it is on the map with nothing sent anywhere
+  let lookups = 0
+  await page.route('**/nominatim.openstreetmap.org/**', (route) => {
+    lookups++
+    return route.abort()
+  })
+  await page.goto('/#/map')
+  await expect(page.getByText('Ottawa, Carleton, Ontario, Canada').first()).toBeVisible()
+  expect(lookups).toBe(0)
+})
+
 test('a shared tree that was updated says so, and its passcode brings the current one', async ({ page, browser }) => {
   test.slow()
   await importBackupWithPhoto(page)
@@ -882,7 +922,7 @@ test('facts: one fact type can be listed and exported as a spreadsheet', async (
   // A byte-order mark, so a spreadsheet reads accented names correctly
   expect(marriage.text.charCodeAt(0)).toBe(0xfeff)
   const [header, row, ...rest] = marriage.text.slice(1).trim().split('\r\n')
-  expect(header).toBe('"Fact type","Person ID","Person","Partner ID","Partner","Born","Died","Date","Year","Sort date","Place","Place details","Description","Sources","Proof","Private"')
+  expect(header).toBe('"Fact type","Person ID","Person","Partner ID","Partner","Born","Died","Date","Year","Sort date","Place","Place details","Description","Shared with","Sources","Proof","Private"')
   expect(row).toContain('"Marriage","1","Ivan Moss Jr.","2","Ruth Lee","1880","1940"')
   expect(row).toContain('"1905","19050503","Ottawa, Carleton, Ontario, Canada"')
   expect(row).toContain('"Religion: Roman Catholic"')

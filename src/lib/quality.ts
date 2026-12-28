@@ -131,9 +131,10 @@ function normName(p: Person) {
     .trim()
 }
 
+/** Whether anything cited says something of the person: themselves, a fact of theirs, or a fact shared with them */
 export function personHasSources(t: TreeData, p: Person) {
   if (p.citationIds.length) return true
-  return p.eventIds.some((id) => t.events[id]?.citationIds.length)
+  return [...p.eventIds, ...(p.sharedEventIds ?? [])].some((id) => t.events[id]?.citationIds.length)
 }
 
 export function analyzeQuality(t: TreeData, now = new Date().getFullYear()): Issue[] {

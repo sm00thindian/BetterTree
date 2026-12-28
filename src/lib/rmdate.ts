@@ -92,6 +92,28 @@ function sortValue(year?: number, month?: number, day?: number) {
   return year + ((month ?? 6.5) - 1) / 12 + ((day ?? 15) - 1) / 365
 }
 
+/**
+ * RootsMagic's sort date: where it puts a fact among the others, which the owner can set by hand. It is a 64-bit
+ * number, so it is read as text. The first date's year plus 10000 starts at bit 49, its month at bit 45 and its
+ * day at bit 39. A year field with every bit set is no year at all, which is how an empty sort date and a date
+ * of only a day and month are stored. An "after" date has month 15 and day 63, to come last in its year; those
+ * read as no month and no day, as the date itself has them. `sort` is a fractional year, the scale of `GDate.sort`.
+ */
+export function decodeSortDate(text: string): { year: number; month?: number; day?: number; sort: number } | undefined {
+  if (!/^\d+$/.test(text)) return undefined
+  const n = BigInt(text)
+  const yearField = Number(n >> 49n)
+  if (yearField === 0 || yearField >= 0x3fff) return undefined
+  const year = yearField - 10000
+  const part = (shift: bigint, mask: bigint, most: number) => {
+    const value = Number((n >> shift) & mask)
+    return value >= 1 && value <= most ? value : undefined
+  }
+  const month = part(45n, 0xfn, 12)
+  const day = part(39n, 0x3fn, 31)
+  return { year, month, day, sort: sortValue(year, month, day)! }
+}
+
 export function formatYMD(year?: number, month?: number, day?: number, yearLabel?: string) {
   const parts: string[] = []
   if (day) parts.push(String(day))

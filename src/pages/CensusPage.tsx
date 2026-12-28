@@ -6,7 +6,7 @@ import { liveSearchParams } from '../components/urlState'
 import { saveCsv } from '../components/saveCsv'
 import { Button, Empty, PageHeader, Select, cx } from '../components/ui'
 import { CENSUS_SCHEDULES, CENSUS_WORDS, censusCountries, censusGrid, censusTable, type CensusStatus } from '../lib/census'
-import { ancestorsOf } from '../lib/tree'
+import { ancestorsOf, knowsShared } from '../lib/tree'
 
 /** People shown before "Show more" */
 const PAGE = 100
@@ -176,7 +176,11 @@ export function CensusPage() {
       )}
       <p className="mt-4 max-w-3xl text-sm text-muted">
         A census counts as found when the tree has a Census fact for that year, or a fact cited to a census source. It counts as still to find only when the tree shows the person alive and living in {schedule.country} at the time; otherwise it is a
-        maybe. A fact shared with other household members counts only for the person it is recorded on. {notes.join(' ')}
+        maybe.{' '}
+        {knowsShared(tree)
+          ? 'A census or residence shared with other household members in RootsMagic counts for each of them.'
+          : 'A fact shared with other household members counts only for the person it is recorded on.'}{' '}
+        {notes.join(' ')}
       </p>
     </>
   )

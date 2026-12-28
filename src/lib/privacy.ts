@@ -1,5 +1,5 @@
 import type { MediaLink, TreeData } from './model'
-import { allFacts, coupleOf, factOf, factOwnerIds, VITAL_SLOT } from './tree'
+import { allFacts, coupleOf, factOf, factOwnerIds, factPeopleIds, VITAL_SLOT } from './tree'
 
 // What the tree's owner marked private in RootsMagic: a fact or an alternate name by its Private box, and the
 // part of a note written inside {braces}. The owner sees all of it. A pack leaves it out unless they say otherwise.
@@ -31,6 +31,10 @@ function eachNote(t: TreeData, rewrite: (text: string) => string | undefined) {
   for (const p of Object.values(t.people)) p.note = rewrite(p.note) ?? p.note
   for (const e of allFacts(t)) if (!e.private) e.note = rewrite(e.note) ?? e.note
   for (const m of Object.values(t.media)) m.description = rewrite(m.description) ?? m.description
+  for (const c of Object.values(t.citations)) {
+    if (c.text !== undefined) c.text = rewrite(c.text) ?? c.text
+    if (c.comments !== undefined) c.comments = rewrite(c.comments) ?? c.comments
+  }
 }
 
 /** How much of a tree is marked private, for telling the owner what a pack would leave out */
@@ -63,7 +67,7 @@ function references(t: TreeData) {
   for (const p of Object.values(t.people)) cite(p, [p.id])
   for (const f of Object.values(t.families)) cite(f, coupleOf(t, f.id))
   for (const e of allFacts(t)) {
-    cite(e, factOwnerIds(t, e))
+    cite(e, factPeopleIds(t, e))
     if (e.placeId !== undefined) places.add(e.placeId)
   }
   return { cited, places }
@@ -107,6 +111,7 @@ function removeMarked(t: TreeData) {
     delete p.privateCitationIds
     delete p.privateNames
     p.eventIds = p.eventIds.filter((id) => !gone.has(id))
+    if (p.sharedEventIds) p.sharedEventIds = p.sharedEventIds.filter((id) => !gone.has(id))
     // A private birth, death or burial gives way to another fact of that type, if the person has one
     for (const [type, slot] of Object.entries(VITAL_SLOT)) if (p[slot] !== undefined && gone.has(p[slot])) p[slot] = p.eventIds.find((id) => t.events[id].type === type)
   }

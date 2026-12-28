@@ -85,6 +85,7 @@ export function FactsPage() {
               <span className="min-w-0 text-muted">{[r.date, r.site, r.place].filter(Boolean).join(' · ')}</span>
               {r.sources > 0 && <span className="text-xs text-muted">{r.sources === 1 ? '1 source' : `${r.sources} sources`}</span>}
               {r.details && <span className="line-clamp-2 basis-full break-words text-muted">{r.details}</span>}
+              {r.shared && <span className="basis-full break-words text-xs text-muted">Shared with {r.shared}</span>}
             </li>
           ))}
         </ul>

@@ -70,3 +70,39 @@ INSERT INTO CitationLinkTable VALUES (3,2,2,8),(4,1,2,9);
 INSERT INTO MultimediaTable VALUES (5,'?\\Users\\x\\media','decree.jpg','','',''),(6,'?\\Users\\x\\media','wrongbirth.jpg','','','');
 INSERT INTO MediaLinkTable VALUES (5,5,2,8,0),(6,6,2,9,0);
 `
+
+// On top of SCHEMA and HOUSEHOLD, what a current RootsMagic file also holds: shared facts and their roles, sort
+// dates, coordinates on a place, a citation's research note and comments, and FamilySearch links.
+// Event 13 is the household's 1911 census, on Ivan and shared with Ruth, Nell and a boarder who is not in the tree.
+// Event 14 is an occupation with no date, which RootsMagic was told to sort in 1902. The census is cited to
+// citation 1, which has a record image.
+export const SHARED = `
+ALTER TABLE EventTable ADD COLUMN SortDate BIGINT;
+ALTER TABLE PlaceTable ADD COLUMN Latitude INTEGER DEFAULT 0;
+ALTER TABLE PlaceTable ADD COLUMN Longitude INTEGER DEFAULT 0;
+ALTER TABLE CitationTable ADD COLUMN ActualText TEXT;
+ALTER TABLE CitationTable ADD COLUMN Comments TEXT;
+CREATE TABLE RoleTable (RoleID INTEGER PRIMARY KEY, RoleName TEXT, EventType INTEGER);
+CREATE TABLE WitnessTable (WitnessID INTEGER PRIMARY KEY, EventID INTEGER, PersonID INTEGER, WitnessOrder INTEGER, Role INTEGER, Given TEXT, Surname TEXT, Prefix TEXT, Suffix TEXT);
+CREATE TABLE FamilySearchTable (LinkID INTEGER PRIMARY KEY, LinkType INTEGER, rmID INTEGER, fsID TEXT);
+
+INSERT INTO FactTypeTable VALUES (8,'Census'),(9,'Occupation');
+INSERT INTO EventTable (EventID,EventType,OwnerType,OwnerID,PlaceID,SiteID,Date,IsPrimary,Details,Note,SortDate) VALUES
+  (13,8,0,1,1,0,'D.+19110000..+00000000..',0,'','',6705296895201247244),
+  (14,9,0,1,0,0,'.',0,'Stonemason','',6700230345620455436);
+UPDATE EventTable SET SortDate = 9223372036854775807 WHERE EventID = 3;
+INSERT INTO RoleTable VALUES (1,'Witness',3),(2,'Wife',8),(3,'Daughter',8),(4,'Boarder',8);
+INSERT INTO WitnessTable VALUES
+  (1,13,5,2,3,'','','',''),
+  (2,13,2,1,2,'','','',''),
+  (3,13,0,3,4,'Agnes','Boyle','',''),
+  (4,13,1,4,1,'','','',''),
+  (5,4,4,1,1,'','','',''),
+  (6,8,4,1,1,'','','',''),
+  (7,9,2,1,1,'','','',''),
+  (8,13,0,5,4,'','','','');
+UPDATE PlaceTable SET Latitude = 454215300, Longitude = -756971900 WHERE PlaceID = 1;
+INSERT INTO CitationLinkTable VALUES (6,1,2,13);
+UPDATE CitationTable SET ActualText = 'Moss, Ivan, head, 31, born Ontario', Comments = 'Checked against the film. {Ask Aunt Nell.}' WHERE CitationID = 1;
+INSERT INTO FamilySearchTable VALUES (1,0,1,'kwcj-rn4'),(2,0,2,'not an id'),(3,4,3,'KWCJ-RN5');
+`

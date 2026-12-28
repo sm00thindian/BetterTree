@@ -1,6 +1,6 @@
 import type { Database } from 'sql.js'
 import type { Citation, Family, Media, ParentTie, Person, Place, Proof, Source, TreeData, TreeEvent } from './model'
-import { DATE_RULES, parseRMDate } from './rmdate'
+import { DATE_RULES, decodeSortDate, parseRMDate } from './rmdate'
 import { inferCountry, placeKey, splitPlace } from './places'
 import { cleanText } from './text'
 import { minOf } from './stats'
@@ -10,9 +10,13 @@ import { VITAL_SLOT } from './tree'
 /**
  * Raise this when the importer keeps something from the backup that it did not before, so a stored tree can be
  * told from one that has it. 2 is the first stamp there was, and the first to keep private and proof marks,
- * so a tree with no stamp has none of them (`knowsPrivate` in privacy.ts).
+ * so a tree with no stamp has none of them (`knowsPrivate` in privacy.ts). 3 keeps shared facts, sort dates,
+ * the owner's coordinates for a place, a citation's research note and comments, and FamilySearch links.
  */
-export const IMPORT_RULES = 2
+export const IMPORT_RULES = 3
+
+// A person's id in the FamilySearch Family Tree, such as "KWCJ-RN4"
+const FAMILYSEARCH_ID = /^[A-Z0-9]{4}-[A-Z0-9]{3,4}$/
 
 /** File extension to MIME type for the media BetterTree can show. The image entries also decide what counts as a picture. */
 export const MEDIA_MIME: Record<string, string> = {
@@ -54,9 +58,10 @@ function rows(db: Database, sql: string): Row[] {
  * Every row of a table, with whichever of the asked-for columns the file has. RootsMagic has added tables and
  * columns over the years, so one that is missing reads as empty and an older file still opens.
  */
-function select(db: Database, table: string, columns: string[]): Row[] {
+function select(db: Database, table: string, columns: string[], asText: string[] = []): Row[] {
   const has = new Set(rows(db, `PRAGMA table_info(${table})`).map((r) => str(r.name)))
-  const found = columns.filter((c) => has.has(c))
+  // A 64-bit number does not fit the numbers sql.js gives back, so such a column is asked for as text
+  const found = [...columns, ...asText].filter((c) => has.has(c)).map((c) => (asText.includes(c) ? `CAST(${c} AS TEXT) AS ${c}` : c))
   return found.length ? rows(db, `SELECT ${found.join(', ')} FROM ${table}`) : []
 }
 
@@ -68,6 +73,9 @@ function xmlField(xml: string, field: string): string | undefined {
   const m = re.exec(xml)
   return m ? cleanText(m[1]) : undefined
 }
+
+/** A name as RootsMagic stores one, in NameTable or for a witness who is not in the tree */
+const nameOf = (r: Row) => [r.Prefix, r.Given, r.Surname, r.Suffix].map((part) => cleanText(str(part))).filter(Boolean).join(' ')
 
 // ChildTable.RelFather and RelMother. 0 is birth and 7 is unknown, which is read as birth.
 const PARENT_TIES: Record<number, ParentTie> = { 1: 'adopted', 2: 'step', 3: 'foster', 4: 'related', 5: 'guardian', 6: 'sealed' }
@@ -124,7 +132,7 @@ export function importRootsMagic(db: Database, sourceName: string, mediaKey: Med
     nameOwner.set(num(r.NameID), p.id)
     const given = cleanText(str(r.Given))
     const surname = cleanText(str(r.Surname))
-    const full = [cleanText(str(r.Prefix)), given, surname, cleanText(str(r.Suffix))].filter(Boolean).join(' ')
+    const full = nameOf(r)
     if (num(r.IsPrimary) === 1) {
       p.given = given
       p.surname = surname
@@ -166,12 +174,16 @@ export function importRootsMagic(db: Database, sourceName: string, mediaKey: Med
   // and 1 is one of the LDS temples every RootsMagic file is seeded with, named "ABBR - Temple name"
   const details = new Map<number, { name: string; masterId: number }>()
   const temples = new Map<number, string>()
-  for (const r of select(db, 'PlaceTable', ['PlaceID', 'PlaceType', 'Name', 'MasterID'])) {
+  for (const r of select(db, 'PlaceTable', ['PlaceID', 'PlaceType', 'Name', 'MasterID', 'Latitude', 'Longitude'])) {
     const id = num(r.PlaceID)
     const name = cleanText(str(r.Name)).replace(/,\s*$/, '')
     const type = num(r.PlaceType)
-    if (type === 0) places[id] = { id, name, parts: splitPlace(name), country: inferCountry(name), key: placeKey(name) }
-    else if (type === 2) details.set(id, { name, masterId: num(r.MasterID) })
+    if (type === 0) {
+      places[id] = { id, name, parts: splitPlace(name), country: inferCountry(name), key: placeKey(name) }
+      // Stored as whole numbers, ten million to the degree. Both at zero means none were given.
+      const [lat, lng] = [num(r.Latitude) / 1e7, num(r.Longitude) / 1e7]
+      if ((lat || lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) places[id].coords = [lat, lng]
+    } else if (type === 2) details.set(id, { name, masterId: num(r.MasterID) })
     else if (type === 1) temples.set(id, name.replace(/^[A-Z0-9]+ - /, ''))
   }
   /** The place an id stands for: itself, or the place a detail belongs to */
@@ -184,7 +196,7 @@ export function importRootsMagic(db: Database, sourceName: string, mediaKey: Med
   const factNames = new Map<number, string>()
   for (const r of select(db, 'FactTypeTable', ['FactTypeID', 'Name'])) factNames.set(num(r.FactTypeID), str(r.Name))
 
-  for (const r of select(db, 'EventTable', ['EventID', 'EventType', 'OwnerType', 'OwnerID', 'PlaceID', 'SiteID', 'Date', 'IsPrimary', 'IsPrivate', 'Proof', 'Details', 'Note'])) {
+  for (const r of select(db, 'EventTable', ['EventID', 'EventType', 'OwnerType', 'OwnerID', 'PlaceID', 'SiteID', 'Date', 'IsPrimary', 'IsPrivate', 'Proof', 'Details', 'Note'], ['SortDate'])) {
     const id = num(r.EventID)
     const ownerType = num(r.OwnerType) === 1 ? 'family' : 'person'
     const ownerId = num(r.OwnerID)
@@ -202,6 +214,9 @@ export function importRootsMagic(db: Database, sourceName: string, mediaKey: Med
       citationIds: [],
     }
     if (num(r.IsPrivate) === 1) ev.private = true
+    // RootsMagic works the sort date out from the date, so it is kept only where it says something else
+    const sorted = decodeSortDate(str(r.SortDate))
+    if (sorted && (sorted.year !== ev.date.year || sorted.month !== ev.date.month || sorted.day !== ev.date.day)) ev.sortDate = sorted
     if (PROOFS[num(r.Proof)]) ev.proof = PROOFS[num(r.Proof)]
     // A disproven fact is kept apart, so it is neither a person's birth or death nor anything else that is counted
     if (ev.proof === 'disproven') {
@@ -221,6 +236,36 @@ export function importRootsMagic(db: Database, sourceName: string, mediaKey: Med
     if (slot && (p[slot] === undefined || primary)) p[slot] = id
   }
 
+  // Shared facts: who else takes part in a fact, in the role its fact type gives them. PersonID 0 is someone who
+  // is not in the tree, known only by the name typed in.
+  const roles = new Map<number, string>()
+  for (const r of select(db, 'RoleTable', ['RoleID', 'RoleName'])) roles.set(num(r.RoleID), cleanText(str(r.RoleName)))
+  const shares = select(db, 'WitnessTable', ['EventID', 'PersonID', 'WitnessOrder', 'Role', 'Given', 'Surname', 'Prefix', 'Suffix']).sort((a, b) => num(a.WitnessOrder) - num(b.WitnessOrder))
+  for (const r of shares) {
+    const id = num(r.EventID)
+    const ev = events[id] ?? disproven[id]
+    if (!ev) continue
+    const role = roles.get(num(r.Role)) || 'Witness'
+    const p = people[num(r.PersonID)]
+    if (!p) {
+      const name = nameOf(r)
+      if (name && num(r.PersonID) === 0) (ev.shared ??= []).push({ name, role })
+      continue
+    }
+    const owner = ev.ownerType === 'person' ? ev.ownerId === p.id : [families[ev.ownerId]?.fatherId, families[ev.ownerId]?.motherId].includes(p.id)
+    if (owner) continue
+    ;(ev.shared ??= []).push({ personId: p.id, role })
+    // A disproven fact is nobody's, so it is not among the facts a person takes part in
+    if (events[id] && !p.sharedEventIds?.includes(id)) (p.sharedEventIds ??= []).push(id)
+  }
+
+  for (const r of select(db, 'FamilySearchTable', ['LinkType', 'rmID', 'fsID'])) {
+    // LinkType 0 is a person, as in AncestryTable
+    const p = people[num(r.rmID)]
+    const fsId = str(r.fsID).trim().toUpperCase()
+    if (p && num(r.LinkType) === 0 && FAMILYSEARCH_ID.test(fsId)) p.familySearchId = fsId
+  }
+
   for (const r of select(db, 'SourceTable', ['SourceID', 'Name', 'Fields'])) {
     const xml = str(r.Fields)
     sources[num(r.SourceID)] = {
@@ -231,10 +276,14 @@ export function importRootsMagic(db: Database, sourceName: string, mediaKey: Med
       citationIds: [],
     }
   }
-  for (const r of select(db, 'CitationTable', ['CitationID', 'SourceID', 'CitationName', 'Fields'])) {
+  for (const r of select(db, 'CitationTable', ['CitationID', 'SourceID', 'CitationName', 'Fields', 'ActualText', 'Comments'])) {
     const id = num(r.CitationID)
     const page = xmlField(str(r.Fields), 'Page') || cleanText(str(r.CitationName)) || undefined
     citations[id] = { id, sourceId: num(r.SourceID), page, urls: [] }
+    const text = cleanText(str(r.ActualText))
+    const comments = cleanText(str(r.Comments))
+    if (text) citations[id].text = text
+    if (comments) citations[id].comments = comments
     sources[num(r.SourceID)]?.citationIds.push(id)
   }
   // citation → people it supports (used to explain record images attached to citations)
@@ -259,7 +308,8 @@ export function importRootsMagic(db: Database, sourceName: string, mediaKey: Med
       case 2: {
         const ev = events[owner] ?? disproven[owner]
         ev?.citationIds.push(cid)
-        if (ev) cite(cid, ...(ev.ownerType === 'person' ? [ev.ownerId] : familyPeople(ev.ownerId)))
+        // A record cited for a shared fact names everyone in it, so its image is theirs too
+        if (ev) cite(cid, ...(ev.ownerType === 'person' ? [ev.ownerId] : familyPeople(ev.ownerId)), ...(ev.shared ?? []).map((s) => s.personId))
         break
       }
       case 7: {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { earliest, latest, parseRMDate, reparseDates } from '../rmdate'
+import { decodeSortDate, earliest, latest, parseRMDate, reparseDates } from '../rmdate'
 
 describe('parseRMDate', () => {
   it('parses exact encoded dates', () => {
@@ -84,5 +84,15 @@ describe('parseRMDate', () => {
     expect(latest(y)).toBe(1902)
     // "Born 1901, died 2 Mar 1901" must not be provably impossible
     expect(latest(exact)! < earliest(y)!).toBe(false)
+  })
+  it('reads where RootsMagic sorts a fact, and when it has no sort date', () => {
+    expect(decodeSortDate('6698754251260166156')).toMatchObject({ year: 1899, month: 6, day: 3 })
+    expect(decodeSortDate('6698754251260166156')!.sort).toBe(parseRMDate('D.+18990603..+00000000..').sort)
+    // "After 1850" is stored at the end of its year, which is the date's own year with no month or day
+    expect(decodeSortDate('6671519348240154655')).toEqual({ year: 1850, month: undefined, day: undefined, sort: parseRMDate('DA+18500000..+00000000..').sort })
+    // No sort date, a date of only a day and month, and a column the file does not have
+    expect(decodeSortDate('9223372036854775807')).toBeUndefined()
+    expect(decodeSortDate('9223243393994326028')).toBeUndefined()
+    expect(decodeSortDate('')).toBeUndefined()
   })
 })

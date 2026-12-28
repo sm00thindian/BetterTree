@@ -38,8 +38,10 @@ export function MapPage() {
   const setSelected = (id?: number) => setParams(id ? { place: String(id) } : {}, { replace: true })
 
   const places = locatablePlaces(tree)
-  const located = places.filter((pl) => geo.byPlace[pl.id]).length
-  const attempted = places.filter((pl) => geo.byPlace[pl.id] !== undefined).length
+  const located = places.filter((pl) => coords[pl.id]).length
+  // Not looked up yet. Some may be on the map all the same, by the coordinates they were given in RootsMagic.
+  const waiting = places.filter((pl) => geo.byPlace[pl.id] === undefined)
+  const waitingOnMap = waiting.filter((pl) => coords[pl.id]).length
 
   const events = useMemo(
     () =>
@@ -131,7 +133,7 @@ export function MapPage() {
         }
       />
 
-      {attempted < places.length && (
+      {waiting.length > 0 && (
         <div className="card mb-4 flex flex-wrap items-center gap-4 p-4">
           <div className="rounded-xl bg-accent-soft p-2.5 text-accent-strong">
             <MapPinned size={20} />
@@ -142,6 +144,7 @@ export function MapPage() {
             </div>
             <div className="text-sm text-muted">
               Places are located with OpenStreetMap’s free Nominatim service at 1 per second. Only place names are sent, and results are cached in this browser.
+              {waitingOnMap > 0 && ' A place with coordinates from RootsMagic stays where you put it: looking it up only adds its country and local history.'}
             </div>
             {geo.running && (
               <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-3">
@@ -156,7 +159,7 @@ export function MapPage() {
             </Button>
           ) : (
             <Button variant="primary" onClick={startGeocoding}>
-              <MapPinned size={15} /> Locate {places.length - attempted} places
+              <MapPinned size={15} /> {waitingOnMap === waiting.length ? 'Look up' : 'Locate'} {waiting.length} places
             </Button>
           )}
         </div>
