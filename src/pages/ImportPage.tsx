@@ -346,7 +346,7 @@ export function ImportPage() {
                 title: 'Explore, then share if you like',
                 text: (
                   <>
-                    Your tree stays in this browser until you remove it, and RootsMagic is never changed. To update it, make a new backup and open that: what you set up comes along. Sharing with family is optional: you make a passcode-encrypted file, send it, and they open it here.
+                    Your tree stays in this browser until you remove it, and RootsMagic is never changed. To update it, make a new backup and add it here: it is listed as a second copy that takes over what you set up, places already found for the map stay found, and the earlier copy can then be removed. Sharing with family is optional: you make a passcode-encrypted file, send it, and they open it here.
                   </>
                 ),
               },
