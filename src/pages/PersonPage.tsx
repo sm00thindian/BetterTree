@@ -8,11 +8,14 @@ import { THIS_YEAR } from '../lib/now'
 import { readPref, writePref } from '../lib/storage'
 import {
   birthDate,
-  childrenOf,
+  childLinks,
+  childWord,
   deathDate,
   isLikelyLiving,
   lifespanLabel,
-  parentsOf,
+  parentGroups,
+  parentLinks,
+  parentWord,
   relationship,
   siblingsOf,
   spousesOf,
@@ -172,15 +175,18 @@ export function PersonPage() {
           items.push({ key: `sd${spouse.id}`, sort: sd.sort, year: sd.year!, title: `Spouse ${displayName(spouse)} died`, detail: sd.display, kind: 'family', age: age(sd.sort) })
       }
     }
-    for (const c of childrenOf(tree, person.id)) {
+    // A birth in the life story is a child of their own; a stepchild or ward was born before they came into it
+    for (const link of childLinks(tree, person.id)) {
+      const c = link.child
       const cb = birthDate(tree, c)
-      if (cb?.sort !== undefined && !isHidden(c))
-        items.push({ key: `c${c.id}`, sort: cb.sort, year: cb.year!, title: `${c.sex === 'F' ? 'Daughter' : c.sex === 'M' ? 'Son' : 'Child'} ${displayName(c)} born`, detail: cb.display, kind: 'family', age: age(cb.sort) })
+      if (cb?.sort !== undefined && !isHidden(c) && (!link.tie || link.tie === 'adopted'))
+        items.push({ key: `c${c.id}`, sort: cb.sort, year: cb.year!, title: `${childWord(link)} ${displayName(c)} born`, detail: cb.display, kind: 'family', age: age(cb.sort) })
     }
-    for (const par of parentsOf(tree, person.id)) {
+    for (const link of parentLinks(tree, person.id)) {
+      const par = link.parent
       const pd = deathDate(tree, par)
       if (pd?.sort !== undefined && b?.sort !== undefined && pd.sort >= b.sort && (!d?.sort || pd.sort <= d.sort))
-        items.push({ key: `pd${par.id}`, sort: pd.sort, year: pd.year!, title: `${par.sex === 'F' ? 'Mother' : 'Father'} ${displayName(par)} died`, detail: pd.display, kind: 'family', age: age(pd.sort) })
+        items.push({ key: `pd${par.id}`, sort: pd.sort, year: pd.year!, title: `${parentWord(link)} ${displayName(par)} died`, detail: pd.display, kind: 'family', age: age(pd.sort) })
     }
     if (b?.year !== undefined) {
       const end = d?.year ?? (isLikelyLiving(tree, person) ? THIS_YEAR : b.year + 80)
@@ -207,7 +213,6 @@ export function PersonPage() {
     return items.sort((a, z) => a.sort - z.sort)
   }
 
-  const parents = parentsOf(tree, p.id)
   const siblings = siblingsOf(tree, p.id)
   const spouses = spousesOf(tree, p.id)
   const rel = homeId ? relationship(tree, homeId, p.id) : undefined
@@ -374,7 +379,9 @@ export function PersonPage() {
 
         <div className="space-y-4">
           <Card title="Family">
-            <FamilyGroup label="Parents" people={parents} />
+            {parentGroups(tree, p.id).map((g) => (
+              <FamilyGroup key={g.heading} label={g.heading} people={g.people} />
+            ))}
             <FamilyGroup label={`Siblings (${siblings.length})`} people={siblings} />
             {spouses.map(({ spouse, familyId }) => {
               const fam = tree.families[familyId]

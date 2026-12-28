@@ -35,6 +35,17 @@ describe('analyzeQuality', () => {
     expect(r).toContain('parent-too-young') // mother ~11
     expect(r).toContain('born-long-after-father-death')
   })
+  it('does not judge a step-parent or adoptive parent by the child’s birth', () => {
+    const b = new TreeBuilder()
+    // Hal is five years older than his stepson; Ida adopted Jem and died long before the tree says he was born
+    b.person(1, 'Hal', 'Moss', 'M', yearDate(1890), yearDate(1960))
+    b.person(2, 'Ida', 'Moss', 'F', yearDate(1850), yearDate(1894))
+    b.person(3, 'Jem', 'Moss', 'M', yearDate(1895))
+    b.t.families[b.family(1, 2, [3])].ties = { 3: { father: 'step', mother: 'adopted' } }
+    const r = rules(analyzeQuality(b.t, 2025))
+    expect(r).not.toContain('parent-too-young')
+    expect(r).not.toContain('born-after-mother-death')
+  })
   it('finds likely duplicates', () => {
     const b = new TreeBuilder()
     b.person(1, 'Gil', 'Moss', 'M', yearDate(1850)).person(2, 'Gil', 'Moss', 'M', yearDate(1851))

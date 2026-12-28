@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { TreeBuilder, yearDate } from './fixtures'
-import { ancestorsOf, relationship, searchPeople } from '../tree'
+import { ancestorsOf, birthChildrenOf, childLinks, childWord, descendantsOf, lineChildrenOf, lineParents, parentGroups, parentLinks, parentWord, relationship, searchPeople } from '../tree'
 import { heritageBreakdown } from '../stats'
 
 // 1 Adam + 2 Beth → 3 Carl, 4 Dora
@@ -49,6 +49,72 @@ describe('relationships', () => {
   })
   it('searches by name and year', () => {
     expect(searchPeople(t, 'stone 1878').map((p) => p.id)).toEqual([4])
+  })
+})
+
+// 1 Abel + 2 Bea → 3 Cy by birth. Bea's second husband 4 Dov (son of 9 Ira) is Cy's stepfather.
+// 5 Eli + 6 Flo adopted 7 Gem, whose birth mother is 8 Hope, and 10 Jay, whose birth parents are not in the tree.
+// 11 Kit is 8 Hope's by birth and was adopted by her husband 12 Lev.
+function household() {
+  const b = new TreeBuilder()
+  b.person(1, 'Abel', 'Marsh', 'M', yearDate(1850)).person(2, 'Bea', 'Marsh', 'F', yearDate(1855))
+  b.person(3, 'Cy', 'Marsh', 'M', yearDate(1876)).person(4, 'Dov', 'Pike', 'M', yearDate(1870)).person(9, 'Ira', 'Pike', 'M')
+  b.person(5, 'Eli', 'Rowe', 'M').person(6, 'Flo', 'Rowe', 'F').person(7, 'Gem', 'Rowe', 'F').person(8, 'Hope', 'Vale', 'F')
+  b.person(10, 'Jay', 'Rowe', 'M').person(11, 'Kit', 'Vale', 'F').person(12, 'Lev', 'Vale', 'M')
+  // The stepfather's family comes first, as it can in a real file
+  b.t.families[b.family(4, 2, [3])].ties = { 3: { father: 'step' } }
+  b.family(1, 2, [3])
+  b.family(9, undefined, [4])
+  b.t.families[b.family(5, 6, [7, 10])].ties = { 7: { father: 'adopted', mother: 'adopted' }, 10: { father: 'adopted', mother: 'adopted' } }
+  b.family(undefined, 8, [7])
+  b.t.families[b.family(12, 8, [11])].ties = { 11: { father: 'adopted' } }
+  return b.t
+}
+
+describe('parents who are not parents by birth', () => {
+  const t = household()
+  it('lists each parent once with how the child is tied to them', () => {
+    expect(parentLinks(t, 3).map((l) => [l.parent.id, l.tie])).toEqual([[4, 'step'], [2, undefined], [1, undefined]])
+  })
+  it('runs ancestry through the birth parents, and through adoptive ones where there are no others', () => {
+    expect(lineParents(t, 3)).toMatchObject({ father: { id: 1 }, mother: { id: 2 } })
+    expect(lineParents(t, 4)).toMatchObject({ father: { id: 9 }, mother: undefined })
+    expect(lineParents(t, 10)).toMatchObject({ father: { id: 5 }, mother: { id: 6 } })
+  })
+  it('never pairs a birth parent with an adoptive parent from another family', () => {
+    // Gem's birth mother is known, so her line is Hope's alone, not Hope and the man who adopted her
+    expect(lineParents(t, 7)).toEqual({ father: undefined, mother: t.people[8] })
+    // Kit's mother's husband adopted her: one couple, so both
+    expect(lineParents(t, 11)).toMatchObject({ father: { id: 12 }, mother: { id: 8 } })
+  })
+  it('does not count a step-parent or their forebears as ancestors', () => {
+    expect([...ancestorsOf(t, 3).keys()].sort()).toEqual([1, 2])
+    expect([...ancestorsOf(t, 7).keys()].sort()).toEqual([5, 6, 8])
+  })
+  it('names step and adoptive relationships', () => {
+    expect(relationship(t, 3, 4)).toBe('Stepfather')
+    expect(relationship(t, 4, 3)).toBe('Stepson')
+    expect(relationship(t, 3, 1)).toBe('Father')
+    expect(relationship(t, 7, 6)).toBe('Mother')
+  })
+  it('words each tie for the parent, the child and the heading on a person’s page', () => {
+    expect(parentLinks(t, 3).map(parentWord)).toEqual(['Stepfather', 'Mother', 'Father'])
+    expect(childLinks(t, 4).map(childWord)).toEqual(['Stepson'])
+    expect(childLinks(t, 6).map(childWord)).toEqual(['Adopted daughter', 'Adopted son'])
+    expect(parentGroups(t, 3).map((g) => [g.heading, g.people.map((p) => p.id)])).toEqual([['Parents', [2, 1]], ['Step-parents', [4]]])
+    expect(parentGroups(t, 1)).toEqual([])
+  })
+  it('counts an adopted child as a descendant, and a stepchild as neither', () => {
+    expect(lineChildrenOf(t, 4)).toEqual([])
+    expect(lineChildrenOf(t, 5).map((c) => c.id)).toEqual([7, 10])
+    expect([...descendantsOf(t, 9).keys()]).toEqual([4])
+  })
+  it('knows which children are a parent’s by birth', () => {
+    expect(birthChildrenOf(t, 2).map((c) => c.id)).toEqual([3])
+    expect(birthChildrenOf(t, 4)).toEqual([])
+    expect(birthChildrenOf(t, 5)).toEqual([])
+    expect(birthChildrenOf(t, 8).map((c) => c.id)).toEqual([7, 11])
+    expect(birthChildrenOf(t, 12)).toEqual([])
   })
 })
 

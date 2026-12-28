@@ -1,6 +1,6 @@
 import type { Database } from 'sql.js'
-import type { Citation, Family, Media, Person, Place, Source, TreeData, TreeEvent } from './model'
-import { parseRMDate } from './rmdate'
+import type { Citation, Family, Media, ParentTie, Person, Place, Source, TreeData, TreeEvent } from './model'
+import { DATE_RULES, parseRMDate } from './rmdate'
 import { inferCountry, placeKey, splitPlace } from './places'
 import { cleanText } from './text'
 import { minOf } from './stats'
@@ -54,6 +54,9 @@ function xmlField(xml: string, field: string): string | undefined {
   const m = re.exec(xml)
   return m ? cleanText(m[1]) : undefined
 }
+
+// ChildTable.RelFather and RelMother. 0 is birth and 7 is unknown, which is read as birth.
+const PARENT_TIES: Record<number, ParentTie> = { 1: 'adopted', 2: 'step', 3: 'foster', 4: 'related', 5: 'guardian', 6: 'sealed' }
 
 /** The key RootsMagic uses for media inside a .rmbackup: upper-case md5 of "<MediaPath>\<MediaFile>". */
 export type MediaKeyFn = (path: string, file: string) => string
@@ -118,7 +121,7 @@ export function importRootsMagic(db: Database, sourceName: string, mediaKey: Med
     for (const pid of [fatherId, motherId]) if (pid && people[pid]) people[pid].spouseFamilyIds.push(id)
   }
 
-  const childRows = rows(db, 'SELECT ChildID, FamilyID, ChildOrder FROM ChildTable').sort(
+  const childRows = rows(db, 'SELECT ChildID, FamilyID, ChildOrder, RelFather, RelMother FROM ChildTable').sort(
     (a, b) => num(a.ChildOrder) - num(b.ChildOrder),
   )
   for (const r of childRows) {
@@ -127,18 +130,28 @@ export function importRootsMagic(db: Database, sourceName: string, mediaKey: Med
     if (!f || !p) continue
     f.childIds.push(p.id)
     p.parentFamilyIds.push(f.id)
+    const father = PARENT_TIES[num(r.RelFather)]
+    const mother = PARENT_TIES[num(r.RelMother)]
+    if (father || mother) (f.ties ??= {})[p.id] = { father, mother }
   }
 
-  const sites = new Map<number, string>()
+  // PlaceType 0 is a place, 2 is a place detail (a cemetery, church or address) under the place in MasterID,
+  // and 1 is one of the LDS temples every RootsMagic file is seeded with, named "ABBR - Temple name"
+  const details = new Map<number, { name: string; masterId: number }>()
+  const temples = new Map<number, string>()
   for (const r of rows(db, 'SELECT PlaceID, PlaceType, Name, MasterID FROM PlaceTable')) {
     const id = num(r.PlaceID)
     const name = cleanText(str(r.Name)).replace(/,\s*$/, '')
     const type = num(r.PlaceType)
-    if (type === 0) {
-      places[id] = { id, name, parts: splitPlace(name), country: inferCountry(name), key: placeKey(name) }
-    } else if (type === 1) {
-      sites.set(id, name)
-    }
+    if (type === 0) places[id] = { id, name, parts: splitPlace(name), country: inferCountry(name), key: placeKey(name) }
+    else if (type === 2) details.set(id, { name, masterId: num(r.MasterID) })
+    else if (type === 1) temples.set(id, name.replace(/^[A-Z0-9]+ - /, ''))
+  }
+  /** The place an id stands for: itself, or the place a detail belongs to */
+  const placeOf = (id: number) => {
+    if (places[id]) return id
+    const master = details.get(id)?.masterId
+    return master && places[master] ? master : undefined
   }
 
   const factNames = new Map<number, string>()
@@ -157,8 +170,9 @@ export function importRootsMagic(db: Database, sourceName: string, mediaKey: Med
       ownerType,
       ownerId,
       date: parseRMDate(str(r.Date)),
-      placeId: places[num(r.PlaceID)] ? num(r.PlaceID) : undefined,
-      site: sites.get(num(r.SiteID)),
+      placeId: placeOf(num(r.PlaceID)) ?? placeOf(num(r.SiteID)),
+      // An ordinance's temple is stored as its place
+      site: details.get(num(r.SiteID))?.name ?? temples.get(num(r.PlaceID)),
       details: cleanText(str(r.Details)),
       note: cleanText(str(r.Note)),
       citationIds: [],
@@ -294,9 +308,12 @@ export function importRootsMagic(db: Database, sourceName: string, mediaKey: Med
         for (const pid of citationPeople.get(owner) ?? []) linkPerson(m, pid)
         break
       case 5:
-      case 14:
-        if (places[owner]) m.links.push({ type: 'place', placeId: owner })
+      case 14: {
+        // 14 is a place detail: the picture is filed under the place it belongs to
+        const placeId = placeOf(owner)
+        if (placeId) m.links.push({ type: 'place', placeId })
         break
+      }
     }
   }
   applyMediaRules({ people, events, citations, sources, media })
@@ -318,6 +335,7 @@ export function importRootsMagic(db: Database, sourceName: string, mediaKey: Med
     version: 1,
     importedAt: new Date().toISOString(),
     sourceName,
+    dateRules: DATE_RULES,
     rootPersonId,
     people,
     families,

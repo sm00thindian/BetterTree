@@ -5,7 +5,7 @@ export const SCHEMA = `
 CREATE TABLE PersonTable (PersonID INTEGER PRIMARY KEY, Sex INTEGER, Living INTEGER, Note TEXT);
 CREATE TABLE NameTable (NameID INTEGER PRIMARY KEY, OwnerID INTEGER, Surname TEXT, Given TEXT, Prefix TEXT, Suffix TEXT, Nickname TEXT, IsPrimary INTEGER);
 CREATE TABLE FamilyTable (FamilyID INTEGER PRIMARY KEY, FatherID INTEGER, MotherID INTEGER);
-CREATE TABLE ChildTable (RecID INTEGER PRIMARY KEY, ChildID INTEGER, FamilyID INTEGER, ChildOrder INTEGER);
+CREATE TABLE ChildTable (RecID INTEGER PRIMARY KEY, ChildID INTEGER, FamilyID INTEGER, RelFather INTEGER, RelMother INTEGER, ChildOrder INTEGER);
 CREATE TABLE PlaceTable (PlaceID INTEGER PRIMARY KEY, PlaceType INTEGER, Name TEXT, MasterID INTEGER);
 CREATE TABLE FactTypeTable (FactTypeID INTEGER PRIMARY KEY, Name TEXT);
 CREATE TABLE EventTable (EventID INTEGER PRIMARY KEY, EventType INTEGER, OwnerType INTEGER, OwnerID INTEGER, PlaceID INTEGER, SiteID INTEGER, Date TEXT, IsPrimary INTEGER, Details TEXT, Note TEXT);
@@ -20,8 +20,8 @@ CREATE TABLE ConfigTable (RecID INTEGER PRIMARY KEY, RecType INTEGER, DataRec BL
 INSERT INTO PersonTable VALUES (1,0,0,''),(2,1,0,'Loved &amp; remembered'),(3,1,1,'');
 INSERT INTO NameTable VALUES (1,1,'Moss','Ivan','','Jr.','',1),(2,2,'Lee','Ruth','','','Ruthie',1),(3,2,'Moss','Ruth','','','',0),(4,3,'Moss','Tess','','','',1);
 INSERT INTO FamilyTable VALUES (1,1,2);
-INSERT INTO ChildTable VALUES (1,3,1,0);
-INSERT INTO PlaceTable VALUES (1,0,'Ottawa, Carleton, Ontario, Canada,',0),(2,1,'St. Mary Cemetery',1);
+INSERT INTO ChildTable VALUES (1,3,1,0,0,0);
+INSERT INTO PlaceTable VALUES (1,0,'Ottawa, Carleton, Ontario, Canada,',0),(2,2,'St. Mary Cemetery',1);
 INSERT INTO FactTypeTable VALUES (1,'Birth'),(2,'Death'),(3,'Marriage'),(4,'Burial');
 INSERT INTO EventTable VALUES
   (1,1,0,1,1,0,'D.+18800214..+00000000..',1,'',''),
@@ -38,3 +38,16 @@ INSERT INTO MediaLinkTable VALUES (3,3,4,1,0),(1,1,0,1,1),(2,2,1,1,0);
 INSERT INTO ConfigTable VALUES (1,1,'<Root><RootPerson>3</RootPerson></Root>');
 `
 
+// Rows only the importer's own test loads on top of SCHEMA: a stepfather and an adopted child, a temple,
+// a burial with only its cemetery filled in, and a picture filed under the cemetery.
+export const HOUSEHOLD = `
+INSERT INTO PersonTable VALUES (4,0,0,''),(5,1,0,'');
+INSERT INTO NameTable VALUES (5,4,'Hale','Owen','','','',1),(6,5,'Moss','Nell','','','',1);
+INSERT INTO FamilyTable VALUES (2,4,2);
+INSERT INTO ChildTable VALUES (2,3,2,2,0,0),(3,5,1,1,1,1);
+INSERT INTO PlaceTable VALUES (3,1,'OTTAW - Ottawa Ontario',0);
+INSERT INTO FactTypeTable VALUES (5,'Endowment (LDS)');
+INSERT INTO EventTable VALUES (6,5,0,1,3,0,'D.+19500000..+00000000..',0,'',''),(7,4,0,2,0,2,'.',1,'','');
+INSERT INTO MultimediaTable VALUES (4,'?\\Users\\x\\media','stone.jpg','','','');
+INSERT INTO MediaLinkTable VALUES (4,4,14,2,0);
+`

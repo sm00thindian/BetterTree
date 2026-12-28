@@ -8,6 +8,7 @@ import { isLikelyLiving } from '../lib/tree'
 import { decodeHtml } from '../lib/text'
 import { fetchPublishedMedia, openPackFile, publishedIds, sameFamilyTree, unlockPublished } from '../lib/pack'
 import { applyMediaRules, choiceOf, withChoices, type MediaChoice } from '../lib/mediakind'
+import { reparseDates } from '../lib/rmdate'
 
 type Theme = 'dark' | 'light'
 
@@ -135,7 +136,8 @@ export function TreeProvider({ children }: { children: ReactNode }) {
     t.id = meta.id
     openedRef.current = meta.id
     setSharedGone(false)
-    // Categories are worked out again on every open, so a tree or pack saved before a rule existed gets it too
+    // Dates and categories are worked out again on every open, so a tree or pack saved before a rule existed gets it too
+    reparseDates(t)
     applyMediaRules(t)
     urlCache.clear()
     openableUrls.clear()

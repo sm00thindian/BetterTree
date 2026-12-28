@@ -54,11 +54,16 @@ export interface Person {
   burialEventId?: number
 }
 
+/** How a child is tied to a parent when it is not by birth, from RootsMagic's parents list */
+export type ParentTie = 'adopted' | 'step' | 'foster' | 'related' | 'guardian' | 'sealed'
+
 export interface Family {
   id: number
   fatherId?: number
   motherId?: number
   childIds: number[]
+  /** By child id: the tie to each parent, for a child who is not theirs by birth. A child not listed is theirs by birth. */
+  ties?: Record<number, { father?: ParentTie; mother?: ParentTie }>
   eventIds: number[]
   citationIds: number[]
 }
@@ -70,6 +75,7 @@ export interface TreeEvent {
   ownerId: number
   date: GDate
   placeId?: number
+  /** The place detail: a cemetery, church or address within the place */
   site?: string
   details: string
   note: string
@@ -153,6 +159,8 @@ export interface TreeData {
   id?: string
   importedAt: string
   sourceName: string
+  /** Which version of the date rules (`DATE_RULES` in rmdate.ts) the stored dates were read with */
+  dateRules?: number
   rootPersonId?: number
   people: Record<number, Person>
   families: Record<number, Family>

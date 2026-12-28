@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import initSqlJs from 'sql.js'
 import { importRootsMagic } from '../rmimport'
-import { SCHEMA } from './schema'
+import { HOUSEHOLD, SCHEMA } from './schema'
 
 describe('importRootsMagic', async () => {
   const SQL = await initSqlJs()
   const db = new SQL.Database()
   db.exec(SCHEMA)
+  db.exec(HOUSEHOLD)
   const t = importRootsMagic(db, 'test.rmbackup', (p, f) => `${p}|${f}`)
 
   it('builds people with primary and alternate names', () => {
@@ -16,13 +17,27 @@ describe('importRootsMagic', async () => {
     expect(t.rootPersonId).toBe(3)
   })
   it('links families and vital events', () => {
-    expect(t.families[1]).toMatchObject({ fatherId: 1, motherId: 2, childIds: [3] })
-    expect(t.people[3].parentFamilyIds).toEqual([1])
+    expect(t.families[1]).toMatchObject({ fatherId: 1, motherId: 2, childIds: [3, 5] })
+    expect(t.people[3].parentFamilyIds).toEqual([1, 2])
     expect(t.events[t.people[1].birthEventId!].date.display).toBe('14 Feb 1880')
     expect(t.events[t.people[1].deathEventId!].date.modifier).toBe('about')
-    expect(t.events[3].site).toBe('St. Mary Cemetery')
+    expect(t.events[3]).toMatchObject({ site: 'St. Mary Cemetery', placeId: 1 })
     expect(t.families[1].eventIds).toEqual([4])
     expect(t.events[4].date).toMatchObject({ year: 1905, month: 5, lang: 'fr' })
+  })
+  it('reads a place detail as the site, and files it under its place', () => {
+    // A burial with only the cemetery filled in is still at the cemetery's town
+    expect(t.events[7]).toMatchObject({ site: 'St. Mary Cemetery', placeId: 1 })
+    expect(t.media[4].links).toEqual([{ type: 'place', placeId: 1 }])
+  })
+  it('names a temple without its code, and never as a place of its own', () => {
+    expect(t.events[6].site).toBe('Ottawa Ontario')
+    expect(t.events[6].placeId).toBeUndefined()
+    expect(t.places[3]).toBeUndefined()
+  })
+  it('keeps how a child is tied to parents who are not theirs by birth', () => {
+    expect(t.families[1].ties).toEqual({ 5: { father: 'adopted', mother: 'adopted' } })
+    expect(t.families[2].ties).toEqual({ 3: { father: 'step', mother: undefined } })
   })
   it('cleans place names and infers countries', () => {
     expect(t.places[1]).toMatchObject({ name: 'Ottawa, Carleton, Ontario, Canada', country: 'Canada' })
