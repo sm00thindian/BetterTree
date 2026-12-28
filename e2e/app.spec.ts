@@ -858,10 +858,31 @@ test('a backup added again takes over what was set up, and the smaller details o
   // The tree list says which RootsMagic wrote the file, and has nothing to say about a tree read just now
   await page.goto('/#/trees')
   await expect(page.getByText(/from RootsMagic 12/)).toHaveCount(1)
-  await expect(page.getByText(/Add the backup again to see the rest/)).toHaveCount(0)
+  await expect(page.getByText(/Added before BetterTree read as much/)).toHaveCount(0)
+
+  // A tree stored before the importer read as much says so, and its notice leads to where a backup is added
+  await page.evaluate(
+    () =>
+      new Promise<void>((done, fail) => {
+        const open = indexedDB.open('bettertree-trees')
+        open.onerror = () => fail(open.error)
+        open.onsuccess = () => {
+          const store = open.result.transaction('trees', 'readwrite').objectStore('trees')
+          const read = store.get('index')
+          read.onsuccess = () => {
+            const put = store.put((read.result as { importRules?: number }[]).map((meta) => ({ ...meta, importRules: undefined })), 'index')
+            put.onsuccess = () => done()
+            put.onerror = () => fail(put.error)
+          }
+        }
+      }),
+  )
+  await page.reload()
+  await expect(page.getByText(/Added before BetterTree read as much/)).toBeVisible()
+  await page.getByRole('link', { name: 'Add the backup again' }).click()
+  await expect(page).toHaveURL(/#\/import$/)
 
   // The same backup, added again: a second copy, which has the home person chosen on the first
-  await page.goto('/#/import')
   await page.locator('label input[type=file]').setInputFiles(file)
   await page.waitForURL(/#\/$/)
   await page.goto('/#/trees')

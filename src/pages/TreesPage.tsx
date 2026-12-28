@@ -9,7 +9,7 @@ import { PrivateNotKnown } from '../components/PrivateNotKnown'
 import { formatBytes, plural } from '../lib/text'
 import { newTreeId, ownBackup, type TreeMeta } from '../lib/storage'
 import { IMPORT_RULES } from '../lib/rmimport'
-import { Badge, Button, Card, PageHeader, Select, cx } from '../components/ui'
+import { Badge, Button, ButtonLink, Card, PageHeader, Select, cx } from '../components/ui'
 
 export function TreesPage() {
   const { trees, activeId, switchTree, removeTree, rename } = useTree()
@@ -63,9 +63,14 @@ export function TreesPage() {
                   {t.rootsMagic ? ` · from RootsMagic ${t.rootsMagic}` : ''}
                 </div>
                 {ownBackup(t) && (t.importRules ?? 0) < IMPORT_RULES && (
-                  <p className="mt-1 text-xs text-muted">
-                    Added before BetterTree read as much from a backup as it does now. Add the backup again to see the rest: the home person and what you reviewed here come along, and this copy can then be removed.
-                  </p>
+                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted">
+                    <p className="min-w-[240px] flex-1">
+                      Added before BetterTree read as much from a backup as it does now. To see the rest, add the backup again. It is listed as a second copy, which takes over your home person and what you reviewed here; places already found for the map stay found. Then remove this one.
+                    </p>
+                    <ButtonLink to="/import">
+                      <Plus size={15} /> Add the backup again
+                    </ButtonLink>
+                  </div>
                 )}
               </div>
               <div className="flex flex-wrap gap-2">
