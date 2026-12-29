@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { hierarchy, tree as d3tree, type HierarchyPointNode } from 'd3-hierarchy'
 import { select } from 'd3-selection'
@@ -8,9 +8,10 @@ import { Home, Locate, Maximize2, Minus, Plus, UserRound, X } from 'lucide-react
 import { useLoadedTree, useMediaUrl } from '../state/TreeContext'
 import type { Person, TreeData } from '../lib/model'
 import { birthDate, birthYear, fatherOf, lifespanLabel, lineChildrenOf, motherOf, relationship, siblingsOf, spousesOf } from '../lib/tree'
-import { personCountry } from '../lib/stats'
+import { personCountry, placedCountry, type PlacedCountry } from '../lib/stats'
+import { hatch } from '../components/HeritageBar'
 import { ellipsize, wrapLabel } from '../lib/text'
-import { Avatar, Button, PageHeader, PersonChip, SERIES, Segmented, cx, primaryImageKey, sexColor, Select } from '../components/ui'
+import { Avatar, Button, PageHeader, PersonChip, SERIES, Segmented, primaryImageKey, sexColor, Select } from '../components/ui'
 
 type Mode = 'hourglass' | 'fan'
 
@@ -100,6 +101,18 @@ export function TreePage() {
   const [colorBy, setColorBy] = useState<'country' | 'century' | 'sex'>('country')
   const focus = tree.people[focusId]
   const setFocus = (pid: number) => navigate(`/tree/${pid}`)
+  const sheet = (note?: string) =>
+    selectedId !== undefined &&
+    tree.people[selectedId] && (
+      <SelectionSheet
+        person={tree.people[selectedId]}
+        note={note}
+        isFocus={selectedId === focusId}
+        onCenter={() => setFocus(selectedId)}
+        onOpen={() => navigate(`/person/${selectedId}`)}
+        onClose={() => select(undefined)}
+      />
+    )
 
   return (
     <>
@@ -153,18 +166,12 @@ export function TreePage() {
           )}
         </div>
         {mode === 'hourglass' ? (
-          <Hourglass focusId={focusId} up={up} down={down} selectedId={selectedId} onSelect={select} />
+          <>
+            <Hourglass focusId={focusId} up={up} down={down} selectedId={selectedId} onSelect={select} />
+            {sheet()}
+          </>
         ) : (
-          <FanChart focusId={focusId} gens={fanGens} colorBy={colorBy} selectedId={selectedId} onSelect={select} />
-        )}
-        {selectedId !== undefined && tree.people[selectedId] && (
-          <SelectionSheet
-            person={tree.people[selectedId]}
-            isFocus={selectedId === focusId}
-            onCenter={() => setFocus(selectedId)}
-            onOpen={() => navigate(`/person/${selectedId}`)}
-            onClose={() => select(undefined)}
-          />
+          <FanChart focusId={focusId} gens={fanGens} colorBy={colorBy} selectedId={selectedId} sheet={sheet} onSelect={select} />
         )}
       </div>
     </>
@@ -173,8 +180,20 @@ export function TreePage() {
 
 const isNarrow = () => typeof matchMedia === 'function' && matchMedia('(max-width: 639px)').matches
 
+/**
+ * Why a person whose own facts name no country is drawn in one, for the chart and the selection sheet. A
+ * hidden living child is not named, and neither is where or when they were born.
+ */
+function fromChildNote(t: TreeData, placed: PlacedCountry | undefined, displayName: (p: Person) => string, isHidden: (p: Person) => boolean): string | undefined {
+  const from = placed?.fromChild
+  if (!from) return undefined
+  const born = [t.places[from.placeId]?.name, from.year].filter(Boolean).join(', ')
+  const how = isHidden(from.child) ? 'a child was born' : `their child ${displayName(from.child)} was born (${born})`
+  return `Their own facts name no country. Drawn as ${placed.country}, where ${how}.`
+}
+
 /** What you can do with the selected person. A bottom sheet on phones, a floating bar on larger screens. */
-function SelectionSheet({ person, isFocus, onCenter, onOpen, onClose }: { person: Person; isFocus: boolean; onCenter: () => void; onOpen: () => void; onClose: () => void }) {
+function SelectionSheet({ person, note, isFocus, onCenter, onOpen, onClose }: { person: Person; note?: string; isFocus: boolean; onCenter: () => void; onOpen: () => void; onClose: () => void }) {
   const { tree, homeId, displayName, isHidden } = useLoadedTree()
   const hidden = isHidden(person)
   const rel = homeId && !hidden ? relationship(tree, homeId, person.id) : undefined
@@ -183,8 +202,24 @@ function SelectionSheet({ person, isFocus, onCenter, onOpen, onClose }: { person
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
+  // The zoom buttons stand clear of the sheet on a phone, and how tall it is depends on the note
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    const card = el?.parentElement
+    if (!el || !card) return
+    const measure = () => card.style.setProperty('--sheet-h', `${el.offsetHeight}px`)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => {
+      observer.disconnect()
+      card.style.removeProperty('--sheet-h')
+    }
+  }, [])
   return (
     <div
+      ref={ref}
       role="group"
       aria-label={`Selected: ${displayName(person)}`}
       className="fixed inset-x-3 bottom-3 z-30 rounded-2xl border border-line bg-surface p-3 shadow-2xl sm:absolute sm:inset-x-auto sm:left-1/2 sm:z-20 sm:w-[26rem] sm:-translate-x-1/2"
@@ -199,6 +234,7 @@ function SelectionSheet({ person, isFocus, onCenter, onOpen, onClose }: { person
           <X size={16} />
         </button>
       </div>
+      {note && <p className="mt-2 text-xs text-muted">{note}</p>}
       <div className="mt-3 flex gap-2">
         {!isFocus && (
           <Button onClick={onCenter} grow>
@@ -324,9 +360,10 @@ function moveFocus(e: React.KeyboardEvent<SVGSVGElement>, panBy: (dx: number, dy
   if (dx || dy) panBy(dx, dy)
 }
 
-function ZoomControls({ onIn, onOut, onCenter, onFit, lifted }: { onIn: () => void; onOut: () => void; onCenter: () => void; onFit: () => void; lifted?: boolean }) {
+/** On a phone the selection sheet lies over the foot of the chart, so the buttons move up by its height (`--sheet-h`) */
+function ZoomControls({ onIn, onOut, onCenter, onFit }: { onIn: () => void; onOut: () => void; onCenter: () => void; onFit: () => void }) {
   return (
-    <div className={cx('absolute right-4 z-10 flex flex-col overflow-hidden rounded-xl border border-line bg-surface/90 backdrop-blur', lifted ? 'bottom-36 sm:bottom-4' : 'bottom-4')}>
+    <div className="absolute right-4 z-10 flex flex-col overflow-hidden rounded-xl border border-line bg-surface/90 backdrop-blur bottom-[calc(var(--sheet-h,0px)+1rem)] sm:bottom-4">
       {[
         { icon: Plus, fn: onIn, label: 'Zoom in' },
         { icon: Minus, fn: onOut, label: 'Zoom out' },
@@ -404,7 +441,7 @@ function Hourglass({ focusId, up, down, selectedId, onSelect }: { focusId: numbe
           ))}
         </g>
       </svg>
-      <ZoomControls onIn={() => zoomBy(1.25)} onOut={() => zoomBy(0.8)} onCenter={() => center()} onFit={() => center(true)} lifted={selectedId !== undefined} />
+      <ZoomControls onIn={() => zoomBy(1.25)} onOut={() => zoomBy(0.8)} onCenter={() => center()} onFit={() => center(true)} />
       <FocusPanel focusId={focusId} />
     </>
   )
@@ -487,14 +524,15 @@ function FocusPanel({ focusId }: { focusId: number }) {
 
 const RAMP = ['#cce3fd', '#9dc8f7', '#6aabf1', '#338ced', '#2370cd', '#1757ac', '#0e3d7e']
 
-function FanChart({ focusId, gens, colorBy, selectedId, onSelect }: { focusId: number; gens: number; colorBy: 'country' | 'century' | 'sex'; selectedId?: number; onSelect: (id?: number) => void }) {
+function FanChart({ focusId, gens, colorBy, selectedId, sheet, onSelect }: { focusId: number; gens: number; colorBy: 'country' | 'century' | 'sex'; selectedId?: number; sheet: (note?: string) => React.ReactNode; onSelect: (id?: number) => void }) {
   const { tree, displayName, isHidden, countryOf } = useLoadedTree()
+  const hatchId = `hatch${useId().replace(/\W/g, '')}`
 
   // Stable country → color assignment by frequency across the whole tree
   const countryColor = useMemo(() => {
     const counts = new Map<string, number>()
     for (const p of Object.values(tree.people)) {
-      const c = personCountry(tree, p, (id) => countryOf(id))
+      const c = personCountry(tree, p, countryOf)
       if (c) counts.set(c, (counts.get(c) ?? 0) + 1)
     }
     const order = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([c]) => c)
@@ -516,6 +554,15 @@ function FanChart({ focusId, gens, colorBy, selectedId, onSelect }: { focusId: n
     walk(focusId, 0, 0)
     return out
   }, [tree, focusId, gens])
+  // The country of each person in the rings: their own, or hatched, the one a child's birth puts them in.
+  // The person in the middle is not drawn by country.
+  const placed = useMemo(() => new Map(segments.filter((s) => s.gen > 0).map((s) => [s.id, placedCountry(tree, tree.people[s.id], countryOf)])), [tree, segments, countryOf])
+  // One hatch pattern for each colour drawn that way
+  const hatched = useMemo(() => {
+    const colors = new Set<string>()
+    for (const c of placed.values()) if (c?.fromChild && countryColor.map.has(c.country)) colors.add(countryColor.map.get(c.country)!)
+    return [...colors]
+  }, [placed, countryColor])
 
   const inner = 70
   const ringW = (g: number) => (g <= 4 ? 78 : g <= 6 ? 64 : 46)
@@ -530,6 +577,9 @@ function FanChart({ focusId, gens, colorBy, selectedId, onSelect }: { focusId: n
   // When the fan can't fit at a readable size, start on the center person with the inner rings above
   const { svgRef, transform, center, zoomBy, panBy } = useZoom([focusId, gens], { x0: -R, x1: R, y0: -R + R / 3, y1: R / 2 + R / 3 }, [0, R / 3 - 90])
 
+  // Only someone in the rings is in `placed`, so nobody else is given a reason
+  const whyStriped = (pid?: number) =>
+    pid !== undefined && colorBy === 'country' && !isHidden(tree.people[pid]) ? fromChildNote(tree, placed.get(pid), displayName, isHidden) : undefined
   const fillFor = (p: Person) => {
     if (colorBy === 'sex') return sexColor(p)
     if (colorBy === 'century') {
@@ -538,8 +588,10 @@ function FanChart({ focusId, gens, colorBy, selectedId, onSelect }: { focusId: n
       const i = Math.max(0, Math.min(RAMP.length - 1, Math.floor((2000 - y) / 50)))
       return RAMP[RAMP.length - 1 - i]
     }
-    const c = personCountry(tree, p, (id) => countryOf(id))
-    return (c && countryColor.map.get(c)) || 'var(--surface-3)'
+    const c = placed.get(p.id)
+    const color = c && countryColor.map.get(c.country)
+    if (!color) return 'var(--surface-3)'
+    return c.fromChild ? `url(#${hatchId}-${hatched.indexOf(color)})` : color
   }
   const centuryLegend = [
     { name: '1950+', color: RAMP[6] },
@@ -564,6 +616,17 @@ function FanChart({ focusId, gens, colorBy, selectedId, onSelect }: { focusId: n
   return (
     <>
       <svg ref={svgRef} role="group" aria-label={`Fan chart. ${CHART_HELP}`} onKeyDown={(e) => moveFocus(e, panBy)} className="h-full w-full cursor-grab touch-none active:cursor-grabbing" onClick={(e) => e.target === e.currentTarget && onSelect(undefined)}>
+        {colorBy === 'country' && (
+          <defs>
+            {hatched.map((color, i) => (
+              <pattern key={color} id={`${hatchId}-${i}`} patternUnits="userSpaceOnUse" width={8} height={8} patternTransform="rotate(45)">
+                <rect width={8} height={8} fill="var(--surface)" />
+                <rect width={8} height={8} fill={color} opacity={0.4} />
+                <rect width={4} height={8} fill={color} />
+              </pattern>
+            ))}
+          </defs>
+        )}
         <g transform={`${transform.toString()} translate(0, ${radius(gens + 1) / 3})`}>
           {segments
             .filter((s) => s.gen > 0)
@@ -586,6 +649,7 @@ function FanChart({ focusId, gens, colorBy, selectedId, onSelect }: { focusId: n
               const width = (t: string) => (nameWidth(t) * fontSize) / 13
               const label = isHidden(p) ? 'Living' : width(name) <= room ? name : p.surname && width(p.surname) <= room ? p.surname : ellipsize(name, room, width)
               const fill = fillFor(p)
+              const why = whyStriped(p.id)
               return (
                 <g
                   key={`${s.gen}-${s.idx}`}
@@ -593,7 +657,7 @@ function FanChart({ focusId, gens, colorBy, selectedId, onSelect }: { focusId: n
                   role="button"
                   tabIndex={-1}
                   aria-pressed={p.id === selectedId}
-                  aria-label={`${name}${isHidden(p) ? '' : `, ${lifespanLabel(tree, p)}`}, generation ${s.gen}`}
+                  aria-label={`${name}${isHidden(p) ? '' : `, ${lifespanLabel(tree, p)}`}, generation ${s.gen}${why ? `. ${why}` : ''}`}
                   onClick={() => onSelect(p.id)}
                   onKeyDown={(e) => {
                     if (e.key !== 'Enter' && e.key !== ' ') return
@@ -601,6 +665,7 @@ function FanChart({ focusId, gens, colorBy, selectedId, onSelect }: { focusId: n
                     onSelect(p.id)
                   }}
                 >
+                  {why && <title>{why}</title>}
                   <path d={d} fill={fill} stroke={p.id === selectedId ? 'var(--text)' : 'var(--surface)'} strokeWidth={p.id === selectedId ? 3 : 2} className="transition-opacity hover:opacity-80" />
                   {room >= 22 && label !== '…' && (
                     <g transform={`rotate(${(mid * 180) / Math.PI - 90}) translate(${rm},0) rotate(${radial ? (deg < 0 ? 180 : 0) : 90})`}>
@@ -653,8 +718,15 @@ function FanChart({ focusId, gens, colorBy, selectedId, onSelect }: { focusId: n
             Unknown
           </span>
         </div>
+        {colorBy === 'country' && hatched.length > 0 && (
+          <div className="mt-2 flex items-center gap-1.5 text-muted">
+            <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: hatch('var(--muted)') }} />
+            Striped: no country from their own facts, so drawn where a child was born
+          </div>
+        )}
       </div>
-      <ZoomControls onIn={() => zoomBy(1.25)} onOut={() => zoomBy(0.8)} onCenter={() => center()} onFit={() => center(true)} lifted={selectedId !== undefined} />
+      <ZoomControls onIn={() => zoomBy(1.25)} onOut={() => zoomBy(0.8)} onCenter={() => center()} onFit={() => center(true)} />
+      {sheet(whyStriped(selectedId))}
     </>
   )
 }

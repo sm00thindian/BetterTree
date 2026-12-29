@@ -1,6 +1,7 @@
-import type { Person, TreeData } from './model'
+import type { Person, TreeData, TreeEvent } from './model'
 import { occupationTitle, parseDetailPairs } from './text'
 import { lineShares } from './heritage'
+import { eventsOf } from './census'
 import {
   ageAtDeath,
   ancestorsOf,
@@ -8,6 +9,7 @@ import {
   birthOf,
   birthChildrenOf,
   birthYear,
+  datedAfterDeath,
   deathOf,
   lineParents,
   spousesOf,
@@ -165,6 +167,41 @@ export function personCountry(t: TreeData, p: Person, countryOf: (placeId: numbe
     .filter((e) => e.placeId && countryOf(e.placeId))
     .sort((a, b) => (a.date.sort ?? 9999) - (b.date.sort ?? 9999))
   return evs[0]?.placeId ? countryOf(evs[0].placeId) : undefined
+}
+
+/** A person's country for a chart: their own, or the one a child's birth puts them in */
+export interface PlacedCountry {
+  country: string
+  /** Set when the country is not from a fact of the person's own: the child whose birth it is taken from */
+  fromChild?: { child: Person; placeId: number; year?: number }
+}
+
+/**
+ * The country a chart draws a person in. Their own comes first (`personCountry`), then the earliest placed
+ * fact of a couple they were part of or census or residence shared with them: a marriage in Lucca is a fact
+ * about both of them. A person none of those gives a country takes that of the earliest birth of a child of
+ * theirs by birth: that birth shows where the mother was, and very likely the father. It is where they were
+ * and not where they were from, so it is marked (`fromChild`) for the chart to draw apart, and nothing is
+ * counted from it. One step only: never from a grandchild, nor from a child whose own country is taken this way.
+ */
+export function placedCountry(t: TreeData, p: Person, countryOf: (placeId: number) => string | undefined): PlacedCountry | undefined {
+  const own = personCountry(t, p, countryOf)
+  if (own) return { country: own }
+  const earliest = (facts: TreeEvent[]) =>
+    facts
+      .flatMap((fact) => {
+        const country = fact.placeId ? countryOf(fact.placeId) : undefined
+        return country ? [{ fact, country }] : []
+      })
+      .sort((a, b) => (a.fact.date.sort ?? Infinity) - (b.fact.date.sort ?? Infinity))[0]
+  // Their own facts gave nothing, so of these only a couple's facts and a shared household's can. A sealing
+  // or another fact dated after death says nothing of where they were.
+  const theirs = earliest(eventsOf(t, p).filter((e) => !datedAfterDeath(e.type)))
+  if (theirs) return { country: theirs.country }
+  const children = birthChildrenOf(t, p.id)
+  const birth = earliest(children.flatMap((child) => birthOf(t, child) ?? []))
+  const child = birth && children.find((c) => c.birthEventId === birth.fact.id)
+  return child && { country: birth.country, fromChild: { child, placeId: birth.fact.placeId!, year: birth.fact.date.year } }
 }
 
 /**
