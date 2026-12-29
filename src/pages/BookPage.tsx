@@ -3,9 +3,9 @@ import { useMemo, useState } from 'react'
 import { useParams } from 'react-router'
 import { Printer } from 'lucide-react'
 import { useLoadedTree, useMediaUrl } from '../state/TreeContext'
-import type { Person, TreeData, TreeEvent } from '../lib/model'
-import { occupationTitle } from '../lib/text'
-import { birthDate, childrenOf, deathDate, factOrder, fatherOf, isLikelyLiving, lifespanLabel, motherOf, spousesOf } from '../lib/tree'
+import type { Person, TreeData } from '../lib/model'
+import { narrative } from '../lib/narrative'
+import { birthDate, childrenOf, fatherOf, isLikelyLiving, lifespanLabel, motherOf } from '../lib/tree'
 import { hasPrivate, withoutPrivate } from '../lib/privacy'
 import { PrivateNotKnown } from '../components/PrivateNotKnown'
 import { Button, PageHeader, Segmented, primaryImageKey, Select } from '../components/ui'
@@ -31,55 +31,6 @@ function ahnentafel(t: TreeData, rootId: number, gens: number) {
   }
   walk(rootId, 1, 0)
   return out.sort((a, b) => a.n - b.n)
-}
-
-function placeOf(t: TreeData, e?: TreeEvent) {
-  return e?.placeId ? t.places[e.placeId]?.name : undefined
-}
-
-/** Plain-language summary built from the person's recorded events. */
-function narrative(t: TreeData, p: Person, name: (p?: Person) => string): string[] {
-  const first = p.given.split(/\s+/)[0] || name(p)
-  const out: string[] = []
-  const pron = p.sex === 'F' ? 'She' : p.sex === 'M' ? 'He' : 'They'
-  const evs = p.eventIds.map((id) => t.events[id]).sort((a, b) => (factOrder(a) ?? 9999) - (factOrder(b) ?? 9999))
-  const when = (e: TreeEvent) => (e.date.display ? (e.date.day ? ` on ${e.date.display}` : ` in ${e.date.display}`) : '')
-  const where = (e: TreeEvent) => (placeOf(t, e) ? ` in ${placeOf(t, e)}` : '')
-  const f = fatherOf(t, p.id)
-  const m = motherOf(t, p.id)
-  const b = evs.find((e) => e.type === 'Birth')
-  if (b) out.push(`${name(p)} was born${when(b)}${where(b)}${f || m ? `, the ${p.sex === 'F' ? 'daughter' : p.sex === 'M' ? 'son' : 'child'} of ${[f, m].filter(Boolean).map((x) => name(x)).join(' and ')}` : ''}.`)
-  for (const e of evs) {
-    if (e.type === 'Birth' || e.type === 'Death' || e.type === 'Burial') continue
-    const verb: Record<string, string> = {
-      Residence: 'lived',
-      Baptism: 'was baptized',
-      Christen: 'was christened',
-      Military: 'served in the military',
-      Occupation: 'worked',
-      Arrival: 'arrived',
-      Departure: 'departed',
-      Naturalization: 'was naturalized',
-      Census: 'was recorded in the census',
-      Probate: 'had an estate probated',
-    }
-    if (!verb[e.type] || !(e.date.display || placeOf(t, e))) continue
-    const extra = e.type === 'Occupation' && e.details ? ` as ${occupationTitle(e.details).replace(/…$/, '').toLowerCase()}` : ''
-    out.push(`${first} ${verb[e.type]}${extra}${where(e)}${when(e)}.`)
-  }
-  for (const { spouse, familyId } of spousesOf(t, p.id)) {
-    const mar = t.families[familyId].eventIds.map((id) => t.events[id]).find((e) => e.type === 'Marriage')
-    const kids = t.families[familyId].childIds.map((id) => t.people[id]).filter(Boolean)
-    if (spouse || mar) out.push(`${pron} married ${spouse ? name(spouse) : 'an unknown spouse'}${mar ? when(mar) + where(mar) : ''}${kids.length ? `; they had ${kids.length} recorded child${kids.length > 1 ? 'ren' : ''}` : ''}.`)
-  }
-  const d = evs.find((e) => e.type === 'Death')
-  const bur = evs.find((e) => e.type === 'Burial')
-  const bd = birthDate(t, p)
-  const dd = deathDate(t, p)
-  const age = bd?.sort !== undefined && dd?.sort !== undefined ? Math.floor(dd.sort - bd.sort) : undefined
-  if (d) out.push(`${pron} died${when(d)}${where(d)}${age !== undefined && age >= 0 ? `, aged about ${age}` : ''}.`)
-  if (bur && (placeOf(t, bur) || bur.site)) out.push(`${pron === 'They' ? 'They were' : pron + ' was'} buried${bur.site ? ` at ${bur.site}` : ''}${where(bur)}.`)
-  return out
 }
 
 export function BookPage() {
