@@ -108,7 +108,7 @@ INSERT INTO FamilySearchTable VALUES (1,0,1,'kwcj-rn4'),(2,0,2,'not an id'),(3,4
 `
 
 // On top of the three above: the kind of each alternate name, pictures filed under a name (the married name, and
-// the private one), web links on a person, a place and a place detail, and the RootsMagic that wrote the file.
+// the private one), web links on a person, a source, a place and a place detail, and the RootsMagic that wrote the file.
 export const DETAILS = `
 ALTER TABLE NameTable ADD COLUMN NameType INTEGER DEFAULT 0;
 UPDATE NameTable SET NameType = 5 WHERE NameID = 3;
@@ -120,6 +120,8 @@ INSERT INTO URLTable VALUES
   (3,0,1,0,'Ivan at the archive','https://example.org/people/ivan'),
   (4,5,1,0,'','https://example.org/ottawa'),
   (5,5,2,0,'Cemetery','https://example.org/st-mary'),
-  (6,0,1,0,'Bad','file:///etc/passwd');
+  (6,0,1,0,'Bad','file:///etc/passwd'),
+  (7,3,1,0,'The census online','https://example.org/census-1911'),
+  (8,3,99,0,'No such source','https://example.org/nowhere');
 UPDATE ConfigTable SET DataRec = '<Root><Version>12000</Version><RootPerson>3</RootPerson></Root>' WHERE RecID = 1;
 `

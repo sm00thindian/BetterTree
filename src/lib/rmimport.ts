@@ -338,9 +338,10 @@ export function importRootsMagic(db: Database, sourceName: string, mediaKey: Med
     if (!link) continue
     const owner = num(r.OwnerID)
     const type = num(r.OwnerType)
-    // 0 is a person, 4 a citation and 5 a place. A place detail's link is kept with its place and says which
-    // detail it is for, so a pack can leave it out with a private fact. 14 is the number a detail's pictures use.
+    // 0 is a person, 3 a source, 4 a citation and 5 a place. A place detail's link is kept with its place and says
+    // which detail it is for, so a pack can leave it out with a private fact. 14 is the number a detail's pictures use.
     if (type === 4) citations[owner]?.urls.push(link)
+    else if (type === 3 && sources[owner]) (sources[owner].urls ??= []).push(link)
     else if (type === 0 && people[owner]) (people[owner].urls ??= []).push(link)
     else if (type === 5 || type === 14) {
       const placeId = placeOf(owner)

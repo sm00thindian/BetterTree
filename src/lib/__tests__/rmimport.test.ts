@@ -242,8 +242,10 @@ describe('the smaller things a RootsMagic file says', async () => {
     expect(pub.media[1]).toMatchObject({ personIds: [1], links: [{ type: 'person', personId: 1 }] })
     expect(pub.people[2].mediaIds).not.toContain(1)
   })
-  it('keeps the web links of a person and of a place, a place detail under its place', () => {
+  it('keeps the web links of a person, of a source and of a place, a place detail under its place', () => {
     expect(t.people[1].urls).toEqual([{ name: 'Ivan at the archive', url: 'https://example.org/people/ivan' }])
+    expect(t.sources[1].urls).toEqual([{ name: 'The census online', url: 'https://example.org/census-1911' }])
+    expect(JSON.stringify(t)).not.toContain('nowhere')
     expect(t.places[1].urls).toEqual([
       { name: '', url: 'https://example.org/ottawa' },
       { name: 'Cemetery', url: 'https://example.org/st-mary', site: 'St. Mary Cemetery' },

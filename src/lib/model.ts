@@ -158,6 +158,8 @@ export interface Source {
   author?: string
   publisher?: string
   citationIds: number[]
+  /** Web links kept with the source itself: where it is online, as against one record in it */
+  urls?: WebLink[]
 }
 
 export interface Citation {

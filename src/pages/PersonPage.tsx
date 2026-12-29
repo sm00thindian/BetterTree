@@ -583,16 +583,17 @@ export function PersonPage() {
   )
 }
 
-/** One citation: its source, where in the source, and any online record links. */
+/** One citation: its source, where in the source, and any online record links. One with no link of its own shows where its source is online. */
 function CitationItem({ citation: c }: { citation: Citation }) {
   const { tree } = useLoadedTree()
+  const source = tree.sources[c.sourceId]
   return (
     <li>
-      <div className="font-medium">{tree.sources[c.sourceId]?.name ?? 'Unknown source'}</div>
+      <div className="font-medium">{source?.name ?? 'Unknown source'}</div>
       {c.page && <div className="line-clamp-2 text-xs text-muted">{c.page}</div>}
       {c.text && <CitationText label="What the record says" text={c.text} />}
       {c.comments && <CitationText label="Comments" text={c.comments} />}
-      <WebLinks links={c.urls.slice(0, 2)} unnamed="Record link" />
+      {c.urls.length ? <WebLinks links={c.urls.slice(0, 2)} unnamed="Record link" /> : <WebLinks links={source?.urls?.slice(0, 1) ?? []} unnamed="Source online" />}
     </li>
   )
 }

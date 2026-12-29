@@ -21,8 +21,8 @@ function tree(): TreeData {
   t.events[home].note = 'Kept a shop. {Owed rent.} Moved in spring.'
   t.people[1].note = '{Family story only.}'
   t.people[1].privateNames = ['Ada Crow']
-  t.sources[1] = { id: 1, name: 'Divorce decree', citationIds: [1] }
-  t.sources[2] = { id: 2, name: 'City directory', citationIds: [2] }
+  t.sources[1] = { id: 1, name: 'Divorce decree', citationIds: [1], urls: [{ name: 'The decree', url: 'https://example.org/decree' }] }
+  t.sources[2] = { id: 2, name: 'City directory', citationIds: [2], urls: [{ name: '', url: 'https://example.org/directory' }] }
   t.citations[1] = { id: 1, sourceId: 1, urls: [] }
   t.citations[2] = { id: 2, sourceId: 2, urls: [] }
   t.events[divorce].citationIds = [1, 2]
@@ -83,6 +83,9 @@ describe('private items', () => {
     // Citation 2 still supports the residence; citation 1 and its source supported only the divorce
     expect(Object.keys(pub.citations)).toEqual(['2'])
     expect(Object.keys(pub.sources)).toEqual(['2'])
+    // A source's own web link goes with the source and stays with one still cited
+    expect(JSON.stringify(pub)).not.toContain('example.org/decree')
+    expect(pub.sources[2].urls).toEqual([{ name: '', url: 'https://example.org/directory' }])
     // Pictures 1 and 3 were there only for the divorce; picture 2 stays with Ben, and no longer with Ada
     expect(Object.keys(pub.media)).toEqual(['2', '4'])
     expect(pub.media[2]).toMatchObject({ personIds: [2], links: [{ type: 'person', personId: 2 }] })
