@@ -897,6 +897,51 @@ test('a backup added again takes over what was set up, and the smaller details o
   await expect(page.getByRole('button', { name: 'Set as home' })).toHaveCount(0)
 })
 
+test('the fan chart draws a person with no country of their own where a child was born, striped, and says why', async ({ page }) => {
+  // Ivan was born in Ottawa. His parents are in the file with no facts at all.
+  const SQL = await initSqlJs()
+  const db = new SQL.Database()
+  db.exec(SCHEMA)
+  db.exec(`
+    INSERT INTO PersonTable VALUES (50,0,0,''),(51,1,0,'');
+    INSERT INTO NameTable VALUES (50,50,'Moss','Otto','','','',1),(51,51,'Reyes','Pilar','','','',1);
+    INSERT INTO FamilyTable VALUES (50,50,51);
+    INSERT INTO ChildTable VALUES (50,1,50,0,0,0);
+  `)
+  await page.goto('/')
+  await page.locator('label input[type=file]').setInputFiles({ name: 'moss.rmtree', mimeType: 'application/octet-stream', buffer: Buffer.from(db.export()) })
+  await page.waitForURL(/#\/$/)
+  await page.goto('/#/tree')
+  await page.getByRole('button', { name: 'Fan chart' }).click()
+  await expect(page.getByText(/^Striped: no country from their own facts/)).toBeVisible()
+  // Ivan's block is his own country's colour; his mother's is a stripe pattern of it
+  const ivan = page.getByRole('button', { name: /^Ivan Moss Jr\./ })
+  const pilar = page.getByRole('button', { name: /^Pilar Reyes/ })
+  await expect(ivan.locator('path')).toHaveAttribute('fill', /^var\(--series-/)
+  await expect(pilar.locator('path')).toHaveAttribute('fill', /^url\(#hatch/)
+  await expect(pilar).toHaveAttribute('aria-label', /Drawn as Canada, where their child Ivan Moss Jr\. was born \(Ottawa.*1880\)/)
+  await pilar.click()
+  const sheet = page.getByRole('group', { name: 'Selected: Pilar Reyes' })
+  await expect(sheet).toContainText('Their own facts name no country. Drawn as Canada, where their child Ivan Moss Jr. was born')
+  // The sheet is taller with the note, and the zoom buttons stay clear of it, on a phone too
+  const sheetBox = (await sheet.boundingBox())!
+  const fitBox = (await page.getByRole('button', { name: 'Fit whole tree' }).boundingBox())!
+  expect(fitBox.y + fitBox.height <= sheetBox.y || fitBox.x >= sheetBox.x + sheetBox.width).toBe(true)
+  // By century or sex nothing is striped, and the sheet has nothing to explain
+  await page.getByRole('combobox').selectOption('century')
+  await expect(pilar.locator('path')).not.toHaveAttribute('fill', /^url/)
+  await expect(page.getByText(/^Striped:/)).toHaveCount(0)
+  await expect(sheet).not.toContainText('Drawn as')
+  // In the middle of the chart she is not drawn by country, so nothing is striped and nothing says she is
+  await page.getByRole('combobox').selectOption('country')
+  await sheet.getByRole('button', { name: 'Center here' }).click()
+  await expect(page.getByText('Centered on Pilar Reyes')).toBeVisible()
+  await page.getByRole('button', { name: 'Pilar Reyes, center of the chart' }).click()
+  await expect(sheet).toBeVisible()
+  await expect(sheet).not.toContainText('Drawn as')
+  await expect(page.getByText(/^Striped:/)).toHaveCount(0)
+})
+
 test('a shared tree that was updated says so, and its passcode brings the current one', async ({ page, browser }) => {
   test.slow()
   await importBackupWithPhoto(page)

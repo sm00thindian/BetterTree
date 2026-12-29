@@ -76,7 +76,7 @@ function singleYear(text?: string): number | undefined {
  * A person's own facts, those of the couples they were part of, and any census or residence shared with them:
  * RootsMagic records a household's census once, on one person, and shares it with the others who were there.
  */
-function eventsOf(t: TreeData, p: Person): TreeEvent[] {
+export function eventsOf(t: TreeData, p: Person): TreeEvent[] {
   const ids = [...p.eventIds, ...p.spouseFamilyIds.flatMap((f) => t.families[f]?.eventIds ?? [])]
   return [...ids.flatMap((id) => (t.events[id] ? [t.events[id]] : [])), ...householdFacts(t, p)]
 }

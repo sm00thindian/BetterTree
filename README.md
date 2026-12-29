@@ -11,7 +11,7 @@ You can keep **several trees** on one device and switch between them. To share a
 | Area | What you get |
 | --- | --- |
 | **Overview** | Key numbers, births by decade, top surnames, documented heritage, “on this day” anniversaries, and tree health |
-| **Family tree** | A pan/zoom hourglass (ancestors left, descendants right, with spouses and siblings) and a fan chart colored by country, birth century or sex |
+| **Family tree** | A pan/zoom hourglass (ancestors left, descendants right, with spouses and siblings) and a fan chart colored by country, birth century or sex. An ancestor whose own facts name no country is drawn striped, in the country where a child of theirs was born |
 | **People** | Search, filter (surname, century, direct ancestors, has issues, possibly living), relationship to the home person, completeness, CSV export |
 | **Person profile** | Life-story timeline that combines personal events, family events, the facts other people shared with them (a household’s census, a wedding they witnessed) and historical context; a map of the life; family; sources and record links; the web links kept with the person in RootsMagic; surname origin; research links |
 | **Map** | Places sized by activity, parent-to-child migration arcs, and the family’s “center of gravity” drifting over time, with a time-lapse slider |

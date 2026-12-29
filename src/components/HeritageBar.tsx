@@ -9,7 +9,8 @@ export interface HeritageRow {
   unknown?: boolean
 }
 
-const hatch = (color: string) => `repeating-linear-gradient(135deg, ${color} 0 3px, color-mix(in srgb, ${color} 35%, var(--surface)) 3px 6px)`
+/** A CSS fill for something assumed and not recorded: stripes of the colour and a paler one */
+export const hatch = (color: string) => `repeating-linear-gradient(135deg, ${color} 0 3px, color-mix(in srgb, ${color} 35%, var(--surface)) 3px 6px)`
 
 /**
  * 100% stacked bar with a legend and direct percentages. Categories past the
