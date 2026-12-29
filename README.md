@@ -23,7 +23,7 @@ You can keep **several trees** on one device and switch between them. To share a
 | **Facts** | Every fact in the tree as a list, for one fact type (Census, Baptism, a custom type…) or all of them, exported as a CSV file with one row per fact. |
 | **Family book** | A printable book of ancestors (cover, pedigree, a narrative page per person, sources) that you can save as a PDF. Living people are left out by default |
 | **Local history** | On a person’s page, notable events and institutions founded in the towns where they lived, during their lifetime, from Wikidata |
-| **Sources** | Sources ranked by how many people they support |
+| **Sources** | Sources ranked by how many people they support, each with the web links kept on it and on its records |
 
 Midnight (dark) and Daylight (light) themes are included. **Hide living people** masks names and photos of possibly living people for screen sharing.
 
@@ -134,7 +134,7 @@ React 19, TypeScript, Vite, Tailwind CSS v4, sql.js (SQLite in WebAssembly), ffl
 
 ## Thanks
 
-BetterTree reads the RootsMagic database, whose layout RootsMagic does not publish. What is known about it was worked out and written down by volunteers at [SQLite Tools for RootsMagic](https://sqlitetoolsforrootsmagic.com/): the data dictionary, the date decoder, and R. Steven Turley’s layout of the sort date. BetterTree uses none of their code, and owes them much of what it understands.
+BetterTree reads the RootsMagic database, whose layout RootsMagic does not publish. What is known about it was worked out and written down by volunteers at [SQLite Tools for RootsMagic](https://sqlitetoolsforrootsmagic.com/): the data dictionary, the date decoder, and R. Steven Turley’s layout of the sort date. BetterTree uses none of their code, and owes them much of what it understands. Richard Otter’s [RootsMagic Database Design](https://github.com/RichardOtter/RootsMagic_Database_Design) notes describe the same database table by table, and are where reading a source’s web links came from.
 
 ## Contributing
 

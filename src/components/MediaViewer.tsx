@@ -36,6 +36,9 @@ export function describeMedia(t: TreeData, m: Media, name: (id: number) => strin
   const supports: string[] = []
   const places = new Set<string>()
   const urls: { name: string; url: string }[] = []
+  // Where the source itself is online: shown after the links of the record the picture is of
+  const sourceUrls: { name: string; url: string }[] = []
+  const online = (sourceId: number) => sourceUrls.push(...(t.sources[sourceId]?.urls ?? []).map((u) => ({ ...u, name: u.name || 'Source online' })))
   let source: string | undefined
   let page: string | undefined
   let text: string | undefined
@@ -64,10 +67,12 @@ export function describeMedia(t: TreeData, m: Media, name: (id: number) => strin
       page ??= c.page
       text ??= c.text
       urls.push(...c.urls)
+      online(c.sourceId)
       for (const e of Object.values(t.events)) if (e.citationIds.includes(c.id)) supports.push(evText(e.id)!)
       for (const p of Object.values(t.people)) if (p.citationIds.includes(c.id)) supports.push(`Facts about ${name(p.id)}`)
     } else if (l.type === 'source') {
       source ??= t.sources[l.sourceId]?.name
+      online(l.sourceId)
     } else if (l.type === 'place') {
       if (t.places[l.placeId]) places.add(t.places[l.placeId].name)
     }
@@ -83,7 +88,9 @@ export function describeMedia(t: TreeData, m: Media, name: (id: number) => strin
   else if (direct.length) headline = `${m.gravestone ? 'Gravestone of' : 'Photo of'} ${names}`
   else if (supports.length) headline = `Picture for ${supports[0]}`
   else headline = 'Not attached to anyone in the tree'
-  return { headline, source, page, text, supports: [...new Set(supports)].slice(0, 12), places: [...places], urls: urls.slice(0, 3), year }
+  // One address is listed once: the same link is often kept on several records of a source
+  const links = [...urls, ...sourceUrls].filter((u, i, all) => all.findIndex((o) => o.url === u.url) === i)
+  return { headline, source, page, text, supports: [...new Set(supports)].slice(0, 12), places: [...places], urls: links.slice(0, 3), year }
 }
 
 /** Human-friendly title: caption, else a cleaned file name, else the headline. */

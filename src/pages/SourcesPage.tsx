@@ -45,7 +45,7 @@ export function SourcesPage() {
   )
   const sourced = Object.values(tree.people).filter((p) => personHasSources(tree, p)).length
   const total = Object.keys(tree.people).length
-  const linkCount = Object.values(tree.citations).reduce((a, c) => a + c.urls.length, 0)
+  const linkCount = Object.values(tree.citations).reduce((a, c) => a + c.urls.length, 0) + Object.values(tree.sources).reduce((a, s) => a + (s.urls?.length ?? 0), 0)
 
   return (
     <>
@@ -79,14 +79,12 @@ export function SourcesPage() {
                   .map((p) => (
                     <PersonChip key={p.id} person={p} size={28} />
                   ))}
-                {s.citationIds
-                  .flatMap((c) => tree.citations[c]?.urls ?? [])
-                  .slice(0, 6)
-                  .map((u, i) => (
-                    <a key={i} href={u.url} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 p-2 text-xs text-accent-strong hover:underline">
-                      <ExternalLink size={12} /> {u.name || 'Record'}
-                    </a>
-                  ))}
+                {/* The source's own links first, then those of its records */}
+                {[...(s.urls ?? []).map((u) => ({ ...u, name: u.name || 'Source online' })), ...s.citationIds.flatMap((c) => tree.citations[c]?.urls ?? [])].slice(0, 6).map((u, i) => (
+                  <a key={i} href={u.url} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 p-2 text-xs text-accent-strong hover:underline">
+                    <ExternalLink size={12} /> {u.name || 'Record'}
+                  </a>
+                ))}
               </div>
             )}
           </Card>

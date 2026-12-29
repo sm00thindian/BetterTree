@@ -851,6 +851,11 @@ test('a backup added again takes over what was set up, and the smaller details o
   await page.goto('/#/person/1')
   await expect(page.getByRole('link', { name: 'Ivan at the archive' })).toHaveAttribute('href', 'https://example.org/people/ivan')
 
+  // A source's own link is with the source
+  await page.goto('/#/sources')
+  await page.getByRole('button', { name: /1911 Census of Canada/ }).click()
+  await expect(page.getByRole('link', { name: 'The census online' })).toHaveAttribute('href', 'https://example.org/census-1911')
+
   // A place's links are with the place, its cemetery's among them
   await page.goto('/#/map?place=1')
   await expect(page.getByRole('link', { name: 'Cemetery' })).toHaveAttribute('href', 'https://example.org/st-mary')
