@@ -1,11 +1,12 @@
 import { TODAY } from '../lib/now'
-import { useMemo, useState } from 'react'
+import { memo, useCallback, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { Printer } from 'lucide-react'
 import { useLoadedTree, useMediaUrl } from '../state/TreeContext'
 import type { Person, TreeData } from '../lib/model'
 import { narrative } from '../lib/narrative'
 import { birthDate, childrenOf, fatherOf, isLikelyLiving, lifespanLabel, motherOf } from '../lib/tree'
+import { readPref, writePref } from '../lib/storage'
 import { hasPrivate, withoutPrivate } from '../lib/privacy'
 import { PersonPicker } from '../components/PersonPicker'
 import { PrivateNotKnown } from '../components/PrivateNotKnown'
@@ -19,6 +20,11 @@ import { Logo } from '../components/Logo'
 const GEN_NAMES = ['Subject', 'Parents', 'Grandparents', 'Great-grandparents']
 const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`
 const genName = (g: number) => GEN_NAMES[g] ?? `${ordinal(g - 2)} great-grandparents`
+
+const coverField = 'mt-1 block h-9 w-full rounded-xl border border-line bg-surface-2 px-3 text-ink placeholder:text-faint'
+
+/** What the viewer wrote for the cover, for each person a book was made about. Either may be left to the usual wording. */
+type Covers = Record<number, { title?: string; line?: string }>
 
 function ahnentafel(t: TreeData, rootId: number, gens: number) {
   const out: { n: number; gen: number; p: Person }[] = []
@@ -37,7 +43,7 @@ function ahnentafel(t: TreeData, rootId: number, gens: number) {
 export function BookPage() {
   const { id } = useParams()
   const navigate = useNavigate()
-  const { tree: full, homeId, displayName } = useLoadedTree()
+  const { tree: full, homeId, displayName, activeMeta } = useLoadedTree()
   // A book is made to be handed on, so what the owner marked private in RootsMagic stays out unless they ask for it
   const [withPrivate, setWithPrivate] = useState(false)
   const anyPrivate = useMemo(() => hasPrivate(full), [full])
@@ -48,13 +54,23 @@ export function BookPage() {
   const [photos, setPhotos] = useState(true)
   const [sources, setSources] = useState(true)
 
+  const coverKey = `book:${activeMeta?.id}`
+  const [covers, setCovers] = useState<Covers>(() => readPref(coverKey, {}))
+  const cover = covers[subjectId] ?? {}
+  const setCover = (change: Covers[number]) => {
+    const next = { ...covers, [subjectId]: { ...cover, ...change } }
+    setCovers(next)
+    writePref(coverKey, next)
+  }
+
   const entries = useMemo(() => ahnentafel(tree, subjectId, gens), [tree, subjectId, gens])
-  const hidden = (p: Person) => living === 'exclude' && isLikelyLiving(tree, p)
-  const name = (p?: Person) => (!p ? 'Unknown' : hidden(p) ? 'a living person' : displayName(p))
+  const hidden = useCallback((p: Person) => living === 'exclude' && isLikelyLiving(tree, p), [living, tree])
+  const name = useCallback((p?: Person) => (!p ? 'Unknown' : hidden(p) ? 'a living person' : displayName(p)), [hidden, displayName])
   const subject = tree.people[subjectId]
-  const visible = entries.filter((e) => !hidden(e.p))
-  const byGen = new Map<number, typeof entries>()
-  for (const e of entries) byGen.set(e.gen, [...(byGen.get(e.gen) ?? []), e])
+  const visible = useMemo(() => entries.filter((e) => !hidden(e.p)), [entries, hidden])
+  const usualTitle = `The ${subject?.surname || 'Family'} Family`
+  // Someone left out as living is not the way to introduce a book
+  const usualLine = subject && hidden(subject) ? `${gens} generations of ancestors` : `Ancestors of ${name(subject)}, ${gens} generations`
 
   return (
     <>
@@ -104,6 +120,16 @@ export function BookPage() {
             </label>
           )}
           <span className="text-muted">{visible.length} people · about {Math.ceil(visible.length / 2) + 2} pages</span>
+          <div className="flex w-full flex-wrap gap-4 border-t border-line pt-4">
+            <label className="min-w-56 flex-1 text-muted">
+              Cover title
+              <input value={cover.title ?? ''} onChange={(e) => setCover({ title: e.target.value })} placeholder={usualTitle} className={coverField} />
+            </label>
+            <label className="min-w-56 flex-1 text-muted">
+              Line under the title
+              <input value={cover.line ?? ''} onChange={(e) => setCover({ line: e.target.value })} placeholder={usualLine} className={coverField} />
+            </label>
+          </div>
         </div>
       </div>
 
@@ -111,43 +137,54 @@ export function BookPage() {
         <section className="book-page flex min-h-[1000px] flex-col items-center justify-center p-16 text-center print:min-h-0 print:h-[25cm]">
           <Logo size={56} />
           <div className="mt-10 text-sm uppercase tracking-[0.3em] text-[#5b6482]">A family history</div>
-          <h1 className="mt-4 font-display text-6xl font-semibold">The {subject?.surname || 'Family'} Family</h1>
-          <p className="mt-6 text-lg text-[#5b6482]">
-            Ancestors of {name(subject)}, {gens} generations
-          </p>
+          <h1 className="mt-4 max-w-full text-balance break-words font-display text-4xl font-semibold sm:text-6xl print:text-6xl">{cover.title?.trim() || usualTitle}</h1>
+          <p className="mt-6 max-w-full break-words text-lg text-[#5b6482]">{cover.line?.trim() || usualLine}</p>
           <p className="mt-auto text-sm text-[#8d95ae]">Prepared {TODAY.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })} with BetterTree</p>
         </section>
 
-        <section className="book-page p-12">
-          <h2 className="font-display text-3xl font-semibold">Pedigree</h2>
-          <p className="mt-1 text-sm text-[#5b6482]">Numbers follow the Ahnentafel system: a person’s father is ×2 and mother is ×2 + 1.</p>
-          <div className="mt-6 space-y-5">
-            {[...byGen.entries()].map(([g, list]) => (
-              <div key={g}>
-                <div className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-[#6a4ce2]">{genName(g)}</div>
-                <ul className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm">
-                  {list.map((e) => (
-                    <li key={e.n} className="flex gap-2">
-                      <span className="w-8 shrink-0 text-right tabular-nums text-[#8d95ae]">{e.n}</span>
-                      <span>
-                        {name(e.p)}
-                        {!hidden(e.p) && <span className="text-[#5b6482]"> {lifespanLabel(tree, e.p)}</span>}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {visible.map((e) => (
-          <BookEntry key={`${e.n}-${e.p.id}`} t={tree} n={e.n} gen={e.gen} p={e.p} name={name} hidden={hidden} photos={photos} sources={sources} />
-        ))}
+        <BookPages t={tree} entries={entries} visible={visible} name={name} hidden={hidden} photos={photos} sources={sources} />
       </article>
     </>
   )
 }
+
+type Entry = ReturnType<typeof ahnentafel>[number]
+
+/** Everything after the cover. Kept apart so that typing a cover title does not write a long book again at every letter. */
+const BookPages = memo(function BookPages({ t, entries, visible, name, hidden, photos, sources }: { t: TreeData; entries: Entry[]; visible: Entry[]; name: (p?: Person) => string; hidden: (p: Person) => boolean; photos: boolean; sources: boolean }) {
+  const byGen = new Map<number, Entry[]>()
+  for (const e of entries) byGen.set(e.gen, [...(byGen.get(e.gen) ?? []), e])
+  return (
+    <>
+      <section className="book-page p-12">
+        <h2 className="font-display text-3xl font-semibold">Pedigree</h2>
+        <p className="mt-1 text-sm text-[#5b6482]">Numbers follow the Ahnentafel system: a person’s father is ×2 and mother is ×2 + 1.</p>
+        <div className="mt-6 space-y-5">
+          {[...byGen.entries()].map(([g, list]) => (
+            <div key={g}>
+              <div className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-[#6a4ce2]">{genName(g)}</div>
+              <ul className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm">
+                {list.map((e) => (
+                  <li key={e.n} className="flex gap-2">
+                    <span className="w-8 shrink-0 text-right tabular-nums text-[#8d95ae]">{e.n}</span>
+                    <span>
+                      {name(e.p)}
+                      {!hidden(e.p) && <span className="text-[#5b6482]"> {lifespanLabel(t, e.p)}</span>}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {visible.map((e) => (
+        <BookEntry key={`${e.n}-${e.p.id}`} t={t} n={e.n} gen={e.gen} p={e.p} name={name} hidden={hidden} photos={photos} sources={sources} />
+      ))}
+    </>
+  )
+})
 
 function BookEntry({ t, n, gen, p, name, hidden, photos, sources }: { t: TreeData; n: number; gen: number; p: Person; name: (p?: Person) => string; hidden: (p: Person) => boolean; photos: boolean; sources: boolean }) {
   // A photo that also shows someone left out of the book is not used as this person's picture

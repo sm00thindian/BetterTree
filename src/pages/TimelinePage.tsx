@@ -2,6 +2,7 @@ import { THIS_YEAR } from '../lib/now'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Landmark, X } from 'lucide-react'
+import { useKeptScroll } from '../components/useScrollMemory'
 import { liveSearchParams, useUrlFilters } from '../components/urlState'
 import { useLoadedTree } from '../state/TreeContext'
 import { Card, PageHeader, Segmented, cx } from '../components/ui'
@@ -38,6 +39,7 @@ export function TimelinePage() {
     if (!next.delete(c)) next.add(c)
     setParam('events', CATEGORIES.filter((k) => next.has(k)).join(',') || 'none')
   }
+  const chart = useKeptScroll<HTMLDivElement>()
   const [hover, setHover] = useState<string>()
   const [picked, setPicked] = useState<string>()
 
@@ -141,7 +143,7 @@ export function TimelinePage() {
       </div>
 
       {/* Scrolls both ways inside the card so the names and the year axis can stay pinned */}
-      <div className="card scroll-thin max-h-[calc(100dvh-17rem)] min-h-[320px] overflow-auto" tabIndex={0} role="group" aria-label="Lifelines chart">
+      <div ref={chart} className="card scroll-thin isolate max-h-[calc(100dvh-17rem)] min-h-[320px] overflow-auto" tabIndex={0} role="group" aria-label="Lifelines chart">
         <div className="w-max [--label:8.5rem] sm:[--label:14rem]">
           <div className="sticky top-0 z-20 flex border-b border-line bg-surface">
             <div className="sticky left-0 z-30 w-[var(--label)] shrink-0 border-r border-line bg-surface px-3 text-xs font-medium uppercase leading-7 tracking-wider text-muted">

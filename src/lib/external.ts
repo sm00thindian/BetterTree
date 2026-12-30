@@ -9,26 +9,35 @@ export interface ResearchLink {
   description: string
 }
 
+const q = (o: Record<string, string | number | undefined>) =>
+  new URLSearchParams(Object.entries(o).filter(([, v]) => v !== undefined && v !== '') as [string, string][]).toString()
+
+/** FamilySearch's records of a person under a surname, born within two years of when the tree says */
+function familySearchRecords(t: TreeData, p: Person, surname: string, more: Record<string, string | number | undefined>) {
+  const by = birthYear(t, p)
+  return `https://www.familysearch.org/search/record/results?${q({
+    'q.givenName': p.given,
+    'q.surname': surname,
+    'q.birthLikeDate.from': by ? by - 2 : undefined,
+    'q.birthLikeDate.to': by ? by + 2 : undefined,
+    ...more,
+  })}`
+}
+
+/** The same for someone living in a country in the years a census was taken, under the surname they had then */
+export const censusSearchUrl = (t: TreeData, p: Person, surname: string, country: string, years: readonly number[]) =>
+  familySearchRecords(t, p, surname, { 'q.residencePlace': country, 'q.residenceDate.from': Math.min(...years), 'q.residenceDate.to': Math.max(...years) })
+
 export function researchLinks(t: TreeData, p: Person): ResearchLink[] {
   const given = p.given.split(/\s+/)[0] ?? ''
   const surname = p.surname
   const by = birthYear(t, p)
   const dy = deathYear(t, p)
-  const q = (o: Record<string, string | number | undefined>) =>
-    new URLSearchParams(Object.entries(o).filter(([, v]) => v !== undefined && v !== '') as [string, string][]).toString()
-
   const links: ResearchLink[] = [
     {
       name: 'FamilySearch records',
       description: 'Free historical records (account required to view)',
-      url: `https://www.familysearch.org/search/record/results?${q({
-        'q.givenName': p.given,
-        'q.surname': surname,
-        'q.birthLikeDate.from': by ? by - 2 : undefined,
-        'q.birthLikeDate.to': by ? by + 2 : undefined,
-        'q.deathLikeDate.from': dy ? dy - 2 : undefined,
-        'q.deathLikeDate.to': dy ? dy + 2 : undefined,
-      })}`,
+      url: familySearchRecords(t, p, surname, { 'q.deathLikeDate.from': dy ? dy - 2 : undefined, 'q.deathLikeDate.to': dy ? dy + 2 : undefined }),
     },
     {
       name: 'Find a Grave',

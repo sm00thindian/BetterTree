@@ -1078,13 +1078,15 @@ test('census tracker: a grid of the censuses found and still to find, which expo
   const key = page.getByRole('list', { name: 'Key' })
   await expect(key).toContainText('Found 2')
   await expect(key).toContainText('To find 5')
-  const row = (name: string) => page.getByRole('row').filter({ has: page.getByRole('link', { name }) })
+  const row = (name: string) => page.getByRole('row').filter({ has: page.getByRole('link', { name, exact: true }) })
   await expect(row('Ivan Moss Jr.').getByRole('img', { name: '1911: found' })).toBeVisible()
   // Born in Ottawa in 1880 and died about 1940, so every other census in between is still to find
-  for (const year of [1881, 1891, 1901, 1921, 1931]) await expect(row('Ivan Moss Jr.').getByRole('img', { name: `${year}: to find` })).toBeVisible()
+  for (const year of [1881, 1891, 1901, 1921, 1931]) await expect(row('Ivan Moss Jr.').getByRole('link', { name: `${year}: to find` })).toBeVisible()
   // The tree has no dates for Ruth, so nothing about her is a to-do
   await expect(row('Ruth Lee').getByRole('img', { name: '1911: found' })).toBeVisible()
-  await expect(row('Ruth Lee').getByRole('img', { name: /to find/ })).toHaveCount(0)
+  await expect(row('Ruth Lee').getByRole('link', { name: /to find/ })).toHaveCount(0)
+  // A census to find opens a search for that person in that year
+  await expect(row('Ivan Moss Jr.').getByRole('link', { name: '1881: to find' })).toHaveAttribute('href', /familysearch\.org\/search\/record\/results\?.*q\.surname=Moss.*q\.residencePlace=Canada&q\.residenceDate\.from=1881&q\.residenceDate\.to=1881$/)
 
   await page.getByLabel('Only people with a census to find').check()
   await expect(page).toHaveURL(/show=tofind/)
@@ -1100,7 +1102,7 @@ test('census tracker: a grid of the censuses found and still to find, which expo
   expect(lines).toHaveLength(2)
 
   // The name leads to the profile, and Back returns to the same filtered grid
-  await row('Ivan Moss Jr.').getByRole('link').click()
+  await row('Ivan Moss Jr.').getByRole('link', { name: 'Ivan Moss Jr.', exact: true }).click()
   await expect(page).toHaveURL(/#\/person\/1/)
   await page.goBack()
   await expect(page.getByLabel('Only people with a census to find')).toBeChecked()
@@ -1274,4 +1276,93 @@ test('trees: removing one can be called off', async ({ page }) => {
   await page.getByRole('button', { name: 'Cancel' }).click()
   await expect(page.getByRole('button', { name: 'Cancel' })).toHaveCount(0)
   await expect(page.getByText('Sample family (made up)').filter({ visible: true }).first()).toBeVisible()
+})
+
+test('census tracker: the years stay in view, and Back returns to the same place in the grid', async ({ page }) => {
+  await openSample(page)
+  await page.goto('/#/census?scope=all')
+  const grid = page.getByRole('group', { name: 'Censuses by person' })
+  const year = grid.getByRole('columnheader', { name: '1900' })
+  await expect(year).toBeVisible()
+  await grid.evaluate((el) => el.scrollTo(0, 900))
+  const inView = async () => (await year.boundingBox())!.y - (await grid.boundingBox())!.y
+  expect(await inView()).toBeGreaterThanOrEqual(0)
+  expect(await inView()).toBeLessThan(20)
+  // With the page itself scrolled to its end too
+  await page.locator('main').evaluate((el) => el.scrollTo(0, el.scrollHeight))
+  await expect(year).toBeInViewport()
+  await grid.locator('tbody a[href*="#/person/"]').nth(25).click()
+  await expect(page).toHaveURL(/#\/person\//)
+  await page.goBack()
+  await expect(grid).toBeVisible()
+  await expect.poll(() => grid.evaluate((el) => el.scrollTop)).toBeGreaterThan(500)
+})
+
+test('facts: a search narrows the list and the file, and its columns line up', async ({ page }, testInfo) => {
+  await openSample(page)
+  await page.goto('/#/facts')
+  const list = page.getByRole('list', { name: 'Facts' })
+  await expect(list.getByRole('listitem').first()).toBeVisible()
+  const total = await list.getByRole('listitem').count()
+  await page.getByLabel('Search facts').pressSequentially('haugen bergen')
+  await expect(page).toHaveURL(/q=haugen\+bergen/)
+  await expect(page.getByText(/^\d+ facts? matching “haugen bergen”/)).toBeVisible()
+  const items = list.getByRole('listitem')
+  expect(await items.count()).toBeLessThan(total)
+  for (const text of await items.allInnerTexts()) expect(text).toMatch(/haugen[^]*bergen/i)
+  const file = await downloaded(page, () => page.getByRole('button', { name: 'Export CSV' }).click())
+  expect(file.text.slice(1).trim().split('\r\n')).toHaveLength((await items.count()) + 1)
+  if (testInfo.project.name === 'phone') return
+  const lefts = await items.evaluateAll((els) => els.map((el) => Math.round(el.children[3].getBoundingClientRect().left)))
+  expect(new Set(lefts).size).toBe(1)
+})
+
+test('review: findings that rest on one date are shown together', async ({ page }) => {
+  await openSample(page)
+  await page.goto('/#/review')
+  const group = page.getByRole('region', { name: /rest on one death date/ })
+  await expect(group).toHaveCount(1)
+  await expect(group.getByText('Liv Haugen').first()).toBeVisible()
+  await group.getByRole('button', { name: /^Mark all \d+ reviewed$/ }).click()
+  await expect(group).toHaveCount(0)
+  await expect(page.getByRole('status')).toContainText('for Liv Haugen as reviewed')
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(group).toHaveCount(1)
+})
+
+test('book: the cover wording can be changed, is kept for that person, and cleared goes back to the usual', async ({ page }) => {
+  await importFixture(page)
+  await page.goto('/#/book/1')
+  const cover = page.locator('.book section').first()
+  await expect(cover.getByRole('heading')).toHaveText('The Moss Family')
+  await page.getByLabel('Cover title').fill('Ottawa Beginnings')
+  await page.getByLabel('Line under the title').fill('For the 2027 reunion')
+  await expect(cover.getByRole('heading')).toHaveText('Ottawa Beginnings')
+  await expect(cover).toContainText('For the 2027 reunion')
+  await page.reload()
+  await expect(cover.getByRole('heading')).toHaveText('Ottawa Beginnings')
+  // Another person's book has its own cover
+  await page.goto('/#/book/2')
+  await expect(cover.getByRole('heading')).toHaveText('The Lee Family')
+  await page.goto('/#/book/1')
+  await page.getByLabel('Cover title').fill('')
+  await expect(cover.getByRole('heading')).toHaveText('The Moss Family')
+  // Someone left out of the book as living is not named on its cover, or mentioned as such
+  await page.goto('/#/book/3')
+  await expect(cover).toContainText('4 generations of ancestors')
+  await expect(cover).not.toContainText('living person')
+})
+
+test('map: leaving in the middle of a zoom raises no error', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await openSample(page)
+  for (let i = 0; i < 3; i++) {
+    await page.goto('/#/map')
+    await page.locator('.leaflet-container').waitFor()
+    await page.getByRole('button', { name: 'Zoom in' }).click()
+    await page.goto('/#/people')
+    await page.waitForTimeout(400)
+  }
+  expect(errors).toEqual([])
 })

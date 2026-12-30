@@ -3,11 +3,13 @@ import { Link } from 'react-router'
 import { Check, CircleHelp, Download, Minus, Search, type LucideIcon } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
 import { useUrlFilters, useUrlTick } from '../components/urlState'
+import { useKeptScroll } from '../components/useScrollMemory'
 import { saveCsv } from '../components/saveCsv'
 import { Button, Empty, PageHeader, Select, cx, ShowMore } from '../components/ui'
-import { CENSUS_SCHEDULES, CENSUS_WORDS, censusCountries, censusGrid, censusTable, type CensusStatus } from '../lib/census'
+import { CENSUS_SCHEDULES, CENSUS_WORDS, censusCountries, censusGrid, censusSurname, censusTable, takenIn, type CensusStatus } from '../lib/census'
+import { censusSearchUrl } from '../lib/external'
 import { ancestorsOf, knowsShared } from '../lib/tree'
-
+import type { Person } from '../lib/model'
 
 // Status is always an icon and a word as well as a colour
 const MARK: Record<Exclude<CensusStatus, 'none'>, { icon: LucideIcon; label: string; className: string; hint: string }> = {
@@ -27,6 +29,7 @@ export function CensusPage() {
   const direct = useMemo(() => (homeId ? new Set([homeId, ...ancestorsOf(tree, homeId).keys()]) : new Set<number>()), [tree, homeId])
   // Direct ancestors are the usual list to work through; a home person with none recorded gets everyone
   const scope = params.get('scope') === 'all' || direct.size < 2 ? 'all' : 'ancestors'
+  const table = useKeptScroll<HTMLDivElement>()
   const [toFindOnly, setToFindOnly] = useUrlTick('show', 'tofind')
 
   const grid = useMemo(() => {
@@ -54,6 +57,32 @@ export function CensusPage() {
     grid.years.some((y) => y < (schedule.headsOnlyBefore ?? 0)) && `Before ${schedule.headsOnlyBefore} the census named only the head of each household, so anyone but a grown man is a maybe.`,
     grid.years.map((y) => schedule.lost?.[y]).find(Boolean),
   ].filter(Boolean)
+
+  const mark = (person: Person, year: number, status: CensusStatus) => {
+    if (status === 'none') return null
+    const m = MARK[status]
+    const look = cx('tap inline-flex size-6 items-center justify-center rounded-md', m.className)
+    if (status !== 'missing' && status !== 'maybe')
+      return (
+        <span role="img" aria-label={`${year}: ${CENSUS_WORDS[status]}`} title={`${year}: ${m.label}. ${m.hint}`} className={look}>
+          <m.icon size={13} />
+        </span>
+      )
+    const surname = censusSurname(tree, person, schedule, year)
+    const search = `Search FamilySearch for ${[person.given, surname].filter(Boolean).join(' ')}`
+    return (
+      <a
+        href={censusSearchUrl(tree, person, surname, schedule.country, takenIn(schedule, year))}
+        target="_blank"
+        rel="noreferrer"
+        aria-label={`${year}: ${CENSUS_WORDS[status]}. ${search}`}
+        title={`${year}: ${m.label}. ${m.hint} ${search}.`}
+        className={cx('transition hover:ring-2 hover:ring-current', look)}
+      >
+        <m.icon size={13} />
+      </a>
+    )
+  }
 
   return (
     <>
@@ -103,22 +132,27 @@ export function CensusPage() {
           )
         })}
       </ul>
+      {grid.totals.missing + grid.totals.maybe > 0 && (
+        <p className="mb-4 text-sm text-muted">Select a “To find” or “Maybe” mark to search FamilySearch for that person in that year. It opens in a new tab with their name, birth years and country filled in. Sign in there first with a free account: without one, FamilySearch leaves census records out.</p>
+      )}
       {rows.length === 0 ? (
         <Empty>{toFindOnly ? 'Nobody listed has a census still to find.' : `Nobody listed was alive and in ${schedule.country} for a census.`}</Empty>
       ) : (
-        <div className="card overflow-x-auto">
+        // Scrolls both ways inside the card so the names and the years can stay pinned. Its height leaves room for the
+        // note below, so the years are in view even with the page scrolled to its end.
+        <div ref={table} className="card scroll-thin isolate max-h-[calc(100dvh-16rem)] min-h-[320px] overflow-auto" tabIndex={0} role="group" aria-label="Censuses by person">
           <table className="w-full border-separate border-spacing-0 text-sm">
             <thead>
               <tr>
-                <th scope="col" className="sticky left-0 z-10 border-b border-line bg-surface px-3 py-2 text-left font-medium">
+                <th scope="col" className="sticky left-0 top-0 z-20 border-b border-line bg-surface px-3 py-2 text-left font-medium">
                   Person
                 </th>
                 {grid.years.map((y) => (
-                  <th key={y} scope="col" className="border-b border-line px-1 py-2 text-xs font-medium tabular-nums text-muted">
+                  <th key={y} scope="col" className="sticky top-0 z-10 border-b border-line bg-surface px-1 py-2 text-xs font-medium tabular-nums text-muted">
                     {y}
                   </th>
                 ))}
-                <th scope="col" className="border-b border-line px-3 py-2 text-left text-xs font-medium text-muted">
+                <th scope="col" className="sticky top-0 z-10 border-b border-line bg-surface px-3 py-2 text-left text-xs font-medium text-muted">
                   Other
                 </th>
               </tr>
@@ -134,18 +168,11 @@ export function CensusPage() {
                       {r.born ?? '?'}–{r.died ?? '?'}
                     </span>
                   </th>
-                  {r.cells.map((c, i) => {
-                    const m = c === 'none' ? undefined : MARK[c]
-                    return (
-                      <td key={grid.years[i]} className="border-b border-line px-1 py-1.5 text-center">
-                        {m && c !== 'none' && (
-                          <span role="img" aria-label={`${grid.years[i]}: ${CENSUS_WORDS[c]}`} title={`${grid.years[i]}: ${m.label}. ${m.hint}`} className={cx('inline-flex size-6 items-center justify-center rounded-md', m.className)}>
-                            <m.icon size={13} />
-                          </span>
-                        )}
-                      </td>
-                    )
-                  })}
+                  {r.cells.map((c, i) => (
+                    <td key={grid.years[i]} className="border-b border-line px-1 py-1.5 text-center">
+                      {mark(r.person, grid.years[i], c)}
+                    </td>
+                  ))}
                   <td className="whitespace-nowrap border-b border-line px-3 py-1.5 text-xs text-muted">{r.other.join(', ')}</td>
                 </tr>
               ))}

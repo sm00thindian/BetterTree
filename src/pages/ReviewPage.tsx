@@ -6,12 +6,14 @@ import { Button, Card, PageHeader, PersonChip, Segmented, SeverityBadge, cx, Sel
 import { useUrlFilters, useUrlTick } from '../components/urlState'
 import { saveCsv } from '../components/saveCsv'
 import { FindingDetail, useFindingPeople } from '../components/Finding'
-import { RULES, openCounts, openSummary, placeVariants, type Issue, type RuleId, type Severity } from '../lib/quality'
+import type { Person } from '../lib/model'
+import { factOwners } from '../lib/tree'
+import { RULES, openCounts, openSummary, groupByCause, placeVariants, type Issue, type RuleId, type Severity } from '../lib/quality'
 
 const SEVERITY_RANK: Record<Severity, number> = { critical: 0, warning: 1, info: 2 }
 
 export function ReviewPage() {
-  const { tree, issues, reviewed, setReviewedMany, isHidden, displayName } = useLoadedTree()
+  const { tree, issues, reviewed, setReviewedMany, isHidden } = useLoadedTree()
   const findingPeople = useFindingPeople()
   // Every filter lives in the URL, so Back from a profile returns to the same list, and links such as the
   // setup checklist's can open the page on one severity
@@ -49,9 +51,18 @@ export function ReviewPage() {
   const groups = new Map<number, Issue[]>()
   for (const i of list) groups.set(i.personId, [...(groups.get(i.personId) ?? []), i])
   const byPerson = [...groups.entries()].sort((a, b) => SEVERITY_RANK[a[1][0].severity] - SEVERITY_RANK[b[1][0].severity] || b[1].length - a[1].length)
+  // Findings that rest on one date are shown together, since putting that date right may settle them all
+  const byCause = groupByCause(list)
+  const describeCause = (cause: number, count: number) => {
+    const fact = tree.events[cause]
+    const person = factOwners(tree, fact)[0]
+    const date = fact.date.display && !isHidden(person) ? `, ${fact.date.display}` : ''
+    return { person, sub: `${plural(count, 'finding')} rest on one ${fact.type.toLowerCase()} date${date}` }
+  }
+  const listNote = group === 'person' ? ` for ${plural(byPerson.length, 'person', 'people')}` : byCause.some((g) => g.cause !== undefined) ? '. Those that rest on one date are together: check that date first.' : ''
   /** The place spellings are a list of their own: with that check chosen, they are all the page shows */
   const placesOnly = rule === 'place-variant'
-  const shown = placesOnly ? variants.length : group === 'person' ? byPerson.length : list.length
+  const shown = placesOnly ? variants.length : group === 'person' ? byPerson.length : byCause.length
   const localities = variants.length === 1 ? '1 locality is' : `${variants.length.toLocaleString()} localities are`
   const more = <ShowMore total={shown} limit={limit} onMore={showMore} />
 
@@ -127,7 +138,7 @@ export function ReviewPage() {
 
         <div className="min-w-0 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="min-w-0 flex-1 basis-64 text-sm text-muted">{rule === 'all' ? `${plural(list.length, 'finding')}${group === 'person' ? ` for ${plural(byPerson.length, 'person', 'people')}` : ''}` : RULES[rule].hint}</p>
+            <p className="min-w-0 flex-1 basis-64 text-sm text-muted">{rule === 'all' ? `${plural(list.length, 'finding')}${listNote}` : RULES[rule].hint}</p>
             <div className="flex flex-wrap items-center gap-2">
               {!placesOnly && (
                 <Segmented
@@ -173,41 +184,20 @@ export function ReviewPage() {
             )}
           </div>
 
-          {placesOnly ? null : group === 'finding' ? (
+          {placesOnly ? null : !list.length ? (
+            <div className="card">
+              <NothingLeft />
+            </div>
+          ) : group === 'finding' ? (
             <div className="card divide-y divide-line">
-              {list.slice(0, limit).map((i) => (
-                <FindingRow key={i.id} issue={i} withPerson />
-              ))}
-              {!list.length && <NothingLeft />}
+              {byCause.slice(0, limit).map(({ cause, items }) => {
+                if (cause === undefined) return <FindingRow key={items[0].id} issue={items[0]} withPerson />
+                const { person, sub } = describeCause(cause, items.length)
+                return <FindingGroup key={`cause${cause}`} person={person} sub={sub} label={sub} items={items} onMarkAll={markAll} className="border-l-4 border-l-amber/60" />
+              })}
             </div>
           ) : (
-            <>
-              {byPerson.slice(0, limit).map(([pid, items]) => {
-                const openIds = items.filter((i) => !reviewed.has(i.id)).map((i) => i.id)
-                return (
-                  <section key={pid} className="card">
-                    <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-2.5 py-1.5">
-                      <PersonChip person={tree.people[pid]} size={32} sub={plural(items.length, 'finding')} />
-                      {openIds.length > 1 && (
-                        <Button variant="ghost" onClick={() => markAll(openIds, `for ${displayName(tree.people[pid])}`)}>
-                          <CheckCheck size={15} /> Mark all {openIds.length} reviewed
-                        </Button>
-                      )}
-                    </header>
-                    <div className="divide-y divide-line/60">
-                      {items.map((i) => (
-                        <FindingRow key={i.id} issue={i} />
-                      ))}
-                    </div>
-                  </section>
-                )
-              })}
-              {!list.length && (
-                <div className="card">
-                  <NothingLeft />
-                </div>
-              )}
-            </>
+            byPerson.slice(0, limit).map(([pid, items]) => <FindingGroup key={pid} person={tree.people[pid]} sub={plural(items.length, 'finding')} items={items} onMarkAll={markAll} className="card" />)
           )}
           {!placesOnly && more}
 
@@ -240,6 +230,31 @@ export function ReviewPage() {
 
 function SeverityIcon({ severity }: { severity: Severity }) {
   return <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: severity === 'critical' ? 'var(--critical)' : severity === 'warning' ? 'var(--serious)' : 'var(--series-1)' }} aria-label={severity} />
+}
+
+/** Findings listed under the person they, or the date behind them, are about, with a button for the whole group */
+function FindingGroup({ person, sub, label, items, onMarkAll, className }: { person?: Person; sub: string; label?: string; items: Issue[]; onMarkAll: (ids: string[], where: string) => void; className: string }) {
+  const { reviewed, displayName } = useLoadedTree()
+  const openIds = items.filter((i) => !reviewed.has(i.id)).map((i) => i.id)
+  // One date can raise findings about several people, such as both parents of a child
+  const withPerson = items.some((i) => i.personId !== person?.id)
+  return (
+    <section aria-label={label} className={className}>
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-2.5 py-1.5">
+        <PersonChip person={person} size={32} sub={sub} />
+        {openIds.length > 1 && (
+          <Button variant="ghost" onClick={() => onMarkAll(openIds, `for ${displayName(person)}`)}>
+            <CheckCheck size={15} /> Mark all {openIds.length} reviewed
+          </Button>
+        )}
+      </header>
+      <div className="divide-y divide-line/60">
+        {items.map((i) => (
+          <FindingRow key={i.id} issue={i} withPerson={withPerson} />
+        ))}
+      </div>
+    </section>
+  )
 }
 
 function NothingLeft() {

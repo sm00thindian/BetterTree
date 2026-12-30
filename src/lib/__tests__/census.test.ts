@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { CENSUS_SCHEDULES, censusCountries, censusGrid, censusRecords, censusTable } from '../census'
+import { CENSUS_SCHEDULES, censusCountries, censusGrid, censusRecords, censusSurname, censusTable, takenIn } from '../census'
+import { censusSearchUrl } from '../external'
 import type { GDate, TreeData } from '../model'
 import { TreeBuilder, yearDate } from './fixtures'
 
@@ -198,5 +199,38 @@ describe('the census grid', () => {
   it('offers the countries the tree has places in, most used first', () => {
     const b = new Family().person(1, 'Ada', 'Fenn', 'F', yearDate(1852), yearDate(1875)).home(1, 2).person(2, 'Olav', 'Lien', 'M', yearDate(1840)).home(2, 3)
     expect(censusCountries(b.t, countryOf).map((s) => s.country)).toEqual(['Canada', 'Norway'])
+  })
+})
+
+describe('looking a person up in a census', () => {
+  it('uses the married surname once the tree shows a wife married, where that was the custom', () => {
+    const b = new Family().person(1, 'Ada', 'Fenn', 'F', yearDate(1850)).person(2, 'Carl', 'Holt', 'M').person(3, 'Emil', 'Rask', 'M').person(4, 'Ida', 'Rask', 'F', yearDate(1885))
+    b.at(b.family(2, 1, []), 'Marriage', yearDate(1872), undefined, 'family')
+    // No marriage date for the second husband, only the child's birth
+    b.family(3, 1, [4])
+    const ada = b.t.people[1]
+    expect([1870, 1880, 1900].map((y) => censusSurname(b.t, ada, US, y))).toEqual(['Fenn', 'Holt', 'Rask'])
+    expect(censusSurname(b.t, ada, NORWAY, 1900)).toBe('Fenn')
+    expect(censusSurname(b.t, b.t.people[2], US, 1900)).toBe('Holt')
+  })
+  it('does not take a stepchild’s birth as a sign that the couple were married by then', () => {
+    const b = new Family().person(1, 'Ada', 'Fenn', 'F', yearDate(1840)).person(2, 'Carl', 'Holt', 'M').person(3, 'Emil', 'Rask', 'M', yearDate(1862)).person(4, 'Ida', 'Holt', 'F', yearDate(1878))
+    const f = b.family(2, 1, [3, 4])
+    b.t.families[f].ties = { 3: { father: 'step' } }
+    expect([1870, 1880].map((y) => censusSurname(b.t, b.t.people[1], US, y))).toEqual(['Fenn', 'Holt'])
+  })
+  it('asks for the years the census was taken, the country and the birth years, and no more', () => {
+    const b = new Family().person(1, 'Ada Marie', 'Fenn', 'F', yearDate(1840), yearDate(1900))
+    const asked = new URL(censusSearchUrl(b.t, b.t.people[1], 'Fenn', 'Canada', takenIn(CANADA, 1851)))
+    expect(asked.origin + asked.pathname).toBe('https://www.familysearch.org/search/record/results')
+    expect(Object.fromEntries(asked.searchParams)).toEqual({
+      'q.givenName': 'Ada Marie',
+      'q.surname': 'Fenn',
+      'q.birthLikeDate.from': '1838',
+      'q.birthLikeDate.to': '1842',
+      'q.residencePlace': 'Canada',
+      'q.residenceDate.from': '1851',
+      'q.residenceDate.to': '1852',
+    })
   })
 })

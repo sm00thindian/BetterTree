@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { TreeBuilder, yearDate } from './fixtures'
-import { analyzeQuality, openCounts, openSummary, placeVariants, type Issue } from '../quality'
+import { analyzeQuality, openCounts, openSummary, placeVariants, type Issue, groupByCause } from '../quality'
 import { placeKey } from '../places'
 
 const rules = (t: ReturnType<typeof analyzeQuality>) => t.map((i) => i.rule)
@@ -128,5 +128,38 @@ describe('openCounts', () => {
   })
   it('says so when nothing is open', () => {
     expect(openSummary(openCounts(issues, new Set(['a', 'b', 'c', 'd', 'e'])))).toBe('Nothing open')
+  })
+})
+
+describe('groupByCause', () => {
+  const grouped = (b: TreeBuilder) => groupByCause(analyzeQuality(b.t, 2025).filter((i) => i.severity !== 'info')).map((g) => ({ cause: g.cause, rules: g.items.map((i) => `${i.rule}:${i.personId}`).sort() }))
+
+  it('brings the findings one wrong death date raises together, with each finding once', () => {
+    // Died 1787 for 1878: before her own birth (which is also an event after her death), before her child's, and before a home she had
+    const b = new TreeBuilder().person(1, 'Lena', 'Moe', 'F', yearDate(1850), yearDate(1787)).person(2, 'Nils', 'Moe', 'M', yearDate(1875))
+    b.family(undefined, 1, [2])
+    b.event(1, 'Residence', yearDate(1870))
+    expect(grouped(b)).toEqual([{ cause: b.t.people[1].deathEventId, rules: ['born-after-mother-death:1', 'death-before-birth:1', 'event-after-death:1', 'event-after-death:1'] }])
+  })
+  it('counts a birth as one date, whether a rule reads it as the birth or as one of the facts', () => {
+    // Born 1900 for 1840: after his own death, and too young for both his children
+    const b = new TreeBuilder().person(1, 'Lars', 'Moe', 'M', yearDate(1900), yearDate(1880)).person(2, 'Nils', 'Moe', 'M', yearDate(1870)).person(3, 'Olga', 'Moe', 'F', yearDate(1875))
+    b.family(1, undefined, [2, 3])
+    expect(grouped(b)).toEqual([{ cause: b.t.people[1].birthEventId, rules: ['death-before-birth:1', 'event-after-death:1', 'parent-too-young:1', 'parent-too-young:1'] }])
+  })
+  it('puts what both parents are flagged for down to the child', () => {
+    const b = new TreeBuilder().person(1, 'Arne', 'Moe', 'M', yearDate(1800)).person(2, 'Berit', 'Lund', 'F', yearDate(1802)).person(3, 'Dag', 'Moe', 'M', yearDate(1899))
+    b.family(1, 2, [3])
+    expect(grouped(b)).toEqual([{ cause: b.t.people[3].birthEventId, rules: ['parent-too-old:1', 'parent-too-old:2'] }])
+  })
+  it('leaves findings that share no date on their own, in the order given', () => {
+    const b = new TreeBuilder().person(1, 'Arne', 'Moe', 'M', yearDate(1800), yearDate(1850)).person(2, 'Berit', 'Lund', 'F', yearDate(1802), yearDate(1851))
+    b.event(1, 'Residence', yearDate(1860))
+    b.event(2, 'Residence', yearDate(1870))
+    const list = analyzeQuality(b.t, 2025)
+    const groups = groupByCause(list)
+    expect(list.filter((i) => i.rule === 'event-after-death')).toHaveLength(2)
+    expect(groups.every((g) => g.cause === undefined && g.items.length === 1)).toBe(true)
+    expect(groups.map((g) => g.items[0])).toEqual(list)
   })
 })

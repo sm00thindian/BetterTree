@@ -47,3 +47,13 @@ describe('searchTree', () => {
     expect(searchTree(t, 'sour', PAGES).pages).toEqual([{ to: '/sources', label: 'Sources' }])
   })
 })
+
+it('leaves out anyone skipped before the list of people is cut short', () => {
+  const b = new TreeBuilder()
+  for (let id = 1; id <= 9; id++) b.person(id, 'Ida', 'Stone', 'F')
+  const all = searchTree(b.t, 'ida').people.map((p) => p.id)
+  expect(all).toHaveLength(8)
+  const kept = searchTree(b.t, 'ida', [], (p) => p.id === all[0]).people.map((p) => p.id)
+  expect(kept).toHaveLength(8)
+  expect(kept).not.toContain(all[0])
+})

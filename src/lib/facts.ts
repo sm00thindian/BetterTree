@@ -1,6 +1,7 @@
 import type { GDate, Person, Proof, TreeData } from './model'
 import { birthYear, deathYear, factOwners, sharedNames } from './tree'
 import { sortedAs } from './rmdate'
+import { fold, wordMatcher } from './search'
 
 // The tree's facts as flat rows: what the Facts page lists and exports. A
 // RootsMagic "fact" is an event here (`TreeEvent`), owned by a person or by a
@@ -96,6 +97,21 @@ export function factRows(t: TreeData, { type, only, isHidden }: FactFilter): Fac
     })
   }
   return rows.sort((x, y) => x.type.localeCompare(y.type) || (x.sortDate ?? Infinity) - (y.sortDate ?? Infinity) || x.person.localeCompare(y.person) || x.eventId - y.eventId)
+}
+
+// Kept while the rows are, so that only the first letter of a search pays for a large tree
+const foldedRows = new WeakMap<FactRow, string>()
+function foldedRow(r: FactRow) {
+  let text = foldedRows.get(r)
+  if (text === undefined) foldedRows.set(r, (text = fold([r.type, r.person, r.partner, r.date, r.site, r.place, r.details, r.shared].join(' '))))
+  return text
+}
+
+/** The rows in which every word of a search is found, in what the list shows of them */
+export function searchFacts(rows: FactRow[], query: string): FactRow[] {
+  if (!query.trim()) return rows
+  const hasWords = wordMatcher(query)
+  return rows.filter((r) => hasWords(foldedRow(r)))
 }
 
 /** The rows as a spreadsheet, header first. Notes can be long or private, so they are a column only when asked for. */
