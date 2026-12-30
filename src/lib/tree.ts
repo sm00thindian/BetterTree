@@ -1,4 +1,5 @@
 import type { GDate, ParentTie, Person, TreeData, TreeEvent } from './model'
+import { SAMPLE_TREE_ID } from './storage'
 
 // Graph helpers over TreeData. All functions are pure and cheap enough to call
 // from render; heavier derived data is memoized in state/TreeContext.
@@ -152,8 +153,14 @@ export const blankPerson = (id: number, sex: Person['sex']): Person => ({
   citationIds: [],
 })
 
+/** Programs and sites by the start of the name they write in a GEDCOM file, which can go on: “Ancestry.com Member Trees” */
+const PROGRAMS = ['Ancestry', 'Family Tree Maker', 'RootsMagic', 'MyHeritage', 'Legacy', 'Gramps', 'Geni', 'Reunion', 'Heredis', 'MacFamilyTree', 'webtrees']
+
 /** What to call the place the owner keeps the tree, where the viewer is told to change something there */
-export const keptIn = (t: Pick<TreeData, 'program'>) => (t.program ? 'your family tree program' : 'RootsMagic')
+export function keptIn(t: Pick<TreeData, 'id' | 'program'>) {
+  if (!t.program && t.id !== SAMPLE_TREE_ID) return 'RootsMagic'
+  return PROGRAMS.find((name) => new RegExp(`^${name}\\b`, 'i').test(t.program ?? '')) ?? 'your family tree program'
+}
 
 /** The facts of other people that a person takes part in (RootsMagic's shared facts), each with the person's role in it */
 export function sharedFactsOf(t: TreeData, p: Person): { fact: TreeEvent; role: string }[] {

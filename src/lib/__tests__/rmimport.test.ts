@@ -207,6 +207,8 @@ describe('what a current RootsMagic file also holds', async () => {
     expect(t.people[2].familySearchId).toBeUndefined()
     expect(t.people[3].familySearchId).toBeUndefined()
     expect(researchLinks(t, t.people[1])[0]).toMatchObject({ name: 'FamilySearch Family Tree', url: 'https://www.familysearch.org/tree/person/details/KWCJ-RN4' })
+    expect(researchLinks(t, t.people[1])[0].description).toContain('as linked in RootsMagic')
+    expect(researchLinks({ ...t, program: 'Ancestry.com Family Trees' }, t.people[1])[0].description).toContain('as linked in Ancestry ')
     expect(researchLinks(t, t.people[2])[0].name).toBe('FamilySearch records')
   })
 })

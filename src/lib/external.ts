@@ -1,5 +1,5 @@
 import type { Person, TreeData } from './model'
-import { birthYear, deathYear } from './tree'
+import { birthYear, deathYear, keptIn } from './tree'
 
 // Deep links to free research sites. Nothing is sent until the user clicks.
 
@@ -57,11 +57,11 @@ export function researchLinks(t: TreeData, p: Person): ResearchLink[] {
       url: `https://www.wikitree.com/index.php?${q({ title: 'Special:SearchPerson', wpFirst: given, wpLast: surname })}`,
     },
   ]
-  // The one link that goes to a page about this person, by the id RootsMagic holds for them
+  // The one link that goes to a page about this person, by the id the tree's file has for them
   if (p.familySearchId)
     links.unshift({
       name: 'FamilySearch Family Tree',
-      description: 'This person in the shared tree, as linked in RootsMagic (account required to view)',
+      description: `This person in the shared tree, as linked in ${keptIn(t)} (account required to view)`,
       url: `https://www.familysearch.org/tree/person/details/${p.familySearchId}`,
     })
   if (by) {

@@ -101,6 +101,9 @@ test('landing: a visitor can explore a made-up sample family before opening thei
   await openSample(page)
   await expect(page.getByText('This is a sample family.')).toBeVisible()
   await expect(page.getByRole('heading', { name: /The Haugen family/ })).toBeVisible()
+  // It came from no program, so none is named
+  await page.goto('/#/review')
+  await expect(page.getByText('Fix them in your family tree program')).toBeVisible()
   // Its places are already located, so the map needs no lookup
   await page.goto('/#/map')
   await expect(page.locator('.leaflet-container')).toBeVisible()
