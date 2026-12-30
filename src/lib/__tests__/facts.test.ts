@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { toCsv } from '../csv'
-import { factRows, factTable, factTypes } from '../facts'
+import { factRows, factTable, factTypes, searchFacts } from '../facts'
 import type { Person } from '../model'
 import { parseRMDate } from '../rmdate'
 import { TreeBuilder, yearDate } from './fixtures'
@@ -101,5 +101,18 @@ describe('toCsv', () => {
   it('stops a spreadsheet from running text as a formula', () => {
     const csv = toCsv([['=HYPERLINK("http://example.test")', '+1 555', '-unknown-', '@home', -5, 'a=b']])
     expect(csv.slice(1)).toBe(`"'=HYPERLINK(""http://example.test"")","'+1 555","'-unknown-","'@home","-5","a=b"\r\n`)
+  })
+})
+
+describe('searchFacts', () => {
+  it('finds every word in what a row shows, whatever the accents, and nothing of a masked row', () => {
+    const b = new TreeBuilder().person(1, 'Zoé', 'Fenn', 'F', yearDate(1850)).person(2, 'Carl', 'Holt', 'M', yearDate(1860))
+    const all = factRows(b.t, { isHidden: () => false })
+    expect(searchFacts(all, 'zoe 1850').map((r) => r.personId)).toEqual([1])
+    expect(searchFacts(all, 'zoe 1860')).toEqual([])
+    expect(searchFacts(all, '  ')).toBe(all)
+    const masked = factRows(b.t, { isHidden: (p) => p?.id === 2 })
+    expect(searchFacts(masked, 'holt')).toEqual([])
+    expect(searchFacts(masked, '1860')).toEqual([])
   })
 })

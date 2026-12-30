@@ -166,23 +166,23 @@ export const birthOf = (t: TreeData, p: Person): TreeEvent | undefined =>
 export const deathOf = (t: TreeData, p: Person): TreeEvent | undefined =>
   p.deathEventId !== undefined ? t.events[p.deathEventId] : undefined
 
-/** Birth date, falling back to baptism/christening when no birth is recorded. */
-export function birthDate(t: TreeData, p: Person): GDate | undefined {
-  const b = birthOf(t, p)?.date
-  if (b?.year !== undefined) return b
-  for (const id of p.eventIds) {
-    const e = t.events[id]
-    if ((e.type === 'Baptism' || e.type === 'Christen') && e.date.year !== undefined) return e.date
-  }
-  return undefined
+/** The fact a birth date is read from: the birth, or a baptism or christening when the birth has no date */
+export function birthFact(t: TreeData, p: Person): TreeEvent | undefined {
+  const b = birthOf(t, p)
+  if (b?.date.year !== undefined) return b
+  return p.eventIds.map((id) => t.events[id]).find((e) => (e.type === 'Baptism' || e.type === 'Christen') && e.date.year !== undefined)
 }
 
-export function deathDate(t: TreeData, p: Person): GDate | undefined {
-  const d = deathOf(t, p)?.date
-  if (d?.year !== undefined) return d
-  const bur = p.burialEventId !== undefined ? t.events[p.burialEventId]?.date : undefined
-  return bur?.year !== undefined ? bur : undefined
+/** The fact a death date is read from: the death, or the burial when the death has no date */
+export function deathFact(t: TreeData, p: Person): TreeEvent | undefined {
+  const d = deathOf(t, p)
+  if (d?.date.year !== undefined) return d
+  const bur = p.burialEventId !== undefined ? t.events[p.burialEventId] : undefined
+  return bur?.date.year !== undefined ? bur : undefined
 }
+
+export const birthDate = (t: TreeData, p: Person): GDate | undefined => birthFact(t, p)?.date
+export const deathDate = (t: TreeData, p: Person): GDate | undefined => deathFact(t, p)?.date
 
 export function birthYear(t: TreeData, p: Person) {
   return birthDate(t, p)?.year

@@ -9,6 +9,15 @@ import { useTree } from '../state/TreeContext'
  */
 export function BaseTiles() {
   const { theme } = useTree()
+  const map = useMap()
+  // Here because every map has tiles. Leaflet finishes a zoom on a timer it does not cancel when the map is removed, and then fails on the map that
+  // is gone. The timer does nothing once the zoom is marked as over.
+  useEffect(
+    () => () => {
+      ;(map as unknown as { _animatingZoom: boolean })._animatingZoom = false
+    },
+    [map],
+  )
   return (
     <TileLayer
       key={theme}

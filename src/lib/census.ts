@@ -1,6 +1,6 @@
 import type { Citation, Person, TreeData, TreeEvent } from './model'
 import { earliest, latest } from './rmdate'
-import { birthChildrenOf, birthDate, birthYear, datedAfterDeath, deathDate, deathYear, sharedFactsOf } from './tree'
+import { birthChildrenOf, birthDate, birthYear, datedAfterDeath, deathDate, deathYear, sharedFactsOf, spousesOf } from './tree'
 
 // Which censuses each person should be in, and which the tree already has: the
 // grid a researcher otherwise keeps by hand. A census counts as found from what
@@ -17,16 +17,18 @@ export interface CensusSchedule {
   lost?: Record<number, string>
   /** Censuses before this year named only the head of each household */
   headsOnlyBefore?: number
+  /** A wife is listed under her husband's surname as a rule, not her own */
+  marriedNames?: boolean
 }
 
 const every10 = (from: number, to: number) => Array.from({ length: (to - from) / 10 + 1 }, (_, i) => from + i * 10)
 
 /** Country names are the app's own (`inferCountry`). A country without a list still shows the censuses its people have. */
 export const CENSUS_SCHEDULES: CensusSchedule[] = [
-  { country: 'United States', years: every10(1790, 1950), lost: { 1890: 'Most of the 1890 census was destroyed after a fire in 1921.' }, headsOnlyBefore: 1850 },
-  { country: 'United Kingdom', years: every10(1841, 1921) },
+  { country: 'United States', years: every10(1790, 1950), lost: { 1890: 'Most of the 1890 census was destroyed after a fire in 1921.' }, headsOnlyBefore: 1850, marriedNames: true },
+  { country: 'United Kingdom', years: every10(1841, 1921), marriedNames: true },
   { country: 'Canada', years: every10(1851, 1931), taken: { 1851: [1851, 1852] } },
-  { country: 'Ireland', years: [1901, 1911] },
+  { country: 'Ireland', years: [1901, 1911], marriedNames: true },
   { country: 'Norway', years: [1801, 1865, 1875, 1891, 1900, 1910, 1920] },
 ]
 
@@ -37,6 +39,26 @@ export const CENSUS_WORDS: Record<Exclude<CensusStatus, 'none'>, string> = {
   missing: 'to find',
   maybe: 'maybe',
   lost: 'records lost',
+}
+
+/** The years a record of this census may carry */
+export const takenIn = (schedule: CensusSchedule, year: number) => schedule.taken?.[year] ?? [year]
+
+/**
+ * The surname to look a person up under in a census: a married woman's is her husband's where that was the
+ * custom, once the tree shows them married (a marriage by then, or a child born by then).
+ */
+export function censusSurname(t: TreeData, p: Person, schedule: CensusSchedule, year: number): string {
+  if (p.sex !== 'F' || !schedule.marriedNames) return p.surname
+  const marriages = spousesOf(t, p.id).flatMap(({ spouse, familyId }) => {
+    if (!spouse?.surname) return []
+    const f = t.families[familyId]
+    const married = f.eventIds.map((id) => t.events[id]).find((e) => e?.type === 'Marriage' && e.date.year !== undefined)?.date.year
+    // Only a child of both by birth: a stepchild or an adopted one may have been born before the couple met
+    const from = married ?? Math.min(...f.childIds.flatMap((c) => (t.people[c] && !f.ties?.[c] ? birthYear(t, t.people[c]) ?? [] : [])))
+    return from <= year ? { from, surname: spouse.surname } : []
+  })
+  return marriages.sort((a, b) => a.from - b.from).at(-1)?.surname ?? p.surname
 }
 
 type CountryOf = (placeId?: number) => string | undefined
@@ -224,7 +246,7 @@ export function censusGrid(t: TreeData, schedule: CensusSchedule, people: readon
       .sort((a, b) => a.at - b.at)
     const used = new Set<CensusRecord>()
     const cells = schedule.years.map((year): CensusStatus => {
-      const taken = schedule.taken?.[year] ?? [year]
+      const taken = takenIn(schedule, year)
       const moment = year + 0.5
       const where = whereAt(placed, moment, country)
       // Several countries counted in the same years, so a census that does not say where it was taken

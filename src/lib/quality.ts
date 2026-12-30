@@ -1,15 +1,17 @@
-import type { GDate, Person, Place, TreeData } from './model'
+import type { GDate, Person, Place, TreeData, TreeEvent } from './model'
 import { regionsOf, sameTown } from './places'
 import { earliest, latest } from './rmdate'
 import {
   ancestorsOf,
   birthChildrenOf,
   birthDate,
+  birthFact,
   birthOf,
   birthYear,
   childrenOf,
   datedAfterDeath,
   deathDate,
+  deathFact,
   deathOf,
   isLikelyLiving,
   parentLinks,
@@ -29,6 +31,8 @@ export interface Issue {
   message: string
   /** Other people the finding is about (a child, a possible duplicate). The message may name them. */
   relatedIds?: number[]
+  /** The facts whose dates were compared to make it, any of which may be the wrong one */
+  dates?: number[]
 }
 
 export type RuleId =
@@ -139,36 +143,38 @@ export function personHasSources(t: TreeData, p: Person) {
 
 export function analyzeQuality(t: TreeData, now = new Date().getFullYear()): Issue[] {
   const issues: Issue[] = []
-  const add = (rule: RuleId, p: Person, message: string, suffix = '', related?: Person) =>
-    issues.push({ id: `${rule}:${p.id}${suffix}`, rule, severity: RULES[rule].severity, personId: p.id, message, ...(related ? { relatedIds: [related.id] } : {}) })
+  const add = (rule: RuleId, p: Person, message: string, { suffix = '', related, dates }: { suffix?: string; related?: Person; dates?: number[] } = {}) =>
+    issues.push({ id: `${rule}:${p.id}${suffix}`, rule, severity: RULES[rule].severity, personId: p.id, message, ...(related ? { relatedIds: [related.id] } : {}), ...(dates ? { dates } : {}) })
 
   for (const p of Object.values(t.people)) {
-    const b = birthDate(t, p)
-    const d = deathDate(t, p)
+    const [born, died] = [birthFact(t, p), deathFact(t, p)]
+    const [b, d] = [born?.date, died?.date]
     const [bE, bL, dE, dL] = [earliest(b), latest(b), earliest(d), latest(d)]
-    if (bE !== undefined && dL !== undefined && dL < bE) add('death-before-birth', p, `Born ${b!.display}, died ${d!.display}`)
-    if (bL !== undefined && dE !== undefined && dE - bL > 110) add('too-old', p, `Age at death ≈ ${Math.floor(dE - bL)}`)
+    if (bE !== undefined && dL !== undefined && dL < bE) add('death-before-birth', p, `Born ${b!.display}, died ${d!.display}`, { dates: [born!.id, died!.id] })
+    if (bL !== undefined && dE !== undefined && dE - bL > 110) add('too-old', p, `Age at death ≈ ${Math.floor(dE - bL)}`, { dates: [born!.id, died!.id] })
     if (!d && p.deathEventId === undefined && b?.year !== undefined && now - b.year > 110 && p.living)
       add('living-flag', p, `Marked living but born ${b.year}`)
     if (p.living && (p.deathEventId !== undefined || d)) add('living-flag', p, 'Marked living but has a death record')
 
     // An adopted child or a stepchild says nothing about how old this parent was, or whether they were alive
     for (const c of birthChildrenOf(t, p.id)) {
-      const cb = birthDate(t, c)
+      const childBorn = birthFact(t, c)
+      const cb = childBorn?.date
       const [cE, cL] = [earliest(cb), latest(cb)]
       if (cE === undefined || cL === undefined) continue
+      const about = (parentFact: TreeEvent) => ({ suffix: `:${c.id}`, related: c, dates: [parentFact.id, childBorn!.id] })
       if (bE !== undefined && bL !== undefined) {
         const maxAge = cL - bE
         const minAge = cE - bL
-        if (maxAge < 13) add('parent-too-young', p, `≈${Math.max(0, Math.floor(maxAge))} at birth of ${c.fullName}`, `:${c.id}`, c)
+        if (maxAge < 13) add('parent-too-young', p, `≈${Math.max(0, Math.floor(maxAge))} at birth of ${c.fullName}`, about(born!))
         else if ((p.sex === 'F' && minAge > 50) || (p.sex !== 'F' && minAge > 70))
-          add('parent-too-old', p, `≈${Math.floor(minAge)} at birth of ${c.fullName}`, `:${c.id}`, c)
+          add('parent-too-old', p, `≈${Math.floor(minAge)} at birth of ${c.fullName}`, about(born!))
       }
       if (dL !== undefined) {
         if (p.sex === 'F' && cE > dL)
-          add('born-after-mother-death', p, `${c.fullName} born ${cb!.display}, mother died ${d!.display}`, `:${c.id}`, c)
+          add('born-after-mother-death', p, `${c.fullName} born ${cb!.display}, mother died ${d!.display}`, about(died!))
         if (p.sex === 'M' && cE - dL > 0.85)
-          add('born-long-after-father-death', p, `${c.fullName} born ${cb!.display}, father died ${d!.display}`, `:${c.id}`, c)
+          add('born-long-after-father-death', p, `${c.fullName} born ${cb!.display}, father died ${d!.display}`, about(died!))
       }
     }
 
@@ -177,7 +183,7 @@ export function analyzeQuality(t: TreeData, now = new Date().getFullYear()): Iss
         const e = t.events[eid]
         const mL = latest(e.date)
         if (e.type === 'Marriage' && mL !== undefined && bE !== undefined && mL - bE < 14)
-          add('married-too-young', p, `Married ${e.date.display} at ≈${Math.max(0, Math.floor(mL - bE))}`, `:${eid}`)
+          add('married-too-young', p, `Married ${e.date.display} at ≈${Math.max(0, Math.floor(mL - bE))}`, { suffix: `:${eid}`, dates: [born!.id, eid] })
       }
     }
 
@@ -188,7 +194,7 @@ export function analyzeQuality(t: TreeData, now = new Date().getFullYear()): Iss
         if (datedAfterDeath(e.type) || /\bwill\b/i.test(e.type)) continue
         const eE = earliest(e.date)
         if (eE !== undefined && eE > dL + 0.1)
-          add('event-after-death', p, `${e.type} ${e.date.display} after death ${d!.display}`, `:${eid}`)
+          add('event-after-death', p, `${e.type} ${e.date.display} after death ${d!.display}`, { suffix: `:${eid}`, dates: [died!.id, eid] })
       }
     }
 
@@ -200,7 +206,7 @@ export function analyzeQuality(t: TreeData, now = new Date().getFullYear()): Iss
       add('isolated', p, 'No family links')
     if (p.sex === 'U') add('unknown-sex', p, 'Sex not recorded')
     for (const ev of [birthOf(t, p), deathOf(t, p)])
-      if (ev && ev.date.modifier === 'text' && ev.date.raw) add('text-date', p, `${ev.type}: “${ev.date.display}”`, `:${ev.id}`)
+      if (ev && ev.date.modifier === 'text' && ev.date.raw) add('text-date', p, `${ev.type}: “${ev.date.display}”`, { suffix: `:${ev.id}` })
   }
 
   // Possible duplicates: same normalized name, and nothing in the tree that tells the two apart
@@ -217,10 +223,37 @@ export function analyzeQuality(t: TreeData, now = new Date().getFullYear()): Iss
         const [a, c] = [group[i], group[j]]
         if (toldApart(t, a, c)) continue
         const yc = birthYear(t, c)
-        add('possible-duplicate', a, `Matches #${c.id} ${c.fullName}${yc ? ` (b. ${yc})` : ''}`, `:${c.id}`, c)
+        add('possible-duplicate', a, `Matches #${c.id} ${c.fullName}${yc ? ` (b. ${yc})` : ''}`, { suffix: `:${c.id}`, related: c })
       }
   }
   return issues
+}
+
+export interface CauseGroup {
+  /** The one fact whose date every finding in the group rests on; absent for a finding on its own */
+  cause?: number
+  items: Issue[]
+}
+
+/**
+ * Findings with those that rest on one date brought together, since a single wrong date can raise several: the
+ * date behind the most findings takes them first, and each finding is in one group only. A group stands where
+ * its first finding stood, so the order given is kept.
+ */
+export function groupByCause(list: readonly Issue[]): CauseGroup[] {
+  const byDate = new Map<number, Issue[]>()
+  for (const i of list) for (const d of i.dates ?? []) byDate.set(d, [...(byDate.get(d) ?? []), i])
+  const groupOf = new Map<Issue, CauseGroup>()
+  // Dates by how many findings they are behind. One that has lost some to a bigger group waits for its new turn.
+  const bySize: number[][] = []
+  for (const [d, items] of byDate) (bySize[items.length] ??= []).push(d)
+  for (let size = bySize.length - 1; size > 1; size--)
+    for (const cause of bySize[size] ?? []) {
+      const group = { cause, items: byDate.get(cause)!.filter((i) => !groupOf.has(i)) }
+      if (group.items.length === size) for (const i of group.items) groupOf.set(i, group)
+      else (bySize[group.items.length] ??= []).push(cause)
+    }
+  return [...new Set(list.map((i) => groupOf.get(i) ?? { items: [i] }))]
 }
 
 export interface PlaceVariantGroup {

@@ -1,10 +1,10 @@
 import { useMemo } from 'react'
 import { Link } from 'react-router'
-import { ArrowDownUp, Download, GitCommitVertical, Search } from 'lucide-react'
+import { ArrowDownUp, Download, GitCommitVertical } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
 import { useUrlFilters, useUrlText } from '../components/urlState'
 import { saveCsv } from '../components/saveCsv'
-import { Avatar, Badge, Button, Meter, PageHeader, PersonChip, cx, Select, ShowMore } from '../components/ui'
+import { SearchField, Avatar, Badge, Button, Meter, PageHeader, PersonChip, cx, Select, ShowMore } from '../components/ui'
 import { ancestorsOf, birthDate, birthOf, deathDate, deathOf, isLikelyLiving, lifespanLabel, relationship, searchPeople } from '../lib/tree'
 import { century, countBy } from '../lib/stats'
 
@@ -82,16 +82,15 @@ export function PeoplePage() {
         }
       />
       <div className="card mb-4 flex flex-wrap items-center gap-2 p-3">
-        <div className="field flex min-w-[200px] flex-1 items-center gap-2 rounded-xl border border-line bg-surface-2 px-3">
-          <Search size={15} className="text-muted" />
-          <input
-            value={qText}
-            onChange={(e) => {
-              setQText(e.target.value)
-              setParam('q', e.target.value)
-            }}
-            placeholder="Filter by name or year" aria-label="Filter by name or year" className="h-9 flex-1 bg-transparent text-sm placeholder:text-faint" />
-        </div>
+        <SearchField
+          value={qText}
+          onChange={(v) => {
+            setQText(v)
+            setParam('q', v)
+          }}
+          placeholder="Filter by name or year"
+          label="Filter by name or year"
+        />
         <Select value={surname} onChange={(e) => setParam('surname', e.target.value)} className="min-w-0 max-w-full">
           <option value="">All surnames</option>
           {surnames.map((s) => (

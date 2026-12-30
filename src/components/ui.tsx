@@ -1,6 +1,6 @@
 import type { ComponentProps, ReactNode } from 'react'
 import { Link } from 'react-router'
-import { AlertOctagon, AlertTriangle, Info } from 'lucide-react'
+import { AlertOctagon, AlertTriangle, Info, Search } from 'lucide-react'
 import type { Media, Person, TreeData } from '../lib/model'
 import type { Severity } from '../lib/quality'
 import { lifespanLabel } from '../lib/tree'
@@ -120,6 +120,16 @@ export function ShowMore({ total, limit, onMore, className }: { total: number; l
 /** A native select in the app's style. `compact` suits dense toolbars; `className` is for width and spacing only. */
 export function Select({ compact, className, ...props }: ComponentProps<'select'> & { compact?: boolean }) {
   return <select {...props} className={cx('tap rounded-xl border border-line bg-surface-2 px-2.5 text-sm text-ink', compact ? 'h-8' : 'h-9', className)} />
+}
+
+/** The search box at the head of a list */
+export function SearchField({ value, onChange, placeholder, label }: { value: string; onChange: (v: string) => void; placeholder: string; label: string }) {
+  return (
+    <div className="field flex min-w-[200px] flex-1 items-center gap-2 rounded-xl border border-line bg-surface-2 px-3">
+      <Search size={15} className="shrink-0 text-muted" />
+      <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label={label} className="h-9 min-w-0 flex-1 bg-transparent text-sm placeholder:text-faint" />
+    </div>
+  )
 }
 
 export function Segmented<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { value: T; label: ReactNode }[] }) {

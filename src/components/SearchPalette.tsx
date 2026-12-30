@@ -63,9 +63,9 @@ export function SearchPalette({ onClose }: { onClose: () => void }) {
           .map((p) => person(p, 'Recently viewed')),
       ]
     }
-    const r = searchTree(tree, q, NAV_ITEMS)
+    const r = searchTree(tree, q, NAV_ITEMS, isHidden)
     return [
-      ...r.people.filter((p) => !isHidden(p)).map((p) => person(p, 'People')),
+      ...r.people.map((p) => person(p, 'People')),
       ...r.surnames.map((s): Item => ({ key: `s${s.name}`, group: 'Surnames', label: s.name, sub: plural(s.count, 'person', 'people'), icon: tile(<Users size={15} />), to: `/people?surname=${encodeURIComponent(s.name)}` })),
       ...r.places.map((pl): Item => ({ key: `pl${pl.id}`, group: 'Places', label: pl.name, sub: plural(pl.uses, 'event'), icon: tile(<MapPin size={15} />), to: `/map?place=${pl.id}` })),
       ...r.sources.map((s): Item => ({ key: `so${s.id}`, group: 'Sources', label: s.name, sub: plural(s.citations, 'citation'), icon: tile(<BookOpen size={15} />), to: `/sources?q=${encodeURIComponent(s.name)}` })),

@@ -42,3 +42,28 @@ export function useScrollMemory(ref: RefObject<HTMLElement | null>) {
     }
   }, [location.key, location.pathname, type, ref])
 }
+
+const kept = new Map<string, { left: number; top: number }>()
+
+/**
+ * The same for a chart or table that scrolls inside its own card: give it the ref, and Back
+ * returns it to where that entry was left.
+ */
+export function useKeptScroll<T extends HTMLElement>() {
+  const location = useLocation()
+  // An address typed by hand has the same key on every page
+  const key = `${location.pathname} ${location.key}`
+  const ref = useRef<T>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const at = kept.get(key)
+    if (at) el.scrollTo(at.left, at.top)
+    const save = () => kept.set(key, { left: el.scrollLeft, top: el.scrollTop })
+    // A filter change is a new entry that keeps the place, whether or not it is scrolled again
+    save()
+    el.addEventListener('scroll', save, { passive: true })
+    return () => el.removeEventListener('scroll', save)
+  }, [key])
+  return ref
+}
