@@ -1,38 +1,26 @@
 import { useMemo } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link } from 'react-router'
 import { ArrowDownUp, Download, GitCommitVertical, Search } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
-import { liveSearchParams, useUrlText } from '../components/urlState'
+import { useUrlFilters, useUrlText } from '../components/urlState'
 import { saveCsv } from '../components/saveCsv'
-import { Avatar, Badge, Button, Meter, PageHeader, PersonChip, cx, Select } from '../components/ui'
+import { Avatar, Badge, Button, Meter, PageHeader, PersonChip, cx, Select, ShowMore } from '../components/ui'
 import { ancestorsOf, birthDate, birthOf, deathDate, deathOf, isLikelyLiving, lifespanLabel, relationship, searchPeople } from '../lib/tree'
 import { century, countBy } from '../lib/stats'
 
 type SortKey = 'name' | 'birth' | 'complete'
-/** People shown before "Show more" */
-const PAGE = 100
 
 export function PeoplePage() {
   const { tree, homeId, completenessById, issues, reviewed, isHidden, displayName } = useLoadedTree()
-  const [params, setParams] = useSearchParams()
+  const { params, setParam, limit, showMore } = useUrlFilters()
   // Every filter lives in the URL, so Back from a profile returns to the same list
   const q = params.get('q') ?? ''
   const [qText, setQText] = useUrlText(q)
   const sortParam = params.get('sort')
   const sort: SortKey = sortParam === 'name' || sortParam === 'complete' ? sortParam : 'birth'
-  const limit = Math.max(PAGE, Number(params.get('limit')) || PAGE)
   const surname = params.get('surname') ?? ''
   const centuryFilter = params.get('century') ?? ''
   const scope = params.get('scope') ?? 'all'
-
-  const setParam = (k: string, v: string) => {
-    const next = liveSearchParams()
-    if (v) next.set(k, v)
-    else next.delete(k)
-    // A different filter starts the list from the top again
-    if (k !== 'limit') next.delete('limit')
-    setParams(next, { replace: true })
-  }
 
   const ancestors = useMemo(() => (homeId ? ancestorsOf(tree, homeId) : new Map<number, number>()), [tree, homeId])
   const issueCount = useMemo(() => {
@@ -93,8 +81,8 @@ export function PeoplePage() {
           </Button>
         }
       />
-      <div className="card mb-4 flex flex-wrap items-center gap-3 p-3">
-        <div className="field flex min-w-[220px] flex-1 items-center gap-2 rounded-xl border border-line bg-surface-2 px-3">
+      <div className="card mb-4 flex flex-wrap items-center gap-2 p-3">
+        <div className="field flex min-w-[200px] flex-1 items-center gap-2 rounded-xl border border-line bg-surface-2 px-3">
           <Search size={15} className="text-muted" />
           <input
             value={qText}
@@ -127,12 +115,12 @@ export function PeoplePage() {
             ['issues', 'Has issues'],
             ['living', 'Possibly living'],
           ].map(([v, l]) => (
-            <button key={v} onClick={() => setParam('scope', v === 'all' ? '' : v)} aria-pressed={scope === v} className={cx('tap rounded-lg px-3 py-1.5 text-sm', scope === v ? 'bg-accent-soft text-accent-strong' : 'text-muted hover:bg-surface-2')}>
+            <button key={v} onClick={() => setParam('scope', v === 'all' ? '' : v)} aria-pressed={scope === v} className={cx('tap rounded-lg px-2.5 py-1.5 text-sm', scope === v ? 'bg-accent-soft text-accent-strong' : 'text-muted hover:bg-surface-2')}>
               {l}
             </button>
           ))}
         </div>
-        <label className="ml-auto flex items-center gap-2 text-sm text-muted">
+        <label className="flex items-center gap-2 text-sm text-muted">
           <ArrowDownUp size={14} />
           <Select value={sort} onChange={(e) => setParam('sort', e.target.value === 'birth' ? '' : e.target.value)} aria-label="Sort by">
             <option value="birth">Birth date</option>
@@ -251,13 +239,7 @@ export function PeoplePage() {
         </table>
         {!visible.length && <div className="p-6 text-center text-sm text-muted">Nobody matches these filters.</div>}
       </div>
-      {rows.length > limit && (
-        <div className="mt-3 text-center">
-          <Button variant="ghost" onClick={() => setParam('limit', String(limit + 200))}>
-            Show more ({(rows.length - limit).toLocaleString()} remaining)
-          </Button>
-        </div>
-      )}
+      <ShowMore total={rows.length} limit={limit} onMore={showMore} className="mt-3" />
     </>
   )
 }

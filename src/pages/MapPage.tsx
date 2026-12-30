@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { CircleMarker, MapContainer, Polyline, Tooltip as LTooltip } from 'react-leaflet'
 import { ExternalLink, Loader2, MapPinned, Pause, Play, Route, X } from 'lucide-react'
@@ -7,6 +7,7 @@ import { BaseTiles, FitBounds } from '../components/MapBits'
 import { Badge, Button, Card, PageHeader, PersonChip, Segmented, cx, Select } from '../components/ui'
 import { birthDate, fatherOf, motherOf } from '../lib/tree'
 import { haversineKm, maxOf, mean, minOf } from '../lib/stats'
+import { plural } from '../lib/text'
 import { placeSummary, type WikiSummary } from '../lib/wiki'
 import { locatablePlaces } from '../lib/geocode'
 import { WebLinks } from '../components/WebLinks'
@@ -98,20 +99,21 @@ export function MapPage() {
   }, [tree, coords, until])
 
   const [playing, setPlaying] = useState(false)
-  const play = () => {
-    if (playing) return
-    setPlaying(true)
-    let y = years[0]
-    setUntil(y)
-    const iv = setInterval(() => {
-      y += 10
-      setUntil(Math.min(y, years[1]))
-      if (y >= years[1]) {
-        clearInterval(iv)
-        setPlaying(false)
-      }
-    }, 450)
+  const [first, last] = years
+  // Goes on from where it was paused, and from the start once it has reached the end
+  const togglePlay = () => {
+    if (!playing && until >= last) setUntil(first)
+    setPlaying(!playing)
   }
+  useEffect(() => {
+    if (!playing) return
+    const step = setTimeout(() => {
+      const next = Math.min(until + 10, last)
+      setUntil(next)
+      if (next >= last) setPlaying(false)
+    }, 450)
+    return () => clearTimeout(step)
+  }, [playing, until, last])
 
   const fitPoints = mode === 'center' ? centers.map((c) => c.ll) : byPlace.map((p) => p.ll)
   const maxCount = byPlace[0]?.evs.length ?? 1
@@ -166,7 +168,7 @@ export function MapPage() {
         </div>
       )}
 
-      <div className="grid gap-4 xl:grid-cols-[1fr_360px]">
+      <div className="grid gap-4 grid-cols-1 xl:grid-cols-[minmax(0,1fr)_360px]">
         {/* `isolate` keeps the map's layers and the panels laid over it (numbered in the hundreds) under the menu and dialogs */}
         <div className="card relative isolate h-[calc(100vh-16rem)] min-h-[460px] overflow-hidden">
           <MapContainer center={[45, -80]} zoom={4} className="h-full w-full" worldCopyJump>
@@ -184,7 +186,7 @@ export function MapPage() {
                   <LTooltip>
                     <strong>{tree.places[placeId].name}</strong>
                     <br />
-                    {evs.length} event{evs.length > 1 ? 's' : ''}
+                    {plural(evs.length, 'event')}
                   </LTooltip>
                 </CircleMarker>
               ))}
@@ -213,14 +215,27 @@ export function MapPage() {
           </MapContainer>
 
           <div className="absolute bottom-4 left-4 right-4 z-[500] flex flex-wrap items-center gap-3 rounded-xl border border-line bg-surface/90 px-3 py-2 text-sm backdrop-blur md:right-auto md:min-w-[460px]">
-            <button onClick={play} disabled={playing} className="tap inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent text-on-accent disabled:opacity-60" aria-label="Play through time">
+            <button onClick={togglePlay} className="tap inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent text-on-accent" aria-label={playing ? 'Pause' : 'Play through time'}>
               {playing ? <Pause size={14} /> : <Play size={14} />}
             </button>
             <span className="text-muted">Up to</span>
-            <input type="range" min={years[0]} max={years[1]} step={10} value={until} onChange={(e) => setUntil(Number(e.target.value))} className="flex-1 accent-[var(--accent)]" />
+            <input
+              type="range"
+              min={first}
+              max={last}
+              step={10}
+              value={until}
+              onChange={(e) => {
+                // Moving the slider by hand takes over from playing
+                setPlaying(false)
+                setUntil(Number(e.target.value))
+              }}
+              aria-label="Show events up to this year"
+              className="min-w-28 flex-1 accent-[var(--accent)]"
+            />
             <span className="w-12 font-display text-lg font-semibold tabular-nums">{until}</span>
             {mode === 'places' && (
-              <Select value={type} onChange={(e) => setType(e.target.value as typeof type)} compact>
+              <Select value={type} onChange={(e) => setType(e.target.value as typeof type)} aria-label="Event type" compact>
                 {EVENT_TYPES.map((t) => (
                   <option key={t}>{t}</option>
                 ))}
@@ -302,7 +317,7 @@ function MigrationStats({ migrations }: { migrations: { year: number; km: number
                 <li key={c} className="flex items-center justify-between">
                   <span>{c}s</span>
                   <span className="text-muted">
-                    <span className="font-medium tabular-nums text-ink">{Math.round(med).toLocaleString()} km</span> · {kms.length} moves
+                    <span className="font-medium tabular-nums text-ink">{Math.round(med).toLocaleString()} km</span> · {plural(kms.length, 'move')}
                   </span>
                 </li>
               )
@@ -344,7 +359,7 @@ function PlacePanel({ placeId, onClose }: { placeId: number; onClose: () => void
       <div className="mb-3 flex flex-wrap gap-2">
         {g?.country && <Badge tone="teal">{g.country}</Badge>}
         {g?.state && <Badge>{g.state}</Badge>}
-        <Badge tone="accent">{evs.length} events</Badge>
+        <Badge tone="accent">{plural(evs.length, 'event')}</Badge>
         {land && <Badge tone="amber">Indigenous land</Badge>}
       </div>
       {land && <p className="mb-3 text-sm text-muted">{land}</p>}

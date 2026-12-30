@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router'
 import { CheckCheck, CheckCircle2, Circle, Download, MapPinOff, Undo2, X } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
 import { plural } from '../lib/text'
-import { Button, Card, PageHeader, PersonChip, Segmented, SeverityBadge, cx, Select } from '../components/ui'
+import { Button, Card, PageHeader, PersonChip, Segmented, SeverityBadge, cx, Select, ShowMore } from '../components/ui'
+import { useUrlFilters, useUrlTick } from '../components/urlState'
 import { saveCsv } from '../components/saveCsv'
 import { FindingDetail, useFindingPeople } from '../components/Finding'
 import { RULES, openCounts, openSummary, placeVariants, type Issue, type RuleId, type Severity } from '../lib/quality'
@@ -13,16 +13,12 @@ const SEVERITY_RANK: Record<Severity, number> = { critical: 0, warning: 1, info:
 export function ReviewPage() {
   const { tree, issues, reviewed, setReviewedMany, isHidden, displayName } = useLoadedTree()
   const findingPeople = useFindingPeople()
-  const [rule, setRule] = useState<RuleId | 'all'>('all')
-  // Links such as the setup checklist's can open the page on one severity
-  const [params] = useSearchParams()
-  const [severity, setSeverity] = useState<Severity | 'all'>(() => {
-    const s = params.get('severity')
-    return s === 'critical' || s === 'warning' || s === 'info' ? s : 'all'
-  })
-  const [showReviewed, setShowReviewed] = useState(false)
-  const [group, setGroup] = useState<'finding' | 'person'>('finding')
-  const [limit, setLimit] = useState(100)
+  // Every filter lives in the URL, so Back from a profile returns to the same list, and links such as the
+  // setup checklist's can open the page on one severity
+  const { params, setParam, limit, showMore } = useUrlFilters()
+  const severity = (Object.keys(SEVERITY_RANK) as Severity[]).find((s) => s === params.get('severity')) ?? 'all'
+  const group = params.get('group') === 'person' ? 'person' : 'finding'
+  const [showReviewed, setShowReviewed] = useUrlTick('show', 'reviewed')
   /** The last bulk action, kept so it can be taken back */
   const [undo, setUndo] = useState<{ ids: string[]; where: string }>()
   const variants = useMemo(() => placeVariants(tree), [tree])
@@ -39,6 +35,10 @@ export function ReviewPage() {
     if (variants.length) m.set('place-variant', { open: variants.length, total: variants.length })
     return m
   }, [issues, reviewed, variants])
+  // A check with nothing in this tree is not offered, so a link to one shows them all
+  const ruleOrder = (Object.keys(RULES) as RuleId[]).filter((r) => counts.has(r))
+  const rule = ruleOrder.find((r) => r === params.get('rule')) ?? 'all'
+  const setRule = (r: RuleId | 'all') => setParam('rule', r === 'all' ? '' : r)
 
   const list = issues
     .filter((i) => (rule === 'all' || i.rule === rule) && (severity === 'all' || i.severity === severity) && (showReviewed || !reviewed.has(i.id)))
@@ -53,13 +53,7 @@ export function ReviewPage() {
   const placesOnly = rule === 'place-variant'
   const shown = placesOnly ? variants.length : group === 'person' ? byPerson.length : list.length
   const localities = variants.length === 1 ? '1 locality is' : `${variants.length.toLocaleString()} localities are`
-  const showMore = shown > limit && (
-    <div className="text-center">
-      <Button variant="ghost" onClick={() => setLimit((l) => l + 200)}>
-        Show more ({(shown - limit).toLocaleString()} remaining)
-      </Button>
-    </div>
-  )
+  const more = <ShowMore total={shown} limit={limit} onMore={showMore} />
 
   const markAll = (ids: string[], where: string) => {
     setReviewedMany(ids, true)
@@ -72,7 +66,6 @@ export function ReviewPage() {
     saveCsv('tree-review.csv', rows)
   }
 
-  const ruleOrder = (Object.keys(RULES) as RuleId[]).filter((r) => counts.has(r))
   const open = openCounts(issues, reviewed)
 
   return (
@@ -114,14 +107,19 @@ export function ReviewPage() {
             </div>
           </Card>
           <Card title="Filters">
-            <Select value={severity} onChange={(e) => setSeverity(e.target.value as Severity | 'all')} aria-label="Severity" className="mb-3 w-full">
+            <Select value={severity} onChange={(e) => setParam('severity', e.target.value === 'all' ? '' : e.target.value)} aria-label="Severity" className="mb-3 w-full">
               <option value="all">All severities</option>
               <option value="critical">Critical</option>
               <option value="warning">Warning</option>
               <option value="info">Info</option>
             </Select>
             <label className="flex items-center gap-2 text-sm text-muted">
-              <input type="checkbox" checked={showReviewed} onChange={(e) => setShowReviewed(e.target.checked)} className="accent-[var(--accent)]" />
+              <input
+                type="checkbox"
+                checked={showReviewed}
+                onChange={(e) => setShowReviewed(e.target.checked)}
+                className="accent-[var(--accent)]"
+              />
               Show reviewed
             </label>
           </Card>
@@ -134,7 +132,7 @@ export function ReviewPage() {
               {!placesOnly && (
                 <Segmented
                   value={group}
-                  onChange={setGroup}
+                  onChange={(v) => setParam('group', v === 'person' ? v : '')}
                   options={[
                     { value: 'finding', label: 'By finding' },
                     { value: 'person', label: 'By person' },
@@ -211,7 +209,7 @@ export function ReviewPage() {
               )}
             </>
           )}
-          {!placesOnly && showMore}
+          {!placesOnly && more}
 
           {(rule === 'all' || placesOnly) && variants.length > 0 && (
             <Card title="Place names to standardize" subtitle={`${localities} spelled more than one way. Merging them in RootsMagic improves maps and statistics.`} actions={<MapPinOff size={16} className="text-muted" />}>
@@ -233,7 +231,7 @@ export function ReviewPage() {
               <p className="mt-3 text-xs text-muted">The most-used spelling is highlighted as a suggested standard.</p>
             </Card>
           )}
-          {placesOnly && showMore}
+          {placesOnly && more}
         </div>
       </div>
     </>

@@ -105,6 +105,18 @@ export function ButtonLink({ to, children, variant = 'secondary', title }: { to:
   )
 }
 
+/** Under a list cut short at `limit`: how many more there are, and a button for them */
+export function ShowMore({ total, limit, onMore, className }: { total: number; limit: number; onMore: () => void; className?: string }) {
+  if (total <= limit) return null
+  return (
+    <div className={cx('text-center', className)}>
+      <Button variant="ghost" onClick={onMore}>
+        Show more ({(total - limit).toLocaleString()} remaining)
+      </Button>
+    </div>
+  )
+}
+
 /** A native select in the app's style. `compact` suits dense toolbars; `className` is for width and spacing only. */
 export function Select({ compact, className, ...props }: ComponentProps<'select'> & { compact?: boolean }) {
   return <select {...props} className={cx('tap rounded-xl border border-line bg-surface-2 px-2.5 text-sm text-ink', compact ? 'h-8' : 'h-9', className)} />

@@ -1,12 +1,13 @@
 import { TODAY } from '../lib/now'
 import { useMemo, useState } from 'react'
-import { useParams } from 'react-router'
+import { useNavigate, useParams } from 'react-router'
 import { Printer } from 'lucide-react'
 import { useLoadedTree, useMediaUrl } from '../state/TreeContext'
 import type { Person, TreeData } from '../lib/model'
 import { narrative } from '../lib/narrative'
 import { birthDate, childrenOf, fatherOf, isLikelyLiving, lifespanLabel, motherOf } from '../lib/tree'
 import { hasPrivate, withoutPrivate } from '../lib/privacy'
+import { PersonPicker } from '../components/PersonPicker'
 import { PrivateNotKnown } from '../components/PrivateNotKnown'
 import { Button, PageHeader, Segmented, primaryImageKey, Select } from '../components/ui'
 import { Logo } from '../components/Logo'
@@ -35,6 +36,7 @@ function ahnentafel(t: TreeData, rootId: number, gens: number) {
 
 export function BookPage() {
   const { id } = useParams()
+  const navigate = useNavigate()
   const { tree: full, homeId, displayName } = useLoadedTree()
   // A book is made to be handed on, so what the owner marked private in RootsMagic stays out unless they ask for it
   const [withPrivate, setWithPrivate] = useState(false)
@@ -68,6 +70,10 @@ export function BookPage() {
         />
         <PrivateNotKnown what="book printed" className="mb-4" />
         <div className="card mb-6 flex flex-wrap items-center gap-4 p-4 text-sm">
+          <div className="flex w-full items-center gap-2 text-muted sm:w-auto">
+            About
+            <PersonPicker value={full.people[subjectId]} onChange={(pid) => navigate(`/book/${pid}`)} label="Whose ancestors the book is about" />
+          </div>
           <label className="flex items-center gap-2 text-muted">
             Generations
             <Select value={gens} onChange={(e) => setGens(Number(e.target.value))} compact>

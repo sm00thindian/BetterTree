@@ -1,15 +1,13 @@
-import { useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useMemo } from 'react'
+import { Link } from 'react-router'
 import { Check, CircleHelp, Download, Minus, Search, type LucideIcon } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
-import { liveSearchParams } from '../components/urlState'
+import { useUrlFilters, useUrlTick } from '../components/urlState'
 import { saveCsv } from '../components/saveCsv'
-import { Button, Empty, PageHeader, Select, cx } from '../components/ui'
+import { Button, Empty, PageHeader, Select, cx, ShowMore } from '../components/ui'
 import { CENSUS_SCHEDULES, CENSUS_WORDS, censusCountries, censusGrid, censusTable, type CensusStatus } from '../lib/census'
 import { ancestorsOf, knowsShared } from '../lib/tree'
 
-/** People shown before "Show more" */
-const PAGE = 100
 
 // Status is always an icon and a word as well as a colour
 const MARK: Record<Exclude<CensusStatus, 'none'>, { icon: LucideIcon; label: string; className: string; hint: string }> = {
@@ -23,22 +21,13 @@ const ORDER = ['found', 'missing', 'maybe', 'lost'] as const
 /** One row per person and one column per census year: what the tree has, and what is still to find. */
 export function CensusPage() {
   const { tree, homeId, isHidden, displayName, countryOf } = useLoadedTree()
-  const [params, setParams] = useSearchParams()
+  const { params, setParam, limit, showMore } = useUrlFilters()
   const countries = useMemo(() => censusCountries(tree, countryOf), [tree, countryOf])
   const schedule = countries.find((s) => s.country === params.get('country')) ?? countries[0]
   const direct = useMemo(() => (homeId ? new Set([homeId, ...ancestorsOf(tree, homeId).keys()]) : new Set<number>()), [tree, homeId])
   // Direct ancestors are the usual list to work through; a home person with none recorded gets everyone
   const scope = params.get('scope') === 'all' || direct.size < 2 ? 'all' : 'ancestors'
-  // The URL catches up a render after a change, so the tick itself is kept here and only starts from the URL
-  const [toFindOnly, setToFindOnly] = useState(params.get('show') === 'tofind')
-  const limit = Math.max(PAGE, Number(params.get('limit')) || PAGE)
-  const setParam = (k: string, v: string) => {
-    const next = liveSearchParams()
-    if (v) next.set(k, v)
-    else next.delete(k)
-    if (k !== 'limit') next.delete('limit')
-    setParams(next, { replace: true })
-  }
+  const [toFindOnly, setToFindOnly] = useUrlTick('show', 'tofind')
 
   const grid = useMemo(() => {
     if (!schedule) return undefined
@@ -93,10 +82,7 @@ export function CensusPage() {
           <input
             type="checkbox"
             checked={toFindOnly}
-            onChange={(e) => {
-              setToFindOnly(e.target.checked)
-              setParam('show', e.target.checked ? 'tofind' : '')
-            }}
+            onChange={(e) => setToFindOnly(e.target.checked)}
             className="accent-[var(--accent)]"
           />{' '}
           Only people with a census to find
@@ -167,13 +153,7 @@ export function CensusPage() {
           </table>
         </div>
       )}
-      {rows.length > limit && (
-        <div className="mt-4 text-center">
-          <Button variant="ghost" onClick={() => setParam('limit', String(limit + 200))}>
-            Show more ({(rows.length - limit).toLocaleString()} remaining)
-          </Button>
-        </div>
-      )}
+      <ShowMore total={rows.length} limit={limit} onMore={showMore} className="mt-4" />
       <p className="mt-4 max-w-3xl text-sm text-muted">
         A census counts as found when the tree has a Census fact for that year, or a fact cited to a census source. It counts as still to find only when the tree shows the person alive and living in {schedule.country} at the time; otherwise it is a
         maybe.{' '}

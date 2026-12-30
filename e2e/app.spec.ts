@@ -43,6 +43,19 @@ async function importBackupWithPhoto(page: Page, media?: { file?: string; bytes?
   await page.waitForURL(/#\/$/)
 }
 
+async function openSample(page: Page) {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Explore a sample family' }).click()
+  await page.waitForURL(/#\/$/)
+}
+
+/** Choose a shared pack's file on the landing page */
+async function choosePack(page: Page, name: string, bytes: Uint8Array) {
+  const chooser = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: /Choose the pack file/ }).click()
+  await (await chooser).setFiles({ name, mimeType: 'application/zip', buffer: Buffer.from(bytes) })
+}
+
 async function openNav(page: Page, name: string) {
   // Below 1024px the sidebar is a drawer. Wait for its button instead of checking once:
   // right after a navigation the page may not have rendered yet, and the closed drawer is inert.
@@ -84,9 +97,7 @@ test('landing: phones are offered a Home Screen shortcut, desktops are not', asy
 })
 
 test('landing: a visitor can explore a made-up sample family before opening their own', async ({ page }) => {
-  await page.goto('/')
-  await page.getByRole('button', { name: 'Explore a sample family' }).click()
-  await page.waitForURL(/#\/$/)
+  await openSample(page)
   await expect(page.getByText('This is a sample family.')).toBeVisible()
   await expect(page.getByRole('heading', { name: /The Haugen family/ })).toBeVisible()
   // Its places are already located, so the map needs no lookup
@@ -618,7 +629,7 @@ test('a pack sent as a file opens with its passcode, photos included', async ({ 
   // The panel explains how to send it, and where family opens it
   const made = page.getByRole('status').filter({ hasText: 'Pack created' })
   await expect(made).toContainText('Simplest: send the file')
-  await expect(made).toContainText('Sent a file instead?')
+  await expect(made).toContainText('Choose the pack file')
   const fullNames = Object.keys(unzipSync(new Uint8Array(full.bytes)))
   expect(fullNames.some((n) => /\/m\/\d+\.bin$/.test(n))).toBe(true)
 
@@ -639,9 +650,7 @@ test('a pack sent as a file opens with its passcode, photos included', async ({ 
   })
   await v.goto('/')
   const card = v.locator('form', { hasText: 'Open a shared tree' })
-  const chooser = v.waitForEvent('filechooser')
-  await card.getByRole('button', { name: /Sent a file instead/ }).click()
-  await (await chooser).setFiles({ name: full.name, mimeType: 'application/zip', buffer: full.bytes })
+  await choosePack(v, full.name, full.bytes)
   await expect(card.getByText(full.name)).toBeVisible()
   await v.getByLabel('Passcode').fill('not the passcode')
   await card.getByRole('button', { name: /Open file/ }).click()
@@ -650,10 +659,10 @@ test('a pack sent as a file opens with its passcode, photos included', async ({ 
   await card.getByRole('button', { name: /Open file/ }).click()
   await expect(v.getByRole('heading', { name: /The Moss family/ })).toBeVisible({ timeout: 20_000 })
 
-  // The photo came with it, and nothing was fetched from the site's published trees
+  // The photo came with it, and nothing was asked of the site but which trees it has
   await openNav(v, 'Media')
   await expect(v.locator('main button img').first()).toBeVisible()
-  expect(requested).toEqual([])
+  expect(requested.filter((u) => !u.endsWith('/trees/index.json'))).toEqual([])
 
   // It stays between visits, and is listed as shared
   await v.reload()
@@ -687,9 +696,7 @@ test('a pack sent as a file opens with its passcode, photos included', async ({ 
 test('landing: a zip that is not a pack is refused with an explanation', async ({ page }) => {
   await page.goto('/')
   const card = page.locator('form', { hasText: 'Open a shared tree' })
-  const chooser = page.waitForEvent('filechooser')
-  await card.getByRole('button', { name: /Sent a file instead/ }).click()
-  await (await chooser).setFiles({ name: 'holiday-photos.zip', mimeType: 'application/zip', buffer: Buffer.from(zipSync({ 'a.txt': new Uint8Array([1]) })) })
+  await choosePack(page, 'holiday-photos.zip', zipSync({ 'a.txt': new Uint8Array([1]) }))
   await page.getByLabel('Passcode').fill('anything at all')
   await card.getByRole('button', { name: /Open file/ }).click()
   await expect(card.getByRole('alert')).toContainText('not a BetterTree pack')
@@ -1118,9 +1125,7 @@ test('phones: the open menu covers the map, not the other way round', async ({ p
 })
 
 test('review: the place spellings are one of the checks, so they can be found again', async ({ page }) => {
-  await page.goto('/')
-  await page.getByRole('button', { name: 'Explore a sample family' }).click()
-  await page.waitForURL(/#\/$/)
+  await openSample(page)
   await page.goto('/#/review')
   await expect(page.getByRole('heading', { name: 'Review', level: 1 })).toBeVisible()
   // A list on a wide screen and a picker on a narrow one
@@ -1132,4 +1137,141 @@ test('review: the place spellings are one of the checks, so they can be found ag
   // Only the places: no findings about people, and no "nothing left" in their place
   await expect(page.getByText('No citations')).toHaveCount(0)
   await expect(page.getByText('Nothing left')).toHaveCount(0)
+})
+
+test('landing: with nothing published, the pack file comes first and a passcode is not asked for on its own', async ({ page }) => {
+  await page.route('**/trees/index.json', (route) => route.fulfill({ json: { trees: [] } }))
+  await page.goto('/')
+  const card = page.locator('form', { hasText: 'Open a shared tree' })
+  await expect(card.getByText('This site has no shared trees right now')).toBeVisible()
+  await expect(card.getByLabel('Passcode')).toHaveCount(0)
+  await choosePack(page, 'bettertree-pack-x.zip', zipSync({ 'a.txt': new Uint8Array([1]) }))
+  // The passcode field appears with the file, ready to type in
+  await expect(card.getByLabel('Passcode')).toBeFocused()
+  await card.getByRole('button', { name: 'Remove file' }).click()
+  await expect(card.getByLabel('Passcode')).toHaveCount(0)
+})
+
+test('landing: a passcode already being typed is left alone when the site turns out to have no trees', async ({ page }) => {
+  let answer = () => {}
+  const asked = new Promise<void>((resolve) => (answer = resolve))
+  await page.route('**/trees/index.json', async (route) => {
+    await asked
+    await route.fulfill({ json: { trees: [] } })
+  })
+  await page.goto('/')
+  await page.getByLabel('Passcode').fill('maple')
+  const answered = page.waitForResponse('**/trees/index.json')
+  answer()
+  await answered
+  await expect(page.getByLabel('Passcode')).toHaveValue('maple')
+  await page.getByRole('button', { name: /Unlock/ }).click()
+  await expect(page.getByRole('alert')).toContainText('If you were sent a file, choose the pack file')
+  // Emptied to type it again, the field is still there
+  await page.getByLabel('Passcode').fill('')
+  await expect(page.getByLabel('Passcode')).toBeFocused()
+})
+
+test('book: it can be about anyone, chosen on the page or from their profile', async ({ page }) => {
+  await importFixture(page)
+  await page.goto('/#/person/2')
+  await page.getByRole('link', { name: 'Make a book' }).click()
+  await expect(page).toHaveURL(/#\/book\/2$/)
+  const about = page.getByRole('combobox', { name: 'Whose ancestors the book is about' })
+  await expect(about).toHaveValue('Ruth Lee')
+  await expect(page.locator('.book')).toContainText('Ancestors of Ruth Lee')
+  // Leaving the field without choosing keeps the book as it was
+  await about.fill('nobody by this name')
+  await expect(page.getByText('Nobody matches “nobody by this name”')).toBeVisible()
+  await about.press('Escape')
+  await expect(about).toHaveValue('Ruth Lee')
+  await about.fill('ivan')
+  await page.getByRole('option', { name: /Ivan Moss Jr\./ }).click()
+  await expect(about).toHaveValue('Ivan Moss Jr.')
+  await expect(page.locator('.book')).toContainText('Ancestors of Ivan Moss Jr.')
+  await page.goBack()
+  await expect(about).toHaveValue('Ruth Lee')
+})
+
+test('review and timeline: Back from a profile returns to the same filters', async ({ page }) => {
+  await openSample(page)
+  await page.goto('/#/review')
+  await expect(page.getByRole('heading', { name: 'Review', level: 1 })).toBeVisible()
+  const picker = page.getByLabel('Check', { exact: true })
+  if (await picker.isVisible()) await picker.selectOption({ index: 1 })
+  else await page.locator('[data-checks] button').nth(1).click()
+  await page.getByRole('button', { name: 'By person' }).click()
+  await page.getByLabel('Show reviewed').click()
+  await expect(page).toHaveURL(/rule=[\w-]+&group=person&show=reviewed/)
+  const url = page.url()
+  await page.locator('main a[href*="#/person/"]').first().click()
+  await expect(page).toHaveURL(/#\/person\//)
+  await page.goBack()
+  await expect(page).toHaveURL(url)
+  await expect(page.getByRole('button', { name: 'By person' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByLabel('Show reviewed')).toBeChecked()
+  // The menu's link opens the page afresh, the tick included
+  await openNav(page, 'Review')
+  await expect(page).toHaveURL(/#\/review$/)
+  await expect(page.getByLabel('Show reviewed')).not.toBeChecked()
+
+  await page.goto('/#/timeline')
+  await page.getByRole('button', { name: 'Everyone' }).click()
+  // Changed back to back: neither change may drop the other
+  await page.evaluate(() => {
+    for (const label of ['Epidemic', 'Technology']) [...document.querySelectorAll<HTMLButtonElement>('main button')].find((b) => b.textContent === label)!.click()
+  })
+  const on = (name: string) => expect(page.getByRole('button', { name, exact: true }))
+  await on('Technology').toHaveAttribute('aria-pressed', 'true')
+  await on('Epidemic').toHaveAttribute('aria-pressed', 'false')
+  await page.locator('main li a').first().click()
+  await expect(page).toHaveURL(/#\/person\//)
+  await page.goBack()
+  await on('Everyone').toHaveAttribute('aria-pressed', 'true')
+  await on('Technology').toHaveAttribute('aria-pressed', 'true')
+  await on('Epidemic').toHaveAttribute('aria-pressed', 'false')
+  // All of them off is a choice too, not the usual three
+  for (const name of ['War & conflict', 'Migration', 'Technology']) await page.getByRole('button', { name, exact: true }).click()
+  await expect(page).toHaveURL(/events=none/)
+  await expect(page.getByText('Turn on a category above')).toBeVisible()
+})
+
+test('map: playing through the years can be paused and carried on', async ({ page }) => {
+  await openSample(page)
+  await page.goto('/#/map')
+  const year = page.getByLabel('Show events up to this year')
+  const first = Number(await year.getAttribute('min'))
+  await page.getByRole('button', { name: 'Play through time' }).click()
+  await expect.poll(async () => Number(await year.inputValue())).toBeGreaterThan(first)
+  await page.getByRole('button', { name: 'Pause', exact: true }).click()
+  const paused = Number(await year.inputValue())
+  expect(paused).toBeLessThan(Number(await year.getAttribute('max')))
+  await page.waitForTimeout(700)
+  expect(Number(await year.inputValue())).toBe(paused)
+  await page.getByRole('button', { name: 'Play through time' }).click()
+  await expect.poll(async () => Number(await year.inputValue())).toBeGreaterThan(paused)
+})
+
+test('phones: the map stays inside the margins and the tree shows there are grandparents', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'phone')
+  await openSample(page)
+  await page.goto('/#/map')
+  const width = page.viewportSize()!.width
+  const map = (await page.locator('.leaflet-container').boundingBox())!
+  expect(map.x + map.width).toBeLessThanOrEqual(width - 15)
+  await page.goto('/#/tree')
+  await expect(page.locator('.tree-node').first()).toBeVisible()
+  // Cut off at the left edge of the chart, but in view: that is what says the tree goes on
+  const chart = (await page.getByRole('group', { name: /^Family tree\./ }).boundingBox())!
+  const cards = await page.locator('.tree-node > rect:first-child').evaluateAll((els) => els.map((el) => el.getBoundingClientRect()).map((r) => ({ left: r.left, right: r.right })))
+  expect(cards.some((c) => c.left < chart.x && c.right > chart.x + 15)).toBe(true)
+})
+
+test('trees: removing one can be called off', async ({ page }) => {
+  await openSample(page)
+  await page.goto('/#/trees')
+  await page.getByTitle('Remove from this device').click()
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await expect(page.getByRole('button', { name: 'Cancel' })).toHaveCount(0)
+  await expect(page.getByText('Sample family (made up)').filter({ visible: true }).first()).toBeVisible()
 })

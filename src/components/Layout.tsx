@@ -12,6 +12,9 @@ import { recordLocation } from './navHistory'
 import { SearchPalette } from './SearchPalette'
 import { useScrollMemory } from './useScrollMemory'
 
+/** The search shortcut as this keyboard writes it; either key works on both */
+const SEARCH_KEYS = /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘K' : 'Ctrl K'
+
 export function Layout() {
   const { tree, theme, setTheme, hideLiving, setHideLiving, issues, reviewed, trees, activeMeta, switchTree } = useLoadedTree()
   const [switcher, setSwitcher] = useState(false)
@@ -152,7 +155,7 @@ export function Layout() {
           <Search size={15} />
           Search
           <kbd className="ml-auto rounded-md border border-line px-1.5 text-[10px]" aria-hidden>
-            ⌘K
+            {SEARCH_KEYS}
           </kbd>
         </button>
         <nav className="scroll-thin flex-1 overflow-y-auto px-3 pb-2" aria-label="Main">

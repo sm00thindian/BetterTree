@@ -22,6 +22,9 @@ interface Node {
 
 const CARD_W = 196
 const CARD_H = 64
+/** Space between generations. Less on a phone, where it leaves the edge of the grandparents' cards in view */
+const GEN_GAP = 64
+const GEN_GAP_NARROW = 16
 /** Space for text on a card: right of the avatar, with a little padding */
 const CARD_TEXT_X = 60
 const CARD_TEXT_W = CARD_W - CARD_TEXT_X - 10
@@ -192,6 +195,25 @@ function fromChildNote(t: TreeData, placed: PlacedCountry | undefined, displayNa
   return `Their own facts name no country. Drawn as ${placed.country}, where ${how}.`
 }
 
+/** Keeps an element's height in a CSS variable on its parent, for what is placed around it */
+function useHeightVar(name: `--${string}`) {
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    const parent = el?.parentElement
+    if (!el || !parent) return
+    const measure = () => parent.style.setProperty(name, `${el.offsetHeight}px`)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => {
+      observer.disconnect()
+      parent.style.removeProperty(name)
+    }
+  }, [name])
+  return ref
+}
+
 /** What you can do with the selected person. A bottom sheet on phones, a floating bar on larger screens. */
 function SelectionSheet({ person, note, isFocus, onCenter, onOpen, onClose }: { person: Person; note?: string; isFocus: boolean; onCenter: () => void; onOpen: () => void; onClose: () => void }) {
   const { tree, homeId, displayName, isHidden } = useLoadedTree()
@@ -203,20 +225,7 @@ function SelectionSheet({ person, note, isFocus, onCenter, onOpen, onClose }: { 
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
   // The zoom buttons stand clear of the sheet on a phone, and how tall it is depends on the note
-  const ref = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    const el = ref.current
-    const card = el?.parentElement
-    if (!el || !card) return
-    const measure = () => card.style.setProperty('--sheet-h', `${el.offsetHeight}px`)
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(el)
-    return () => {
-      observer.disconnect()
-      card.style.removeProperty('--sheet-h')
-    }
-  }, [])
+  const ref = useHeightVar('--sheet-h')
   return (
     <div
       ref={ref}
@@ -273,9 +282,10 @@ const readableScale = (width: number) => (width < 640 ? 0.8 : 0.55)
 /**
  * Pan/zoom for a drawing with known `bounds`. `center()` fits the drawing when it
  * stays readable; otherwise it keeps a readable scale and centers on `anchor`
- * (the focus person), leaving the rest to panning. `center(true)` always fits everything.
+ * (the focus person), leaving the rest to panning. `anchor` is given half the
+ * view's width in the drawing's units. `center(true)` always fits everything.
  */
-function useZoom(deps: unknown[], bounds: Box, anchor: [number, number] = [0, 0]) {
+function useZoom(deps: unknown[], bounds: Box, anchor: (halfWidth: number) => [number, number]) {
   const svgRef = useRef<SVGSVGElement>(null)
   const [transform, setTransform] = useState(zoomIdentity)
   const zoomRef = useRef<ZoomBehavior<SVGSVGElement, unknown>>(null)
@@ -289,7 +299,7 @@ function useZoom(deps: unknown[], bounds: Box, anchor: [number, number] = [0, 0]
     const fit = Math.min(1, width / bw, height / bh)
     const floor = fitAll ? MIN_ZOOM : readableScale(width)
     const k = Math.max(floor, fit)
-    const [cx, cy] = fit >= floor ? [(bounds.x0 + bounds.x1) / 2, (bounds.y0 + bounds.y1) / 2] : anchor
+    const [cx, cy] = fit >= floor ? [(bounds.x0 + bounds.x1) / 2, (bounds.y0 + bounds.y1) / 2] : anchor(width / 2 / k)
     select(svg).call(zoomRef.current.transform, zoomIdentity.translate(width / 2 - cx * k, height / 2 + 20 - cy * k).scale(k))
   }
   useEffect(() => {
@@ -360,10 +370,13 @@ function moveFocus(e: React.KeyboardEvent<SVGSVGElement>, panBy: (dx: number, dy
   if (dx || dy) panBy(dx, dy)
 }
 
-/** On a phone the selection sheet lies over the foot of the chart, so the buttons move up by its height (`--sheet-h`) */
+/**
+ * On a phone the selection sheet lies over the foot of the chart, so the buttons move up by its height (`--sheet-h`),
+ * less that of a legend under the chart (`--legend-h`), which has raised them already.
+ */
 function ZoomControls({ onIn, onOut, onCenter, onFit }: { onIn: () => void; onOut: () => void; onCenter: () => void; onFit: () => void }) {
   return (
-    <div className="absolute right-4 z-10 flex flex-col overflow-hidden rounded-xl border border-line bg-surface/90 backdrop-blur bottom-[calc(var(--sheet-h,0px)+1rem)] sm:bottom-4">
+    <div className="absolute right-4 z-10 flex flex-col overflow-hidden rounded-xl border border-line bg-surface/90 backdrop-blur bottom-[calc(max(var(--sheet-h,0px)-var(--legend-h,0px),0px)+1rem)] sm:bottom-4">
       {[
         { icon: Plus, fn: onIn, label: 'Zoom in' },
         { icon: Minus, fn: onOut, label: 'Zoom out' },
@@ -380,10 +393,11 @@ function ZoomControls({ onIn, onOut, onCenter, onFit }: { onIn: () => void; onOu
 
 function Hourglass({ focusId, up, down, selectedId, onSelect }: { focusId: number; up: number; down: number; selectedId?: number; onSelect: (id?: number) => void }) {
   const { tree } = useLoadedTree()
+  const [narrow] = useState(isNarrow)
+  const col = CARD_W + (narrow ? GEN_GAP_NARROW : GEN_GAP)
   // Horizontal hourglass: ancestors fan out to the left, descendants to the right.
   const layout = useMemo(() => {
     const row = CARD_H + 14
-    const col = CARD_W + 64
     const sep = (a: HierarchyPointNode<Node>, b: HierarchyPointNode<Node>) => (a.parent === b.parent ? 1 : 1.15)
     const anc = d3tree<Node>().nodeSize([row, col]).separation(sep)(hierarchy(ancestorTree(tree, focusId, up)))
     const desc = d3tree<Node>().nodeSize([row, col]).separation(sep)(hierarchy(descendantTree(tree, focusId, down)))
@@ -399,9 +413,18 @@ function Hourglass({ focusId, up, down, selectedId, onSelect }: { focusId: numbe
       y1: Math.max(...ys) + CARD_H / 2,
     }
     return { anc, desc, spouses, spouseY, bounds }
-  }, [tree, focusId, up, down])
-  // When the tree can't fit readably, show the focus person with their parents' column beside them
-  const { svgRef, transform, center, zoomBy, panBy } = useZoom([focusId, up, down], layout.bounds, [layout.anc.children ? -(CARD_W + 64) / 2 : 0, 0])
+  }, [tree, focusId, up, down, col])
+  // When the tree can't fit readably, show the focus person with their parents' column beside them. On a phone
+  // they go to the right edge, which leaves room at the left for the grandparents' cards to show there are more,
+  // but never further than the ancestors reach, which would leave that room empty and the children out of view.
+  const anchor = (halfWidth: number): [number, number] => {
+    if (!layout.anc.children) return [0, 0]
+    const between = -col / 2
+    const atRightEdge = CARD_W / 2 + 10 - halfWidth
+    const atFirstAncestors = layout.bounds.x0 - 10 + halfWidth
+    return [narrow ? Math.min(between, Math.max(atRightEdge, atFirstAncestors)) : between, 0]
+  }
+  const { svgRef, transform, center, zoomBy, panBy } = useZoom([focusId, up, down], layout.bounds, anchor)
   useFontsReady()
 
   // Elbow link between card edges; dir = -1 for ancestors (leftwards), 1 for descendants
@@ -575,7 +598,7 @@ function FanChart({ focusId, gens, colorBy, selectedId, sheet, onSelect }: { foc
   const start = -span / 2
   const R = radius(gens + 1)
   // When the fan can't fit at a readable size, start on the center person with the inner rings above
-  const { svgRef, transform, center, zoomBy, panBy } = useZoom([focusId, gens], { x0: -R, x1: R, y0: -R + R / 3, y1: R / 2 + R / 3 }, [0, R / 3 - 90])
+  const { svgRef, transform, center, zoomBy, panBy } = useZoom([focusId, gens], { x0: -R, x1: R, y0: -R + R / 3, y1: R / 2 + R / 3 }, () => [0, R / 3 - 90])
 
   // Only someone in the rings is in `placed`, so nobody else is given a reason
   const whyStriped = (pid?: number) =>
@@ -610,122 +633,128 @@ function FanChart({ focusId, gens, colorBy, selectedId, sheet, onSelect }: { foc
           ]
 
   const focus = tree.people[focusId]
+  const legendRef = useHeightVar('--legend-h')
   useFontsReady()
   // The center circle is narrower near its top and bottom, so its lines get less than the full diameter
   const centerLines = wrapLabel(displayName(focus), (inner - 6) * 2 - 26, nameWidth, 2)
   return (
     <>
-      <svg ref={svgRef} role="group" aria-label={`Fan chart. ${CHART_HELP}`} onKeyDown={(e) => moveFocus(e, panBy)} className="h-full w-full cursor-grab touch-none active:cursor-grabbing" onClick={(e) => e.target === e.currentTarget && onSelect(undefined)}>
-        {colorBy === 'country' && (
-          <defs>
-            {hatched.map((color, i) => (
-              <pattern key={color} id={`${hatchId}-${i}`} patternUnits="userSpaceOnUse" width={8} height={8} patternTransform="rotate(45)">
-                <rect width={8} height={8} fill="var(--surface)" />
-                <rect width={8} height={8} fill={color} opacity={0.4} />
-                <rect width={4} height={8} fill={color} />
-              </pattern>
-            ))}
-          </defs>
-        )}
-        <g transform={`${transform.toString()} translate(0, ${radius(gens + 1) / 3})`}>
-          {segments
-            .filter((s) => s.gen > 0)
-            .map((s) => {
-              const p = tree.people[s.id]
-              const n = 2 ** s.gen
-              const a0 = start + (s.idx / n) * span
-              const a1 = start + ((s.idx + 1) / n) * span
-              const r0 = radius(s.gen)
-              const r1 = r0 + ringW(s.gen)
-              const d = arc()({ innerRadius: r0, outerRadius: r1, startAngle: a0, endAngle: a1, padAngle: 0.004 })!
-              const mid = (a0 + a1) / 2
-              const rm = (r0 + r1) / 2
-              const deg = (mid * 180) / Math.PI
-              const radial = s.gen >= 4
-              const name = displayName(p)
-              const room = radial ? ringW(s.gen) - 10 : (a1 - a0) * rm - 10
-              const fontSize = s.gen <= 3 ? 12 : 10.5
-              // Measured at the card font size and scaled: full name, else surname, else a cut name
-              const width = (t: string) => (nameWidth(t) * fontSize) / 13
-              const label = isHidden(p) ? 'Living' : width(name) <= room ? name : p.surname && width(p.surname) <= room ? p.surname : ellipsize(name, room, width)
-              const fill = fillFor(p)
-              const why = whyStriped(p.id)
-              return (
-                <g
-                  key={`${s.gen}-${s.idx}`}
-                  className="tree-node cursor-pointer"
-                  role="button"
-                  tabIndex={-1}
-                  aria-pressed={p.id === selectedId}
-                  aria-label={`${name}${isHidden(p) ? '' : `, ${lifespanLabel(tree, p)}`}, generation ${s.gen}${why ? `. ${why}` : ''}`}
-                  onClick={() => onSelect(p.id)}
-                  onKeyDown={(e) => {
-                    if (e.key !== 'Enter' && e.key !== ' ') return
-                    e.preventDefault()
-                    onSelect(p.id)
-                  }}
-                >
-                  {why && <title>{why}</title>}
-                  <path d={d} fill={fill} stroke={p.id === selectedId ? 'var(--text)' : 'var(--surface)'} strokeWidth={p.id === selectedId ? 3 : 2} className="transition-opacity hover:opacity-80" />
-                  {room >= 22 && label !== '…' && (
-                    <g transform={`rotate(${(mid * 180) / Math.PI - 90}) translate(${rm},0) rotate(${radial ? (deg < 0 ? 180 : 0) : 90})`}>
-                      <text textAnchor="middle" dy="0.35em" fontSize={fontSize} fontWeight={s.gen <= 2 ? 600 : 500} fill="#fff" style={{ paintOrder: 'stroke', stroke: 'rgb(0 0 0 / 0.35)', strokeWidth: 2.5 }}>
-                        {label}
-                      </text>
+      <div className="flex h-full flex-col">
+        <div className="relative min-h-0 flex-1">
+          <svg ref={svgRef} role="group" aria-label={`Fan chart. ${CHART_HELP}`} onKeyDown={(e) => moveFocus(e, panBy)} className="h-full w-full cursor-grab touch-none active:cursor-grabbing" onClick={(e) => e.target === e.currentTarget && onSelect(undefined)}>
+            {colorBy === 'country' && (
+              <defs>
+                {hatched.map((color, i) => (
+                  <pattern key={color} id={`${hatchId}-${i}`} patternUnits="userSpaceOnUse" width={8} height={8} patternTransform="rotate(45)">
+                    <rect width={8} height={8} fill="var(--surface)" />
+                    <rect width={8} height={8} fill={color} opacity={0.4} />
+                    <rect width={4} height={8} fill={color} />
+                  </pattern>
+                ))}
+              </defs>
+            )}
+            <g transform={`${transform.toString()} translate(0, ${radius(gens + 1) / 3})`}>
+              {segments
+                .filter((s) => s.gen > 0)
+                .map((s) => {
+                  const p = tree.people[s.id]
+                  const n = 2 ** s.gen
+                  const a0 = start + (s.idx / n) * span
+                  const a1 = start + ((s.idx + 1) / n) * span
+                  const r0 = radius(s.gen)
+                  const r1 = r0 + ringW(s.gen)
+                  const d = arc()({ innerRadius: r0, outerRadius: r1, startAngle: a0, endAngle: a1, padAngle: 0.004 })!
+                  const mid = (a0 + a1) / 2
+                  const rm = (r0 + r1) / 2
+                  const deg = (mid * 180) / Math.PI
+                  const radial = s.gen >= 4
+                  const name = displayName(p)
+                  const room = radial ? ringW(s.gen) - 10 : (a1 - a0) * rm - 10
+                  const fontSize = s.gen <= 3 ? 12 : 10.5
+                  // Measured at the card font size and scaled: full name, else surname, else a cut name
+                  const width = (t: string) => (nameWidth(t) * fontSize) / 13
+                  const label = isHidden(p) ? 'Living' : width(name) <= room ? name : p.surname && width(p.surname) <= room ? p.surname : ellipsize(name, room, width)
+                  const fill = fillFor(p)
+                  const why = whyStriped(p.id)
+                  return (
+                    <g
+                      key={`${s.gen}-${s.idx}`}
+                      className="tree-node cursor-pointer"
+                      role="button"
+                      tabIndex={-1}
+                      aria-pressed={p.id === selectedId}
+                      aria-label={`${name}${isHidden(p) ? '' : `, ${lifespanLabel(tree, p)}`}, generation ${s.gen}${why ? `. ${why}` : ''}`}
+                      onClick={() => onSelect(p.id)}
+                      onKeyDown={(e) => {
+                        if (e.key !== 'Enter' && e.key !== ' ') return
+                        e.preventDefault()
+                        onSelect(p.id)
+                      }}
+                    >
+                      {why && <title>{why}</title>}
+                      <path d={d} fill={fill} stroke={p.id === selectedId ? 'var(--text)' : 'var(--surface)'} strokeWidth={p.id === selectedId ? 3 : 2} className="transition-opacity hover:opacity-80" />
+                      {room >= 22 && label !== '…' && (
+                        <g transform={`rotate(${(mid * 180) / Math.PI - 90}) translate(${rm},0) rotate(${radial ? (deg < 0 ? 180 : 0) : 90})`}>
+                          <text textAnchor="middle" dy="0.35em" fontSize={fontSize} fontWeight={s.gen <= 2 ? 600 : 500} fill="#fff" style={{ paintOrder: 'stroke', stroke: 'rgb(0 0 0 / 0.35)', strokeWidth: 2.5 }}>
+                            {label}
+                          </text>
+                        </g>
+                      )}
                     </g>
-                  )}
-                </g>
-              )
-            })}
-          <g
-            className="tree-node cursor-pointer"
-            role="button"
-            tabIndex={0}
-            aria-pressed={focusId === selectedId}
-            aria-label={`${displayName(focus)}, center of the chart`}
-            onClick={() => onSelect(focusId)}
-            onKeyDown={(e) => {
-              if (e.key !== 'Enter' && e.key !== ' ') return
-              e.preventDefault()
-              onSelect(focusId)
-            }}
-          >
-            <circle r={inner - 6} fill="var(--accent-soft)" stroke={focusId === selectedId ? 'var(--accent-strong)' : 'var(--accent)'} strokeWidth={focusId === selectedId ? 3 : 2} />
-            <title>{displayName(focus)}</title>
-            <text textAnchor="middle" y={centerLines.length > 1 ? -12 : -3} fontSize={13} fontWeight={600} fill="var(--text)">
-              {centerLines.map((line, i) => (
-                <tspan key={i} x={0} dy={i ? 15 : 0}>
-                  {line}
-                </tspan>
-              ))}
-            </text>
-            <text textAnchor="middle" y={centerLines.length > 1 ? 22 : 15} fontSize={11} fill="var(--muted)">
-              {isHidden(focus) ? '' : lifespanLabel(tree, focus)}
-            </text>
-          </g>
-        </g>
-      </svg>
-      <div className="absolute bottom-4 left-4 right-16 z-10 max-w-sm rounded-xl border border-line bg-surface/90 p-3 text-xs backdrop-blur">
-        <div className="flex flex-wrap gap-x-4 gap-y-1.5">
-          {legend.map((l) => (
-            <span key={l.name} className="flex items-center gap-1.5 text-muted">
-              <span className="h-2.5 w-2.5 rounded-sm" style={{ background: l.color }} />
-              {l.name}
-            </span>
-          ))}
-          <span className="flex items-center gap-1.5 text-muted">
-            <span className="h-2.5 w-2.5 rounded-sm bg-surface-3" />
-            Unknown
-          </span>
+                  )
+                })}
+              <g
+                className="tree-node cursor-pointer"
+                role="button"
+                tabIndex={0}
+                aria-pressed={focusId === selectedId}
+                aria-label={`${displayName(focus)}, center of the chart`}
+                onClick={() => onSelect(focusId)}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter' && e.key !== ' ') return
+                  e.preventDefault()
+                  onSelect(focusId)
+                }}
+              >
+                <circle r={inner - 6} fill="var(--accent-soft)" stroke={focusId === selectedId ? 'var(--accent-strong)' : 'var(--accent)'} strokeWidth={focusId === selectedId ? 3 : 2} />
+                <title>{displayName(focus)}</title>
+                <text textAnchor="middle" y={centerLines.length > 1 ? -12 : -3} fontSize={13} fontWeight={600} fill="var(--text)">
+                  {centerLines.map((line, i) => (
+                    <tspan key={i} x={0} dy={i ? 15 : 0}>
+                      {line}
+                    </tspan>
+                  ))}
+                </text>
+                <text textAnchor="middle" y={centerLines.length > 1 ? 22 : 15} fontSize={11} fill="var(--muted)">
+                  {isHidden(focus) ? '' : lifespanLabel(tree, focus)}
+                </text>
+              </g>
+            </g>
+          </svg>
+          <ZoomControls onIn={() => zoomBy(1.25)} onOut={() => zoomBy(0.8)} onCenter={() => center()} onFit={() => center(true)} />
         </div>
-        {colorBy === 'country' && hatched.length > 0 && (
-          <div className="mt-2 flex items-center gap-1.5 text-muted">
-            <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: hatch('var(--muted)') }} />
-            Striped: no country from their own facts, so drawn where a child was born
+        {/* Under the chart, not over it, where it would cover the outer rings */}
+        <div ref={legendRef} className="border-t border-line px-4 py-2.5 text-xs">
+          <div className="flex flex-wrap gap-x-4 gap-y-1.5">
+            {legend.map((l) => (
+              <span key={l.name} className="flex items-center gap-1.5 text-muted">
+                <span className="h-2.5 w-2.5 rounded-sm" style={{ background: l.color }} />
+                {l.name}
+              </span>
+            ))}
+            <span className="flex items-center gap-1.5 text-muted">
+              <span className="h-2.5 w-2.5 rounded-sm bg-surface-3" />
+              Unknown
+            </span>
           </div>
-        )}
+          {colorBy === 'country' && hatched.length > 0 && (
+            <div className="mt-2 flex items-center gap-1.5 text-muted">
+              <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: hatch('var(--muted)') }} />
+              Striped: no country from their own facts, so drawn where a child was born
+            </div>
+          )}
+        </div>
       </div>
-      <ZoomControls onIn={() => zoomBy(1.25)} onOut={() => zoomBy(0.8)} onCenter={() => center()} onFit={() => center(true)} />
       {sheet(whyStriped(selectedId))}
     </>
   )

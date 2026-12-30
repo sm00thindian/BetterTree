@@ -2,6 +2,7 @@ import { THIS_YEAR } from '../lib/now'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Landmark, X } from 'lucide-react'
+import { liveSearchParams, useUrlFilters } from '../components/urlState'
 import { useLoadedTree } from '../state/TreeContext'
 import { Card, PageHeader, Segmented, cx } from '../components/ui'
 import { ancestorsOf, birthDate, deathDate, isLikelyLiving } from '../lib/tree'
@@ -16,11 +17,27 @@ const AXIS_H = 28
 /** Years shown for someone with no death date who is not thought to be living */
 const UNKNOWN_SPAN = 60
 
+const CATEGORIES = Object.keys(CATEGORY_LABEL) as HistoryCategory[]
+const DEFAULT_CATEGORIES: HistoryCategory[] = ['war', 'epidemic', 'migration']
+/** The kinds of event a URL asks for: a list, "none" when all are off, and the usual three when it does not say */
+const categoriesOf = (params: URLSearchParams) => {
+  const list = params.get('events')?.split(',')
+  return new Set(list ? CATEGORIES.filter((c) => list.includes(c)) : DEFAULT_CATEGORIES)
+}
+
 export function TimelinePage() {
   const { tree, homeId, displayName, isHidden, countryOf } = useLoadedTree()
   const navigate = useNavigate()
-  const [scope, setScope] = useState<Scope>('ancestors')
-  const [cats, setCats] = useState<Set<HistoryCategory>>(new Set(['war', 'epidemic', 'migration']))
+  // Both filters live in the URL, so Back from a profile returns to the same chart
+  const { params, setParam } = useUrlFilters()
+  const scope: Scope = params.get('scope') === 'everyone' ? 'everyone' : 'ancestors'
+  const cats = categoriesOf(params)
+  const toggleCategory = (c: HistoryCategory) => {
+    // From the address bar as it is now, so a quick second change keeps the first
+    const next = categoriesOf(liveSearchParams())
+    if (!next.delete(c)) next.add(c)
+    setParam('events', CATEGORIES.filter((k) => next.has(k)).join(',') || 'none')
+  }
   const [hover, setHover] = useState<string>()
   const [picked, setPicked] = useState<string>()
 
@@ -60,10 +77,10 @@ export function TimelinePage() {
   if (!rows.length) return <Card title="Timeline">No dated people to show.</Card>
   const endOf = (r: (typeof rows)[number]) => Math.min(THIS_YEAR, r.d ?? r.b + UNKNOWN_SPAN)
   const minY = Math.floor(minOf(rows.map((r) => r.b)) / 25) * 25
-  // The axis ends where the last life shown ends, not at today
-  const maxY = Math.max(minY + 50, Math.ceil(maxOf(rows.map(endOf)) / 25) * 25)
+  // The axis ends where the last life shown ends, not at today. A mistaken birth after that still has its place on it.
+  const maxY = Math.max(minY + 50, maxOf(rows.map((r) => Math.max(r.b, endOf(r)))))
   const W = Math.max(640, (maxY - minY) * 4)
-  const x = (y: number) => 12 + ((y - minY) / (maxY - minY)) * (W - 32)
+  const x = (y: number) => 16 + ((y - minY) / (maxY - minY)) * (W - 32)
   const H = rows.length * ROW + 8
   const ticks: number[] = []
   for (let y = minY; y <= maxY; y += 25) ticks.push(y)
@@ -81,7 +98,7 @@ export function TimelinePage() {
         actions={
           <Segmented
             value={scope}
-            onChange={setScope}
+            onChange={(v) => setParam('scope', v === 'everyone' ? v : '')}
             options={[
               { value: 'ancestors', label: 'Direct ancestors' },
               { value: 'everyone', label: 'Everyone' },
@@ -90,16 +107,11 @@ export function TimelinePage() {
         }
       />
       <div className="mb-3 flex flex-wrap gap-2">
-        {(Object.keys(CATEGORY_LABEL) as HistoryCategory[]).map((c) => (
+        {CATEGORIES.map((c) => (
           <button
             key={c}
             aria-pressed={cats.has(c)}
-            onClick={() => setCats((prev) => {
-              const n = new Set(prev)
-              if (n.has(c)) n.delete(c)
-              else n.add(c)
-              return n
-            })}
+            onClick={() => toggleCategory(c)}
             className={cx('tap rounded-full border px-3 py-1 text-sm transition', cats.has(c) ? 'border-amber/60 bg-amber/15 text-amber' : 'border-line text-muted hover:text-ink')}
           >
             {CATEGORY_LABEL[c]}
