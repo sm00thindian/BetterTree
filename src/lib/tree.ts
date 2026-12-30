@@ -129,8 +129,31 @@ export const factOf = (t: Pick<TreeData, 'events' | 'disproven'>, id: number): T
 /** Where a fact comes among the others: where RootsMagic sorts it when that differs from its date, else by its date */
 export const factOrder = (e: TreeEvent): number | undefined => e.sortDate?.sort ?? e.date.sort
 
-/** Whether shared facts were read into this tree: the importer has kept them since `IMPORT_RULES` 3, so an earlier copy has none */
-export const knowsShared = (t: Pick<TreeData, 'importRules'>) => (t.importRules ?? 0) >= 3
+/** Whether shared facts were read into this tree: the importer has kept them since `IMPORT_RULES` 3, so an earlier copy has none, and a GEDCOM file has no agreed way to write them */
+export const knowsShared = (t: Pick<TreeData, 'importRules' | 'program'>) => !t.program && (t.importRules ?? 0) >= 3
+
+/** Someone an importer knows nothing of yet */
+export const blankPerson = (id: number, sex: Person['sex']): Person => ({
+  id,
+  sex,
+  given: '',
+  surname: '',
+  prefix: '',
+  suffix: '',
+  nickname: '',
+  fullName: '(unnamed)',
+  altNames: [],
+  living: false,
+  note: '',
+  parentFamilyIds: [],
+  spouseFamilyIds: [],
+  eventIds: [],
+  mediaIds: [],
+  citationIds: [],
+})
+
+/** What to call the place the owner keeps the tree, where the viewer is told to change something there */
+export const keptIn = (t: Pick<TreeData, 'program'>) => (t.program ? 'your family tree program' : 'RootsMagic')
 
 /** The facts of other people that a person takes part in (RootsMagic's shared facts), each with the person's role in it */
 export function sharedFactsOf(t: TreeData, p: Person): { fact: TreeEvent; role: string }[] {
@@ -161,13 +184,13 @@ export function sharedNames(t: TreeData, e: TreeEvent, nameOf: (p: Person) => st
   })
 }
 
-export const birthOf = (t: TreeData, p: Person): TreeEvent | undefined =>
+export const birthOf = (t: Pick<TreeData, 'events'>, p: Person): TreeEvent | undefined =>
   p.birthEventId !== undefined ? t.events[p.birthEventId] : undefined
 export const deathOf = (t: TreeData, p: Person): TreeEvent | undefined =>
   p.deathEventId !== undefined ? t.events[p.deathEventId] : undefined
 
 /** The fact a birth date is read from: the birth, or a baptism or christening when the birth has no date */
-export function birthFact(t: TreeData, p: Person): TreeEvent | undefined {
+export function birthFact(t: Pick<TreeData, 'events'>, p: Person): TreeEvent | undefined {
   const b = birthOf(t, p)
   if (b?.date.year !== undefined) return b
   return p.eventIds.map((id) => t.events[id]).find((e) => (e.type === 'Baptism' || e.type === 'Christen') && e.date.year !== undefined)

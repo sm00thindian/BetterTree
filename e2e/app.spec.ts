@@ -65,8 +65,8 @@ async function openNav(page: Page, name: string) {
 
 test('landing: explains the RootsMagic steps and is installable', async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: 'Using your own RootsMagic tree' })).toBeVisible()
-  await expect(page.getByText('Make a backup in RootsMagic')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Using your own tree' })).toBeVisible()
+  await expect(page.getByText('Save a copy of your tree')).toBeVisible()
   await expect(page.getByText('Tested with RootsMagic 12')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Licenses' })).toHaveAttribute('href', './THIRD-PARTY-LICENSES.txt')
   // The manifest and every icon it names are served
@@ -385,13 +385,13 @@ test('feedback: offered on the landing page and in the sidebar, without tree det
 test('landing: a file that is not a backup is explained inside the drop zone', async ({ page }) => {
   await page.goto('/')
   await page.locator('label input[type=file]').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') })
-  const zone = page.locator('label', { hasText: 'Open your own RootsMagic backup' })
+  const zone = page.locator('label', { hasText: 'Open your own tree' })
   await expect(zone.getByRole('alert')).toContainText('Choose a RootsMagic backup')
 })
 
 test('landing: what is wrong with a dropped file shows even while a picker is awaited', async ({ page }) => {
   await page.goto('/')
-  const zone = page.locator('label', { hasText: 'Open your own RootsMagic backup' })
+  const zone = page.locator('label', { hasText: 'Open your own tree' })
   const chooser = page.waitForEvent('filechooser')
   await zone.click()
   await chooser
@@ -760,6 +760,38 @@ test('landing: a big file that arrives slowly shows that it is being opened', as
   await page.locator('label input[type=file]').setInputFiles({ name: 'from-aunt.zip', mimeType: 'application/zip', buffer: Buffer.from(pack) })
   await expect(card.getByText('from-aunt.zip')).toBeVisible()
   await expect(page.getByRole('progressbar')).toHaveCount(0)
+})
+
+test('a GEDCOM file opens, on its own or zipped with its pictures', async ({ page }) => {
+  const ged = [
+    '0 HEAD', '1 SOUR ExampleTree', '2 NAME Example Tree Maker', '1 GEDC', '2 VERS 5.5.1', '1 CHAR UTF-8',
+    '0 @I1@ INDI', '1 NAME Zoë /Fenwick/', '1 SEX F', '1 BIRT', '2 DATE ABT 1850', '2 PLAC Bath, Somerset, England', '1 DEAT', '2 DATE 4 MAR 1921', '1 FAMS @F1@', '1 OBJE', '2 FILE C:\\Pictures\\zoe.png', '2 TITL Zoë in 1900', '1 OBJE', '2 FILE C:\\Pictures\\deed.tif', '2 TITL Land deed',
+    '0 @I2@ INDI', '1 NAME Abel /Fenwick/', '1 SEX M', '1 FAMC @F1@', '1 BIRT', '2 DATE 1880', '1 DEAT Y',
+    '0 @F1@ FAM', '1 WIFE @I1@', '1 CHIL @I2@', '0 TRLR',
+  ].join('\r\n')
+  await page.goto('/')
+  await page.locator('label input[type=file]').setInputFiles({ name: 'fenwick.ged', mimeType: 'text/plain', buffer: Buffer.from(ged) })
+  await expect(page.getByRole('heading', { name: /The Fenwick family/ })).toBeVisible()
+  await page.waitForURL(/#\/$/)
+  await page.goto('/#/person/1')
+  await expect(page.getByRole('heading', { level: 1, name: 'Zoë Fenwick' })).toBeVisible()
+  await expect(page.getByText('abt. 1850').first()).toBeVisible()
+  await page.goto('/#/review')
+  await expect(page.getByText('Fix them in your family tree program')).toBeVisible()
+
+  // With its picture, whose path is the one it had on the owner's computer
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
+  const zip = zipSync({ 'export/fenwick.ged': new TextEncoder().encode(ged), 'export/media/zoe.png': new Uint8Array(png), 'export/media/unused.png': new Uint8Array(png), 'export/media/deed.tif': new Uint8Array([73, 73, 42, 0]) })
+  await page.goto('/#/import')
+  await page.locator('label input[type=file]').setInputFiles({ name: 'fenwick.zip', mimeType: 'application/zip', buffer: Buffer.from(zip) })
+  await page.waitForURL(/#\/$/)
+  await openNav(page, 'Media')
+  await expect(page.locator('main button img')).toHaveCount(1)
+  // A scan in a format browsers cannot show is still there to download
+  await page.getByRole('button', { name: /^Documents/ }).click()
+  await expect(page.locator('main button', { hasText: 'Land deed' })).toBeVisible()
+  await page.goto('/#/trees')
+  await expect(page.getByText(/from Example Tree Maker/)).toHaveCount(2)
 })
 
 test('landing: a zip that is not a pack is refused with an explanation', async ({ page }) => {

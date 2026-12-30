@@ -262,7 +262,8 @@ export function parseTextDate(text: string): GDate {
   // Words that were not read, as in "Whitsun week 1799": the date is then shown as it was written
   let unread = false
   for (const tok of tokens) {
-    if (/^\d{3,4}$/.test(tok)) year = Number(tok)
+    // A year such as 5758 is from another calendar, and is not a year here
+    if (/^\d{3,4}$/.test(tok) && Number(tok) < 2200) year = Number(tok)
     else if (/^\d{1,2}$/.test(tok)) day = Number(tok)
     else {
       // A word that is read is not a month: "après 1800" is not April
@@ -298,8 +299,8 @@ export function parseRMDate(raw: string | null | undefined): GDate {
   return parseTextDate(s)
 }
 
-/** Raise this when `parseEncoded` reads a date differently, so stored trees are read again. */
-export const DATE_RULES = 3
+/** Raise this when `parseEncoded` or `parseTextDate` reads a date differently, so stored trees are read again. */
+export const DATE_RULES = 4
 
 /**
  * Reads every date again from the text it was stored with, so a tree or pack saved before a date rule changed

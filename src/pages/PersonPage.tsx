@@ -24,6 +24,7 @@ import {
   factOwners,
   sharedFactsOf,
   sharedNames,
+  keptIn,
 } from '../lib/tree'
 import { CATEGORY_LABEL, historyFor } from '../data/history'
 import { researchLinks } from '../lib/external'
@@ -561,7 +562,7 @@ export function PersonPage() {
           <Card title="Keep researching" subtitle="Free sites, searched for this person" actions={<Sparkles size={16} className="text-muted" />}>
             {!!p.urls?.length && (
               <div className="mb-3 border-b border-line pb-3">
-                <div className="mb-1 text-xs font-medium text-muted">Web links kept in RootsMagic</div>
+                <div className="mb-1 text-xs font-medium text-muted">Web links kept in {keptIn(tree)}</div>
                 <WebLinks links={p.urls} />
               </div>
             )}

@@ -60,8 +60,8 @@ describe('private items', () => {
     expect(withoutPrivate(t).media[4].description).toBe('On the porch.')
   })
   it('counts what a pack would leave out', () => {
-    expect(privateCounts(tree())).toEqual({ facts: 2, names: 1, notes: 2 })
-    expect(privateCounts(new TreeBuilder().t)).toEqual({ facts: 0, names: 0, notes: 0 })
+    expect(privateCounts(tree())).toEqual({ people: 0, facts: 2, names: 1, notes: 2 })
+    expect(privateCounts(new TreeBuilder().t)).toEqual({ people: 0, facts: 0, names: 0, notes: 0 })
   })
   it('leaves out private facts, names and note text, and does not touch the tree it was given', () => {
     const t = tree()

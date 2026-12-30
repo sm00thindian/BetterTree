@@ -91,8 +91,8 @@ export function ImportPage() {
   const runImport = async (file: File) => {
     // A file dropped here ends the wait for a picker, whose message would cover what is said about this one
     setWaiting(undefined)
-    if (!/\.(rmbackup|rmtree|rmgc|zip)$/i.test(file.name)) {
-      setError('Choose a RootsMagic backup (.rmbackup) or database (.rmtree) file.')
+    if (!/\.(rmbackup|rmtree|rmgc|zip|ged|gedcom|gdz)$/i.test(file.name)) {
+      setError('Choose a RootsMagic backup (.rmbackup) or a GEDCOM file (.ged).')
       return
     }
     // A shared pack dropped here belongs in the other card, where its passcode goes
@@ -193,7 +193,7 @@ export function ImportPage() {
           Your family story, <span className="text-gradient">beautifully explored.</span>
         </h1>
         <p className="mt-4 max-w-2xl text-base text-muted md:text-lg">
-          A free, private way to explore a RootsMagic family tree: interactive trees, migration maps, life stories set in history, and a review of your data. Open your own backup, or a tree a relative shared with you.
+          A free, private way to explore your family tree, from RootsMagic, Ancestry or any program that saves a GEDCOM file: interactive trees, migration maps, life stories set in history, and a review of your data. Open your own tree, or one a relative shared with you.
         </p>
 
         {/* Above the cards, so a newcomer on a phone meets it before the two ways to open a real tree */}
@@ -310,7 +310,7 @@ export function ImportPage() {
             )}
           >
             {/* Phone file pickers can grey out extensions they don't know, so only desktops get the filter; the name is checked either way */}
-            <FileInput accept={desktop ? '.rmbackup,.rmtree,.zip' : undefined} onWaiting={(on) => setWaiting(on ? 'backup' : undefined)} onFile={(f) => void runImport(f)} />
+            <FileInput accept={desktop ? '.rmbackup,.rmtree,.ged,.gedcom,.gdz,.zip' : undefined} onWaiting={(on) => setWaiting(on ? 'backup' : undefined)} onFile={(f) => void runImport(f)} />
             {progress ? (
               <div className="w-full max-w-sm">
                 <div className="mb-3 text-sm font-medium">{progress.stage}…</div>
@@ -321,8 +321,8 @@ export function ImportPage() {
                 <div className="rounded-2xl bg-teal/15 p-3 text-teal">
                   <UploadCloud size={26} />
                 </div>
-                <div className="mt-3 text-lg font-semibold">Open your own RootsMagic backup</div>
-                <div className="mt-1 max-w-xs text-sm text-muted">Drop a .rmbackup here or tap to choose one. It’s read on this device and never uploaded.</div>
+                <div className="mt-3 text-lg font-semibold">Open your own tree</div>
+                <div className="mt-1 max-w-xs text-sm text-muted">Drop a RootsMagic backup (.rmbackup) or a GEDCOM file (.ged) here, or tap to choose one. It’s read on this device and never uploaded.</div>
                 {waiting === 'backup' ? (
                   <WaitingForFile />
                 ) : error ? (
@@ -378,14 +378,20 @@ export function ImportPage() {
           ))}
         </div>
         <section aria-labelledby="how-title" className="mt-10">
-          <h2 id="how-title" className="font-display text-2xl font-semibold">Using your own RootsMagic tree</h2>
+          <h2 id="how-title" className="font-display text-2xl font-semibold">Using your own tree</h2>
           <ol className="mt-4 grid gap-4 md:grid-cols-3">
             {[
               {
-                title: 'Make a backup in RootsMagic',
+                title: 'Save a copy of your tree',
                 text: (
                   <>
-                    Open the <b className="font-medium text-ink">File</b> page and choose <b className="font-medium text-ink">Backup</b>. Tick <b className="font-medium text-ink">Backup media files</b> to bring your photos and record images. RootsMagic saves one <span className="whitespace-nowrap">.rmbackup</span> file. Tested with RootsMagic 12. Versions 8 to 11 use the same file format and may work, with no guarantee. Version 7 and earlier are not supported.
+                    <b className="font-medium text-ink">RootsMagic:</b> open the <b className="font-medium text-ink">File</b> page and choose <b className="font-medium text-ink">Backup</b>. Tick <b className="font-medium text-ink">Backup media files</b> to bring your photos and record images. RootsMagic saves one <span className="whitespace-nowrap">.rmbackup</span> file. Tested with RootsMagic 12. Versions 8 to 11 use the same file format and may work, with no guarantee. Version 7 and earlier are not supported.
+                    <span className="mt-2 block">
+                      <b className="font-medium text-ink">Ancestry:</b> open your tree’s settings and choose <b className="font-medium text-ink">Export tree</b>. You get a GEDCOM file, which has your people, facts and sources but not your photos.
+                    </span>
+                    <span className="mt-2 block">
+                      <b className="font-medium text-ink">Anything else:</b> look for “Export GEDCOM”. A zip or .gdz that holds the pictures too also works.
+                    </span>
                   </>
                 ),
               },
@@ -393,7 +399,7 @@ export function ImportPage() {
                 title: 'Open it here',
                 text: (
                   <>
-                    Drop the file on the box above, or tap the box to choose it. On a phone or tablet, save the backup to iCloud Drive, Google Drive or Dropbox first, then pick it from there. A <span className="whitespace-nowrap">.rmtree</span> database also works, without photos.
+                    Drop the file on the box above, or tap the box to choose it. On a phone or tablet, save the file to iCloud Drive, Google Drive or Dropbox first, then pick it from there. A <span className="whitespace-nowrap">.rmtree</span> database also works, without photos.
                   </>
                 ),
               },
@@ -401,7 +407,7 @@ export function ImportPage() {
                 title: 'Explore, then share if you like',
                 text: (
                   <>
-                    Your tree stays in this browser until you remove it, and RootsMagic is never changed. To update it, make a new backup and add it here: it is listed as a second copy that takes over what you set up, places already found for the map stay found, and the earlier copy can then be removed. Sharing with family is optional: you make a passcode-encrypted file, send it, and they open it here.
+                    Your tree stays in this browser until you remove it, and the original is never changed. To update it, save a new copy and add it here: it is listed as a second copy that takes over what you set up, places already found for the map stay found, and the earlier copy can then be removed. Sharing with family is optional: you make a passcode-encrypted file, send it, and they open it here.
                   </>
                 ),
               },
@@ -420,7 +426,7 @@ export function ImportPage() {
         </section>
 
         <p className="mt-8 text-sm text-muted">
-          BetterTree is free and open source, and is not affiliated with RootsMagic, Inc.{' '}
+          BetterTree is free and open source, and is not affiliated with RootsMagic, Inc. or Ancestry.{' '}
           <a href="https://github.com/sm00thindian/BetterTree" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent-strong hover:underline">
             Source code and help <ExternalLink size={12} />
           </a>{' '}

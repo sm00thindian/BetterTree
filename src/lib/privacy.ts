@@ -1,8 +1,8 @@
 import type { MediaLink, TreeData } from './model'
-import { allFacts, coupleOf, factOf, factOwnerIds, factPeopleIds, VITAL_SLOT } from './tree'
+import { allFacts, blankPerson, coupleOf, factOf, factOwnerIds, factPeopleIds, VITAL_SLOT } from './tree'
 
 // What the tree's owner marked private in RootsMagic: a fact or an alternate name by its Private box, and the
-// part of a note written inside {braces}. The owner sees all of it. A pack leaves it out unless they say otherwise.
+// part of a note written inside {braces}. A GEDCOM file can mark a fact, or a whole person or family. The owner sees all of it. A pack leaves it out unless they say otherwise.
 
 // A brace that is never closed makes the rest of the note private, which is how a whole note is marked
 const PRIVATE_TEXT = /\s*\{[^{}]*(\}|$)/g
@@ -38,13 +38,14 @@ function eachNote(t: TreeData, rewrite: (text: string) => string | undefined) {
 }
 
 /** How much of a tree is marked private, for telling the owner what a pack would leave out */
-export function privateCounts(t: TreeData): { facts: number; names: number; notes: number } {
+export function privateCounts(t: TreeData): { people: number; facts: number; names: number; notes: number } {
   let notes = 0
   eachNote(t, (text) => {
     if (hasPrivateText(text)) notes++
     return undefined
   })
   return {
+    people: Object.values(t.people).filter((p) => p.private).length,
     facts: allFacts(t).filter((e) => e.private).length,
     names: Object.values(t.people).reduce((n, p) => n + (p.privateNames?.length ?? 0), 0),
     notes,
@@ -120,7 +121,16 @@ function removeMarked(t: TreeData) {
     // A private birth, death or burial gives way to another fact of that type, if the person has one
     for (const [type, slot] of Object.entries(VITAL_SLOT)) if (p[slot] !== undefined && gone.has(p[slot])) p[slot] = p.eventIds.find((id) => t.events[id].type === type)
   }
-  for (const f of Object.values(t.families)) f.eventIds = f.eventIds.filter((id) => !gone.has(id))
+  for (const f of Object.values(t.families)) {
+    f.eventIds = f.eventIds.filter((id) => !gone.has(id))
+    if (f.private) f.citationIds = []
+  }
+  // Someone private as a whole keeps their place, so the tree still holds together, and nothing that says who they are
+  for (const p of Object.values(t.people)) {
+    if (!p.private) continue
+    const { id, sex, living, parentFamilyIds, spouseFamilyIds, mediaIds, eventIds, sharedEventIds } = p
+    t.people[id] = { ...blankPerson(id, sex), fullName: '(private)', private: true, living, parentFamilyIds, spouseFamilyIds, mediaIds, eventIds, sharedEventIds }
+  }
 }
 
 /** A citation nothing public cites any more would name what it was for, and so would a source left with no citations */
@@ -148,7 +158,9 @@ function dropPictures(t: TreeData, shownWith: Map<number, Set<number>>, cited: C
         return !l.site || !lostSites.has(siteKey(l.placeId, l.site))
       case 'person':
         // Filed under a private name, the picture is there for the name
-        return !l.privateName
+        return !l.privateName && !t.people[l.personId]?.private
+      case 'family':
+        return !t.families[l.familyId]?.private
       case 'event':
         return !!factOf(t, l.eventId)
       case 'citation':
@@ -193,8 +205,8 @@ function dropSiteLinks(t: TreeData, lost: Set<string>) {
 }
 
 /**
- * A copy of the tree without what is marked private: the facts, the alternate names and the {braced} parts of
- * notes, and with them any citation, source, picture or place that was there only for a private fact or name.
+ * A copy of the tree without what is marked private: the facts, the alternate names, the {braced} parts of
+ * notes, and who a person marked as a whole is, and with them any citation, source, picture or place that was there only for a private fact or name.
  * What goes with them is whatever the tree pointed at before and no longer does, so nothing has to be kept track
  * of as the marked items are removed.
  */
