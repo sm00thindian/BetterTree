@@ -1,10 +1,10 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { AlertTriangle, ArrowLeft, ArrowRight, ExternalLink, FileArchive, Globe2, KeyRound, Loader2, Lock, Sparkles, UploadCloud, X } from 'lucide-react'
 import { useTree } from '../state/TreeContext'
 import type { ImportMessage } from '../workers/import.worker'
 import { carryPrefs, newTreeId, saveTree } from '../lib/storage'
-import { NotAPackError, packIdsIn } from '../lib/pack'
+import { NotAPackError, packIdsIn, publishedIds } from '../lib/pack'
 import { formatBytes } from '../lib/text'
 import { installPlatform } from '../lib/install'
 import { Logo } from '../components/Logo'
@@ -12,6 +12,9 @@ import { Button, cx } from '../components/ui'
 import { FeedbackLink } from '../components/FeedbackLink'
 import { InstallHint } from '../components/InstallHint'
 import { useDocumentTitle } from '../components/useDocumentTitle'
+
+/** The one thing to do next in the shared-tree card */
+const mainButton = 'inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-accent font-medium text-on-accent shadow-lg shadow-accent/20 transition hover:bg-accent-strong disabled:opacity-50'
 
 /** Landing page: open your own RootsMagic backup locally, or unlock a tree a relative shared with its passcode. */
 export function ImportPage() {
@@ -27,16 +30,35 @@ export function ImportPage() {
   const [codeError, setCodeError] = useState<string>()
   /** A pack someone sent as a file, waiting for its passcode */
   const [packFile, setPackFile] = useState<File>()
+  /** The site is known to have no shared trees, so a passcode on its own cannot open one */
+  const [nonePublished, setNonePublished] = useState(false)
+  /** The passcode field was used before any file was chosen, so it is not taken away again */
+  const [codeFirst, setCodeFirst] = useState(false)
   const packInput = useRef<HTMLInputElement>(null)
   const codeInput = useRef<HTMLInputElement>(null)
   const desktop = installPlatform(navigator.userAgent, navigator.maxTouchPoints, false) === 'none'
+
+  useEffect(() => {
+    let alive = true
+    void publishedIds().then((ids) => {
+      if (alive) setNonePublished(ids?.length === 0)
+    })
+    return () => {
+      alive = false
+    }
+  }, [])
+  // The file comes first when it is the only way in. A passcode field already in use when that is learned stays put.
+  const fileFirst = nonePublished && !packFile && !code && !codeFirst
 
   const choosePack = (file: File) => {
     setPackFile(file)
     setCodeError(undefined)
     setError(undefined)
-    codeInput.current?.focus()
   }
+  // The passcode is what comes next, in a field that may only now be on the page
+  useEffect(() => {
+    if (packFile) codeInput.current?.focus()
+  }, [packFile])
 
   const runImport = async (file: File) => {
     if (!/\.(rmbackup|rmtree|rmgc|zip)$/i.test(file.name)) {
@@ -108,7 +130,7 @@ export function ImportPage() {
         setCode('')
         setPackFile(undefined)
         navigate('/')
-      } else setCodeError(packFile ? 'That passcode doesn’t open this file. Check it with the person who sent it.' : 'That passcode doesn’t open any tree on this site.')
+      } else setCodeError(packFile ? 'That passcode doesn’t open this file. Check it with the person who sent it.' : 'That passcode doesn’t open any tree on this site. If you were sent a file, choose the pack file too.')
     } catch (err) {
       setCodeError(err instanceof NotAPackError ? `${err.message} Ask for the bettertree-pack zip file.` : err instanceof Error ? err.message : 'Something went wrong.')
     } finally {
@@ -162,19 +184,24 @@ export function ImportPage() {
               </div>
               <div>
                 <div className="text-lg font-semibold">Open a shared tree</div>
-                <div className="text-sm text-muted">{packFile ? 'Enter the passcode for the file you were sent' : 'Enter the passcode you were invited with'}</div>
+                <div className="text-sm text-muted">{packFile ? 'Enter the passcode for the file you were sent' : fileFirst ? 'Choose the file you were sent, then enter its passcode' : 'Enter the passcode you were invited with'}</div>
               </div>
             </div>
-            <input
-              ref={codeInput}
-              type="password"
-              autoComplete="current-password"
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              placeholder="Passcode"
-              aria-label="Passcode"
-              className="mt-5 h-12 rounded-xl border border-line bg-surface-2 px-4 text-base"
-            />
+            {!fileFirst && (
+              <input
+                ref={codeInput}
+                type="password"
+                autoComplete="current-password"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                onFocus={() => {
+                  if (!packFile) setCodeFirst(true)
+                }}
+                placeholder="Passcode"
+                aria-label="Passcode"
+                className="mt-5 h-12 rounded-xl border border-line bg-surface-2 px-4 text-base"
+              />
+            )}
             {codeError && (
               <div role="alert" className="mt-2 text-sm text-rose">
                 {codeError}
@@ -206,25 +233,32 @@ export function ImportPage() {
                 </button>
               </div>
             ) : (
-              <button type="button" onClick={() => packInput.current?.click()} className="tap mt-3 self-start text-sm text-accent-strong hover:underline">
-                Sent a file instead? Choose the pack file
+              !fileFirst && (
+                <button type="button" onClick={() => packInput.current?.click()} className="tap mt-3 self-start text-sm text-accent-strong hover:underline">
+                  Sent a file instead? Choose the pack file
+                </button>
+              )
+            )}
+            {fileFirst ? (
+              <>
+                <button type="button" onClick={() => packInput.current?.click()} className={cx(mainButton, 'mt-5')}>
+                  <FileArchive size={18} /> Choose the pack file
+                </button>
+                <p className="mt-3 text-sm text-muted">It is a zip file whose name starts with “bettertree-pack”. Only have a passcode? This site has no shared trees right now, so ask the person who invited you for the file.</p>
+              </>
+            ) : (
+              <button type="submit" disabled={!!unlocking || !code.trim()} className={cx(mainButton, 'mt-4')}>
+                {unlocking ? (
+                  <>
+                    <Loader2 size={18} className="animate-spin" /> {unlocking}…
+                  </>
+                ) : (
+                  <>
+                    {packFile ? 'Open file' : 'Unlock'} <ArrowRight size={18} />
+                  </>
+                )}
               </button>
             )}
-            <button
-              type="submit"
-              disabled={!!unlocking || !code.trim()}
-              className="mt-4 inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-accent font-medium text-on-accent shadow-lg shadow-accent/20 transition hover:bg-accent-strong disabled:opacity-50"
-            >
-              {unlocking ? (
-                <>
-                  <Loader2 size={18} className="animate-spin" /> {unlocking}…
-                </>
-              ) : (
-                <>
-                  {packFile ? 'Open file' : 'Unlock'} <ArrowRight size={18} />
-                </>
-              )}
-            </button>
             <p className="mt-3 text-xs text-muted">The tree is decrypted on this device. It stays here between visits until you remove it.</p>
           </form>
 

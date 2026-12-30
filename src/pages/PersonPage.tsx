@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
-import { ArrowLeft, BookOpen, CheckCircle2, ChevronDown, Circle, ExternalLink, GitFork, Globe2, Home, Landmark, Loader2, Lock, MapPin, ScrollText, Sparkles } from 'lucide-react'
+import { ArrowLeft, BookMarked, BookOpen, CheckCircle2, ChevronDown, Circle, ExternalLink, GitFork, Globe2, Home, Landmark, Loader2, Lock, MapPin, ScrollText, Sparkles } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
 import { MediaLightbox, MediaTile, describeMedia } from '../components/MediaViewer'
 import type { Citation, Media, Person, Proof, TreeEvent } from '../lib/model'
@@ -307,6 +307,9 @@ export function PersonPage() {
             <div className="flex flex-wrap gap-2">
               <ButtonLink to={`/tree/${p.id}`}>
                 <GitFork size={15} /> Tree
+              </ButtonLink>
+              <ButtonLink to={`/book/${p.id}`} title="A printable book of this person’s ancestors">
+                <BookMarked size={15} /> Make a book
               </ButtonLink>
               {homeId !== p.id && (
                 <Button onClick={() => setHomeId(p.id)} title="Make this person the home person for relationships and heritage">

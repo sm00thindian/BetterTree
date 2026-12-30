@@ -92,7 +92,7 @@ There are two ways to get a pack to family.
 
 1. Create the pack. For a file that is easy to send, set **Photos and documents** to **Small previews only**; full-size photos can make a pack hundreds of megabytes.
 2. Send the zip with Google Drive, Dropbox, iCloud, AirDrop or similar. Send the passcode **separately**, for example by text or in person.
-3. Your relative opens the site, chooses **Sent a file instead?** under “Open a shared tree”, picks the zip and enters the passcode.
+3. Your relative opens the site, chooses **Choose the pack file** under “Open a shared tree”, picks the zip and enters the passcode.
 
 Nothing is uploaded to the site, and nobody needs a GitHub account. To send an updated tree, make a new pack and send that.
 

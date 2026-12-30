@@ -379,7 +379,8 @@ function bloodRelationship(t: TreeData, fromId: number, targetId: number): strin
 }
 
 /** Simple ranked search across names, alt names and years. */
-export function searchPeople(t: TreeData, query: string, limit = 20): Person[] {
+/** People matching every word, best first. Anyone `skip` names is left out before the list is cut to `limit`. */
+export function searchPeople(t: TreeData, query: string, limit = 20, skip?: (p: Person) => boolean): Person[] {
   const q = query
     .toLowerCase()
     .normalize('NFD')
@@ -393,7 +394,7 @@ export function searchPeople(t: TreeData, query: string, limit = 20): Person[] {
       .toLowerCase()
       .normalize('NFD')
       .replace(/[̀-ͯ]/g, '')
-    if (!terms.every((term) => hay.includes(term))) continue
+    if (!terms.every((term) => hay.includes(term)) || skip?.(p)) continue
     let score = 0
     if (p.fullName.toLowerCase().startsWith(q)) score += 3
     if (p.surname.toLowerCase() === terms[terms.length - 1]) score += 2

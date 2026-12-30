@@ -17,6 +17,8 @@ export function TreesPage() {
   const [editing, setEditing] = useState<string>()
   const [name, setName] = useState('')
   const [confirmDelete, setConfirmDelete] = useState<string>()
+  /** A removal under way cannot be called off any more */
+  const [removing, setRemoving] = useState(false)
 
   return (
     <>
@@ -86,14 +88,25 @@ export function TreesPage() {
                   <Pencil size={15} />
                 </Button>
                 {confirmDelete === t.id ? (
-                  <Button
-                    onClick={async () => {
-                      await removeTree(t.id)
-                      setConfirmDelete(undefined)
-                    }}
-                  >
-                    <Trash2 size={15} className="text-rose" /> Remove from this device
-                  </Button>
+                  <>
+                    <Button
+                      disabled={removing}
+                      onClick={async () => {
+                        setRemoving(true)
+                        try {
+                          await removeTree(t.id)
+                          setConfirmDelete(undefined)
+                        } finally {
+                          setRemoving(false)
+                        }
+                      }}
+                    >
+                      <Trash2 size={15} className="text-rose" /> Remove from this device
+                    </Button>
+                    <Button variant="ghost" disabled={removing} onClick={() => setConfirmDelete(undefined)}>
+                      Cancel
+                    </Button>
+                  </>
                 ) : (
                   <Button variant="ghost" onClick={() => setConfirmDelete(t.id)} title="Remove from this device">
                     <Trash2 size={15} />
@@ -275,7 +288,7 @@ function SharePanel({ meta }: { meta: TreeMeta }) {
               <li>Send the zip to family, for example with Google Drive, Dropbox, iCloud or AirDrop.</li>
               <li>Send the passcode separately, for example by text or in person.</li>
               <li>
-                They open <span className="break-all text-ink">{siteUrl}</span>, choose <b className="font-medium text-ink">Sent a file instead?</b> under “Open a shared tree”, pick the zip and enter the passcode.
+                They open <span className="break-all text-ink">{siteUrl}</span>, choose <b className="font-medium text-ink">Choose the pack file</b> under “Open a shared tree”, pick the zip and enter the passcode.
               </li>
             </ol>
             {done.media === 'full' && done.size > 50 * 1024 * 1024 && (

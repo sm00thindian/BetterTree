@@ -1,6 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router'
-import { liveSearchParams } from '../components/urlState'
+import { useUrlFilters } from '../components/urlState'
 import { Search } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
 import { Empty, PageHeader, cx, Select } from '../components/ui'
@@ -13,7 +12,7 @@ type GroupBy = 'none' | 'kind' | 'source' | 'person' | 'decade'
 
 export function MediaPage() {
   const { tree, isMediaHidden, displayName } = useLoadedTree()
-  const [params, setParams] = useSearchParams()
+  const { params, setParam } = useUrlFilters()
   const cat = (params.get('cat') as Cat) || 'portrait'
   const [q, setQ] = useState('')
   // Records are grouped by what they record until the viewer picks another grouping
@@ -78,12 +77,6 @@ export function MediaPage() {
   }, [groupBy, items, ctxById, tree, displayName])
   const flat = groups.flatMap((g) => g.items)
 
-  const setCat = (c: Cat) => {
-    const n = liveSearchParams()
-    n.set('cat', c)
-    setParams(n, { replace: true })
-  }
-
   return (
     <>
       <PageHeader title="Media" subtitle={CATEGORY_INFO[cat === 'all' ? 'portrait' : cat] && cat !== 'all' ? CATEGORY_INFO[cat].blurb : 'Everything in the backup'} />
@@ -95,7 +88,7 @@ export function MediaPage() {
           return (
             <button
               key={c}
-              onClick={() => setCat(c)}
+              onClick={() => setParam('cat', c)}
               className={cx(
                 'inline-flex shrink-0 items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium transition',
                 cat === c ? 'border-accent bg-accent-soft text-accent-strong' : 'border-line text-muted hover:text-ink',

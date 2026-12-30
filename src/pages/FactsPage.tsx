@@ -1,34 +1,24 @@
 import { useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link } from 'react-router'
 import { Download } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
-import { liveSearchParams } from '../components/urlState'
+import { useUrlFilters } from '../components/urlState'
 import { saveCsv } from '../components/saveCsv'
-import { Badge, Button, Empty, PageHeader, Select } from '../components/ui'
+import { Badge, Button, Empty, PageHeader, Select, ShowMore } from '../components/ui'
 import { FactMarks } from '../components/FactMarks'
 import { factRows, factTable, factTypes } from '../lib/facts'
 import { ancestorsOf } from '../lib/tree'
 
-/** Facts shown before "Show more" */
-const PAGE = 100
 
 /** Every fact in the tree as a list, for one fact type or all, with the same list as a spreadsheet file. */
 export function FactsPage() {
   const { tree, homeId, isHidden } = useLoadedTree()
-  const [params, setParams] = useSearchParams()
+  const { params, setParam, limit, showMore } = useUrlFilters()
   const [notes, setNotes] = useState(false)
   const types = useMemo(() => factTypes(tree), [tree])
   // Filters live in the URL, so Back from a profile returns to the same list
   const type = types.some((t) => t.type === params.get('type')) ? params.get('type')! : ''
   const scope = params.get('scope') === 'ancestors' ? 'ancestors' : 'all'
-  const limit = Math.max(PAGE, Number(params.get('limit')) || PAGE)
-  const setParam = (k: string, v: string) => {
-    const next = liveSearchParams()
-    if (v) next.set(k, v)
-    else next.delete(k)
-    if (k !== 'limit') next.delete('limit')
-    setParams(next, { replace: true })
-  }
 
   const direct = useMemo(() => (homeId ? new Set([homeId, ...ancestorsOf(tree, homeId).keys()]) : undefined), [tree, homeId])
   const rows = useMemo(() => factRows(tree, { type: type || undefined, only: scope === 'ancestors' ? direct : undefined, isHidden }), [tree, type, scope, direct, isHidden])
@@ -90,13 +80,7 @@ export function FactsPage() {
           ))}
         </ul>
       )}
-      {rows.length > limit && (
-        <div className="mt-4 text-center">
-          <Button variant="ghost" onClick={() => setParam('limit', String(limit + 200))}>
-            Show more ({(rows.length - limit).toLocaleString()} remaining)
-          </Button>
-        </div>
-      )}
+      <ShowMore total={rows.length} limit={limit} onMore={showMore} className="mt-4" />
     </>
   )
 }

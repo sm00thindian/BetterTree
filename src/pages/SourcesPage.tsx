@@ -4,6 +4,7 @@ import { ExternalLink, Search } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
 import { useUrlText } from '../components/urlState'
 import { Badge, Card, PageHeader, PersonChip, Stat } from '../components/ui'
+import { plural } from '../lib/text'
 import { personHasSources } from '../lib/quality'
 import type { Person } from '../lib/model'
 
@@ -68,8 +69,8 @@ export function SourcesPage() {
                 <div className="font-medium">{s.name}</div>
                 <div className="truncate text-xs text-muted">{[s.author, s.publisher].filter(Boolean).join(' · ')}</div>
               </div>
-              <Badge tone="accent">{s.citationIds.length} citations</Badge>
-              <Badge>{people.length} people</Badge>
+              <Badge tone="accent">{plural(s.citationIds.length, 'citation')}</Badge>
+              <Badge>{plural(people.length, 'person', 'people')}</Badge>
             </button>
             {openId === s.id && (
               <div className="grid gap-x-4 border-t border-line p-3 sm:grid-cols-2 lg:grid-cols-3">

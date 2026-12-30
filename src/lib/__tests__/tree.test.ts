@@ -49,6 +49,9 @@ describe('relationships', () => {
   })
   it('searches by name and year', () => {
     expect(searchPeople(t, 'stone 1878').map((p) => p.id)).toEqual([4])
+    // Someone left out does not take a place in a short list
+    const [first, second] = searchPeople(t, 'stone')
+    expect(searchPeople(t, 'stone', 1, (p) => p.id === first.id)).toEqual([second])
   })
 })
 
