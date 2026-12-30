@@ -1,7 +1,22 @@
 import { describe, expect, it } from 'vitest'
 import { TreeBuilder, yearDate } from './fixtures'
-import { ancestorsOf, birthChildrenOf, childLinks, childWord, descendantsOf, lineChildrenOf, lineParents, parentGroups, parentLinks, parentWord, relationship, searchPeople } from '../tree'
+import { ancestorsOf, birthChildrenOf, childLinks, childWord, descendantsOf, keptIn, lineChildrenOf, lineParents, parentGroups, parentLinks, parentWord, relationship, searchPeople } from '../tree'
 import { heritageBreakdown } from '../stats'
+import { SAMPLE_TREE_ID } from '../storage'
+
+describe('keptIn', () => {
+  it('names the program a tree came from when it is a known one', () => {
+    expect(keptIn({})).toBe('RootsMagic')
+    expect(keptIn({ program: 'Ancestry.com Member Trees' })).toBe('Ancestry')
+    expect(keptIn({ program: 'FAMILY TREE MAKER for Windows' })).toBe('Family Tree Maker')
+    expect(keptIn({ program: 'RootsMagic' })).toBe('RootsMagic')
+  })
+
+  it('names none for any other, or for the sample family', () => {
+    for (const program of ['GEDCOM', 'Example Tree Maker', 'Genius Trees', 'My Ancestry Notes']) expect(keptIn({ program })).toBe('your family tree program')
+    expect(keptIn({ id: SAMPLE_TREE_ID })).toBe('your family tree program')
+  })
+})
 
 // 1 Adam + 2 Beth → 3 Carl, 4 Dora
 // 3 Carl + 5 Erin → 6 Finn ; 4 Dora + 7 Gus → 8 Hana
