@@ -34,7 +34,7 @@ Midnight (dark) and Daylight (light) themes are included. **Hide living people**
 All are optional, keyless and called only from your browser:
 
 - **OpenStreetMap tiles** for maps.
-- **OpenStreetMap Nominatim** to locate places. It runs only when you click *Locate places*, makes 1 request per second, and caches the results. Only place names are sent.
+- **OpenStreetMap Nominatim** to locate places. It runs only when you click *Locate places*, makes 1 request per second, and caches the results. Only place names are sent. It goes on while you use the other pages, which show how far it has come, and your browser asks before you close the tab. Opening another tree stops it. What was found is kept, so a lookup that was cut short carries on from there.
 - **Wikipedia REST API** for place descriptions and surname origins, on demand. Only the place name or surname is sent.
 - **Wikidata SPARQL** for local history, on demand. Only Wikidata place IDs and a year range are sent.
 - **Research deep links** to FamilySearch, Find a Grave, WikiTree and the Library of Congress’s Chronicling America. Nothing is sent until you click a link. A link carries that one person’s name and years, or their FamilySearch ID when the file has them linked.

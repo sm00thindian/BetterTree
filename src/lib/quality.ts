@@ -205,8 +205,9 @@ export function analyzeQuality(t: TreeData, now = new Date().getFullYear()): Iss
     if (!hasParents && !spousesOf(t, p.id).some((s) => s.spouse) && childrenOf(t, p.id).length === 0)
       add('isolated', p, 'No family links')
     if (p.sex === 'U') add('unknown-sex', p, 'Sex not recorded')
+    // RootsMagic writes a date left blank as ".", which has nothing to show and is not a finding
     for (const ev of [birthOf(t, p), deathOf(t, p)])
-      if (ev && ev.date.modifier === 'text' && ev.date.raw) add('text-date', p, `${ev.type}: “${ev.date.display}”`, { suffix: `:${ev.id}` })
+      if (ev && ev.date.modifier === 'text' && ev.date.display) add('text-date', p, `${ev.type}: “${ev.date.display}”`, { suffix: `:${ev.id}` })
   }
 
   // Possible duplicates: same normalized name, and nothing in the tree that tells the two apart

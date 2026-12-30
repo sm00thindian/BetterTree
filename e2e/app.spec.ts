@@ -8,17 +8,18 @@ import { DETAILS, HOUSEHOLD, SCHEMA, SHARED } from '../src/lib/__tests__/schema'
 // encrypted pack, then unlock that pack in a brand-new browser profile with the
 // passcode. The site's /trees/ folder is served from the pack via routing.
 
-async function fixtureDb() {
+async function fixtureDb(extraSql?: string) {
   const SQL = await initSqlJs()
   const db = new SQL.Database()
   db.exec(SCHEMA)
+  if (extraSql) db.exec(extraSql)
   return Buffer.from(db.export())
 }
 
-async function importFixture(page: Page) {
+async function importFixture(page: Page, extraSql?: string) {
   await page.goto('/')
   await expect(page.getByText('Open a shared tree', { exact: true })).toBeVisible()
-  await page.locator('label input[type=file]').setInputFiles({ name: 'moss.rmtree', mimeType: 'application/octet-stream', buffer: await fixtureDb() })
+  await page.locator('label input[type=file]').setInputFiles({ name: 'moss.rmtree', mimeType: 'application/octet-stream', buffer: await fixtureDb(extraSql) })
   await expect(page.getByRole('heading', { name: /The Moss family/ })).toBeVisible()
   // The import page navigates home once saving finishes; wait so a test's own navigation isn't overridden
   await page.waitForURL(/#\/$/)
@@ -113,6 +114,58 @@ test('landing: a visitor can explore a made-up sample family before opening thei
   await page.waitForURL(/#\/$/)
   await page.goto('/#/import')
   await expect(page.getByRole('button', { name: /Sample family \(made up\)/ })).toHaveCount(1)
+})
+
+test('locating places goes on across pages, which show it, and the browser asks before the tab is closed', async ({ page }) => {
+  // The first two lookups wait until the test lets them go, and the second is refused
+  const go: (() => void)[] = []
+  const held = [0, 1].map((i) => new Promise<void>((resolve) => (go[i] = resolve)))
+  let asked = 0
+  await page.route('**/nominatim.openstreetmap.org/search**', async (route) => {
+    const nth = asked++
+    await held[nth]
+    if (nth > 0) return route.fulfill({ status: 503 })
+    return route.fulfill({ json: [{ lat: '45.42', lon: '-75.69', display_name: 'x', address: { country: 'Canada' } }] })
+  })
+  const questions: string[] = []
+  page.on('dialog', (d) => {
+    questions.push(d.type())
+    return d.dismiss()
+  })
+  // The family's own place, and a second one for the lookup to break off at
+  await importFixture(page, "INSERT INTO PlaceTable VALUES (3,0,'Brannock, Ector, Texas, USA',0)")
+  await openNav(page, 'Map')
+  await page.getByRole('button', { name: /Locate \d+ places/ }).click()
+  await expect(page.getByRole('button', { name: /^Stop/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: /Locating places/ })).toHaveCount(0)
+
+  await openNav(page, 'People')
+  const status = page.getByRole('link', { name: /Locating places/ })
+  await expect(status).toContainText(/Locating places, 0 of \d/)
+  await page.close({ runBeforeUnload: true })
+  await expect.poll(() => questions).toEqual(['beforeunload'])
+  go[0]()
+  await expect(status).toContainText(/Locating places, 1 of \d/)
+
+  go[1]()
+  // It breaks off, and says so until the map is opened to go on
+  await expect(status).toContainText('Locating places stopped')
+  await status.click()
+  await expect(page.getByText('Geocoding stopped because of a network error.')).toBeVisible()
+  await openNav(page, 'People')
+  await expect(page.getByRole('heading', { level: 1, name: 'People' })).toBeVisible()
+  await expect(status).toHaveCount(0)
+  // Nor does it come back after the landing page, which is outside the layout
+  await page.goto('/#/import')
+  await expect(page.getByText('Trees on this device')).toBeVisible()
+  await page.goto('/#/people')
+  await expect(page.getByRole('heading', { level: 1, name: 'People' })).toBeVisible()
+  await expect(status).toHaveCount(0)
+  await openNav(page, 'Map')
+  // With nothing under way there is nothing to ask
+  await page.reload()
+  await expect(page.getByRole('button', { name: /Locate \d+ places/ })).toBeVisible()
+  expect(questions).toHaveLength(1)
 })
 
 test('map: a place written as only a town name is looked up as the fuller place its own people have', async ({ page }) => {

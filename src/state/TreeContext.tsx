@@ -3,6 +3,8 @@ import type { Media, Person, Place, TreeData } from '../lib/model'
 import { placesByContext } from '../lib/places'
 import { carryPrefs, deleteTree, listTrees, loadMedia, loadTree, loadTreeKey, readPref, renameTree, saveMedia, saveMediaBatch, saveTree, saveTreeKey, TREE_PREFS, type TreeMeta, writePref } from '../lib/storage'
 import { analyzeQuality, completeness, type Issue } from '../lib/quality'
+import { setLocatingProgress } from './locatingProgress'
+import { useAskBeforeLeaving } from './useAskBeforeLeaving'
 import { geocodePlaces, geoKey, loadGeocodeCache, locatablePlaces, placesAsLookedUp, type GeoResult } from '../lib/geocode'
 import { isLikelyLiving } from '../lib/tree'
 import { decodeHtml } from '../lib/text'
@@ -13,13 +15,16 @@ import { reparseDates } from '../lib/rmdate'
 
 type Theme = 'dark' | 'light'
 
+/** How often places found by a running lookup are added to the tree on screen */
+const HAND_OVER_MS = 10_000
+
 interface GeoState {
   /** placeId → result (null = looked up, not found) */
   byPlace: Record<number, GeoResult | null>
   running: boolean
-  done: number
-  total: number
   error?: string
+  /** The map has shown the error, so the other pages need not go on about it */
+  errorSeen?: boolean
 }
 
 interface TreeCtx {
@@ -66,6 +71,8 @@ interface TreeCtx {
   geo: GeoState
   startGeocoding: () => void
   stopGeocoding: () => void
+  /** The viewer has seen on the map why the lookup broke off */
+  markGeoErrorSeen: () => void
   countryOf: (placeId?: number) => string | undefined
   coords: Record<number, [number, number] | undefined>
 }
@@ -106,7 +113,7 @@ export function TreeProvider({ children }: { children: ReactNode }) {
   // Until the person picks a theme, follow the system's light or dark setting
   const [theme, setThemeState] = useState<Theme>(() => readPref<Theme | undefined>('theme', undefined) ?? (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'))
   const [hideLiving, setHideLivingState] = useState<boolean>(() => readPref('hideLiving', false))
-  const [geo, setGeo] = useState<GeoState>({ byPlace: {}, running: false, done: 0, total: 0 })
+  const [geo, setGeo] = useState<GeoState>({ byPlace: {}, running: false })
   const abortRef = useRef<AbortController | null>(null)
   const [sharedGone, setSharedGone] = useState(false)
   const openedRef = useRef<string | undefined>(undefined)
@@ -122,7 +129,12 @@ export function TreeProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const open = useCallback(async (id: string | undefined, list: TreeMeta[]) => {
-    abortRef.current?.abort()
+    // A lookup for the tree being left ends here, and what it still holds is not given to the next one
+    if (abortRef.current) {
+      abortRef.current.abort()
+      abortRef.current = null
+      setGeo((g) => ({ ...g, running: false }))
+    }
     const meta = list.find((m) => m.id === id) ?? list[list.length - 1]
     if (!meta) {
       setTree(undefined)
@@ -173,7 +185,7 @@ export function TreeProvider({ children }: { children: ReactNode }) {
       const hit = cache.get(geoKey(as))
       if (hit !== undefined && byPlace[pl.id] == null) byPlace[pl.id] = hit
     }
-    setGeo({ byPlace, running: false, done: 0, total: 0 })
+    setGeo({ byPlace, running: false })
     setHomeOverride(readPref(`home:${meta.id}`, undefined))
     setReviewed(new Set(readPref<string[]>(`reviewed:${meta.id}`, [])))
     setSetupPrefs({ shared: readPref(`shared:${meta.id}`, false), dismissed: readPref<string>(`setup:${meta.id}`, '') === 'dismissed' })
@@ -374,30 +386,45 @@ export function TreeProvider({ children }: { children: ReactNode }) {
     if (!todo.length) return
     const ac = new AbortController()
     abortRef.current = ac
-    setGeo((g) => ({ ...g, running: true, done: 0, total: todo.length, error: undefined }))
+    setLocatingProgress(0, todo.length)
+    setGeo((g) => ({ ...g, running: true, error: undefined, errorSeen: undefined }))
+    // Every page is worked out again when places are added, so they are handed over a batch at a time
+    let found: GeoState['byPlace'] = {}
+    let handedOver = 0
+    const handOver = (rest?: Partial<GeoState>) => {
+      const batch = found
+      found = {}
+      handedOver = Date.now()
+      if (abortRef.current === ac) setGeo((g) => ({ ...g, ...rest, byPlace: { ...g.byPlace, ...batch } }))
+    }
+    let error: string | undefined
     geocodePlaces(
       todo,
-      (placeId, r, done, total) => setGeo((g) => ({ ...g, byPlace: { ...g.byPlace, [placeId]: r }, done, total })),
+      (placeId, r, done, total) => {
+        found[placeId] = r
+        if (abortRef.current === ac) setLocatingProgress(done, total)
+        if (Date.now() - handedOver >= HAND_OVER_MS) handOver()
+      },
       ac.signal,
     )
       .catch((err: unknown) => {
         if ((err as Error)?.name !== 'AbortError')
-          setGeo((g) => ({
-            ...g,
-            error:
-              (err as Error)?.message === 'rate-limited'
-                ? 'The geocoding service asked us to slow down. Try again in a few minutes.'
-                : 'Geocoding stopped because of a network error.',
-          }))
+          error =
+            (err as Error)?.message === 'rate-limited'
+              ? 'The geocoding service asked us to slow down. Try again in a few minutes.'
+              : 'Geocoding stopped because of a network error.'
       })
       .finally(() => {
-        abortRef.current = null
-        setGeo((g) => ({ ...g, running: false }))
+        handOver({ running: false, error })
+        if (abortRef.current === ac) abortRef.current = null
       })
   }, [tree, geo.byPlace])
 
   const stopGeocoding = useCallback(() => abortRef.current?.abort(), [])
+  const markGeoErrorSeen = useCallback(() => setGeo((g) => ({ ...g, errorSeen: true })), [])
 
+  // Closing or reloading the tab ends the lookup
+  useAskBeforeLeaving(geo.running)
 
   const placeContext = useMemo(() => (baseTree ? placesByContext(baseTree) : new Map<number, number>()), [baseTree])
   const coords = useMemo(() => {
@@ -458,6 +485,7 @@ export function TreeProvider({ children }: { children: ReactNode }) {
     geo,
     startGeocoding,
     stopGeocoding,
+    markGeoErrorSeen,
     countryOf,
     coords,
   }
