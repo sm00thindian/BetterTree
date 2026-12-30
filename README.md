@@ -82,6 +82,10 @@ cp .env.example .env.local   # then edit VITE_FEEDBACK_EMAIL
 
 The address is read at build time, so it is part of the published site but never committed. Without it the link opens this repository's issue tracker.
 
+### Counting visits
+
+Off unless you turn it on. Set `VITE_GOATCOUNTER` in `.env.local` to the code of a free [GoatCounter](https://www.goatcounter.com/) site, and each time the app is opened it is counted there. The landing page then says so.
+
 ## Sharing with family
 
 A shared tree is an **encrypted pack**: one zip file made in the app under **Trees & sharing → Create shareable pack**. The browser encrypts the tree and photos with a passcode you choose (AES-256-GCM, key from PBKDF2-SHA256 with 600,000 iterations). Without the passcode the file is random bytes. Choose four or more random words, and keep the passcode somewhere safe: it cannot be recovered or reset.
@@ -125,6 +129,7 @@ Things to know:
 
 ## Privacy
 
+- When visit counting is on, and the landing page says so when it is, the site counts how often it is opened, with [GoatCounter](https://www.goatcounter.com/help/privacy): the country (in some, such as the United States, also the state or region), language, browser and system, and the name of the site that linked to it. There are no cookies. Nothing from a tree is sent, nor which pages are looked at, and browsers that ask not to be tracked are not counted.
 - Family data files (`*.rmbackup`, `*.rmtree`, `artifacts/`) and packs (`published/`, `bettertree-pack-*.zip`) are git-ignored. Never commit them.
 - Trees live in the browser’s IndexedDB for this site. Remove one from **Trees & sharing**.
 

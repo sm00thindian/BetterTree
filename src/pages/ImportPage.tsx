@@ -7,6 +7,7 @@ import { carryPrefs, newTreeId, saveTree } from '../lib/storage'
 import { NotAPackError, publishedIds } from '../lib/pack'
 import { formatBytes } from '../lib/text'
 import { installPlatform } from '../lib/install'
+import { COUNTS_VISITS } from '../lib/visits'
 import { Logo } from '../components/Logo'
 import { Button, ProgressBar, cx } from '../components/ui'
 import { FileInput } from '../components/FileInput'
@@ -432,6 +433,15 @@ export function ImportPage() {
             Licenses
           </a>
         </p>
+        {COUNTS_VISITS && (
+          <p className="mt-2 text-sm text-muted">
+            This site counts visits with{' '}
+            <a href="https://www.goatcounter.com/help/privacy" target="_blank" rel="noreferrer" className="text-accent-strong hover:underline">
+              GoatCounter
+            </a>
+            : the country (in some, such as the United States, also the state or region), language, browser and system, and which site linked here. It uses no cookies, and never sees your tree, your files or the pages you look at. Browsers that ask not to be tracked are not counted.
+          </p>
+        )}
       </div>
     </div>
   )
