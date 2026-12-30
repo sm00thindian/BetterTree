@@ -300,3 +300,9 @@ export function geocodeQuery(name: string): string {
     .filter(Boolean)
     .join(', ')
 }
+
+/** A place as an importer first makes it, with all that is worked out from its name */
+export const makePlace = (id: number, name: string): Place => ({ id, name, parts: splitPlace(name), country: inferCountry(name), key: placeKey(name) })
+
+/** Both at zero means none were given */
+export const validCoords = (lat: number, lng: number) => (lat !== 0 || lng !== 0) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180

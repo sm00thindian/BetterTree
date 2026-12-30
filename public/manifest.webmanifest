@@ -1,7 +1,7 @@
 {
   "name": "BetterTree",
   "short_name": "BetterTree",
-  "description": "Explore a RootsMagic family tree: interactive trees, maps, life stories and a data review. Private, in your browser.",
+  "description": "Explore your family tree: interactive trees, maps, life stories and a data review. Private, in your browser.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

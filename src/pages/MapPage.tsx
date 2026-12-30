@@ -147,7 +147,7 @@ export function MapPage() {
             </div>
             <div className="text-sm text-muted">
               Places are located with OpenStreetMap’s free Nominatim service at 1 per second. Only place names are sent, and results are cached in this browser.
-              {waitingOnMap > 0 && ' A place with coordinates from RootsMagic stays where you put it: looking it up only adds its country and local history.'}
+              {waitingOnMap > 0 && ' A place that came with coordinates stays where you put it: looking it up only adds its country and local history.'}
             </div>
             {geo.running && (
               <ProgressBar pct={(geo.done / Math.max(geo.total, 1)) * 100} label="Locating places" className="mt-2" />

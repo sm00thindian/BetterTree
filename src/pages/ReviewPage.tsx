@@ -7,7 +7,7 @@ import { useUrlFilters, useUrlTick } from '../components/urlState'
 import { saveCsv } from '../components/saveCsv'
 import { FindingDetail, useFindingPeople } from '../components/Finding'
 import type { Person } from '../lib/model'
-import { factOwners } from '../lib/tree'
+import { factOwners, keptIn } from '../lib/tree'
 import { RULES, openCounts, openSummary, groupByCause, placeVariants, type Issue, type RuleId, type Severity } from '../lib/quality'
 
 const SEVERITY_RANK: Record<Severity, number> = { critical: 0, warning: 1, info: 2 }
@@ -83,7 +83,7 @@ export function ReviewPage() {
     <>
       <PageHeader
         title="Review"
-        subtitle="Likely errors and research gaps. Fix them in RootsMagic, then mark them reviewed here. Your review progress is saved in this browser."
+        subtitle={`Likely errors and research gaps. Fix them in ${keptIn(tree)}, then mark them reviewed here. Your review progress is saved in this browser.`}
         actions={
           <Button onClick={exportCsv}>
             <Download size={15} /> Export to-do list
@@ -202,7 +202,7 @@ export function ReviewPage() {
           {!placesOnly && more}
 
           {(rule === 'all' || placesOnly) && variants.length > 0 && (
-            <Card title="Place names to standardize" subtitle={`${localities} spelled more than one way. Merging them in RootsMagic improves maps and statistics.`} actions={<MapPinOff size={16} className="text-muted" />}>
+            <Card title="Place names to standardize" subtitle={`${localities} spelled more than one way. Merging them in ${keptIn(tree)} improves maps and statistics.`} actions={<MapPinOff size={16} className="text-muted" />}>
               <div className="grid gap-3 md:grid-cols-2">
                 {variants.slice(0, placesOnly ? limit : 20).map((g) => (
                   <div key={g.key} className="rounded-xl border border-line p-3">

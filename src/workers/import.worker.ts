@@ -3,12 +3,15 @@ import initSqlJs from 'sql.js'
 import wasmUrl from 'sql.js/dist/sql-wasm-browser.wasm?url'
 import { unzipSync } from 'fflate'
 import SparkMD5 from 'spark-md5'
-import { MEDIA_MIME, importRootsMagic } from '../lib/rmimport'
+import { importRootsMagic } from '../lib/rmimport'
+import { mimeOf } from '../lib/importing'
+import { decodeGedcom, importGedcom, isGedcom, mediaFinder } from '../lib/gedcom'
+import type { TreeData } from '../lib/model'
 import { deleteTree, listTrees, ownBackup, saveMediaBatch, saveTree } from '../lib/storage'
 import { earlierCopy, packIdsIn } from '../lib/pack'
 import { readFile } from '../lib/readfile'
 
-// Parses a .rmbackup (zip) or bare .rmtree (SQLite) entirely in the browser,
+// Parses a .rmbackup (zip), a bare .rmtree (SQLite), or a GEDCOM file on its own or zipped with its pictures, entirely in the browser,
 // stores the normalized tree and extracted media in IndexedDB, and reports progress.
 
 export type ImportMessage =
@@ -35,59 +38,96 @@ async function thumbnail(blob: Blob, max = 480): Promise<Blob | undefined> {
   }
 }
 
+/** Pictures zipped with a GEDCOM are unpacked this much at a time, so a phone never holds them all */
+const UNPACK_BYTES = 48 * 1024 * 1024
+
 self.onmessage = async (e: MessageEvent<{ file: File; id: string }>) => {
   const { file, id } = e.data
   try {
     const bytes = await readFile(file, (pct) => post({ type: 'progress', stage: 'Reading file', pct: pct * 0.25 }))
     const isZip = bytes[0] === 0x50 && bytes[1] === 0x4b
-    let dbBytes: Uint8Array | undefined
     const media: [string, Blob][] = []
+    const toBlob = (name: string, data: Uint8Array) => new Blob([data as BlobPart], { type: mimeOf(name) ?? 'application/octet-stream' })
+    let dbBytes: Uint8Array | undefined
+    let gedcom: Uint8Array | undefined
+    // The files zipped with a GEDCOM. Only the ones it mentions are unpacked and stored.
+    let beside: string[] = []
+    const sizes = new Map<string, number>()
 
     if (isZip) {
       if (packIdsIn(bytes).length > 0) return post({ type: 'pack' })
       post({ type: 'progress', stage: 'Unpacking backup', pct: 25 })
-      const files = unzipSync(bytes, {
-        filter: (f) => /\.rmtree$/i.test(f.name) || /^media\//i.test(f.name),
+      unzipSync(bytes, {
+        filter: (f) => {
+          sizes.set(f.name, f.originalSize)
+          return false
+        },
       })
-      for (const [name, data] of Object.entries(files)) {
-        if (/\.rmtree$/i.test(name)) dbBytes = data
-        else if (data.length) {
-          const base = name.split('/').pop()!
-          const [key, ext = ''] = base.split('.')
-          media.push([key.toUpperCase(), new Blob([data as BlobPart], { type: MEDIA_MIME[ext.toLowerCase()] ?? 'application/octet-stream' })])
+      const names = [...sizes.keys()]
+      // A Mac adds a hidden twin of each file to a zip, under __MACOSX
+      const ged = names.find((n) => /\.(ged|gedcom)$/i.test(n) && !/(^|\/)(__MACOSX\/|\._)/.test(n))
+      if (ged && !names.some((n) => /\.rmtree$/i.test(n))) {
+        beside = names.filter((n) => n !== ged && sizes.get(n))
+        gedcom = unzipSync(bytes, { filter: (f) => f.name === ged })[ged]
+      } else {
+        const files = unzipSync(bytes, { filter: (f) => /\.rmtree$/i.test(f.name) || /^media\//i.test(f.name) })
+        for (const [name, data] of Object.entries(files)) {
+          if (/\.rmtree$/i.test(name)) dbBytes = data
+          else if (data.length) media.push([name.split('/').pop()!.split('.')[0].toUpperCase(), toBlob(name, data)])
         }
+        if (!dbBytes) throw new Error('No RootsMagic database or GEDCOM file was found inside this file.')
       }
-      if (!dbBytes) throw new Error('No .rmtree database found inside this backup.')
+    } else if (isGedcom(bytes)) gedcom = bytes
+    else dbBytes = bytes
+
+    let tree: TreeData & { id: string }
+    if (gedcom) {
+      post({ type: 'progress', stage: 'Building family graph', pct: 50 })
+      tree = { ...importGedcom(decodeGedcom(gedcom), file.name, mediaFinder(beside)), id }
     } else {
-      dbBytes = bytes
+      post({ type: 'progress', stage: 'Opening database', pct: 35 })
+      const SQL = await initSqlJs({ locateFile: () => wasmUrl })
+      const db = new SQL.Database(dbBytes)
+      post({ type: 'progress', stage: 'Building family graph', pct: 50 })
+      tree = { ...importRootsMagic(db, file.name, (path, f) => SparkMD5.hash(`${path}\\${f}`).toUpperCase()), id }
+      db.close()
     }
-
-    post({ type: 'progress', stage: 'Opening database', pct: 35 })
-    const SQL = await initSqlJs({ locateFile: () => wasmUrl })
-    const db = new SQL.Database(dbBytes)
-    post({ type: 'progress', stage: 'Building family graph', pct: 50 })
-    const tree = { ...importRootsMagic(db, file.name, (path, f) => SparkMD5.hash(`${path}\\${f}`).toUpperCase()), id }
-    db.close()
-
-    // Drop links to media the backup did not include
-    const have = new Map(media)
-    for (const m of Object.values(tree.media)) if (m.blobKey && !have.has(m.blobKey)) m.blobKey = undefined
 
     post({ type: 'progress', stage: 'Saving photos', pct: 60 })
+    const mentioned = gedcom ? [...new Set(Object.values(tree.media).flatMap((m) => m.blobKey ?? []))] : []
+    const total = media.length + mentioned.length
+    const saved = new Set<string>()
+    const thumbs = new Set<string>()
     const BATCH = 12
-    for (let i = 0; i < media.length; i += BATCH) {
-      const batch = media.slice(i, i + BATCH)
-      const out: [string, Blob][] = [...batch]
-      for (const [key, blob] of batch) {
-        if (!blob.type.startsWith('image/')) continue
-        const t = await thumbnail(blob)
-        if (t) out.push([`t_${key}`, t])
+    const save = async (files: [string, Blob][]) => {
+      for (let i = 0; i < files.length; i += BATCH) {
+        const batch = files.slice(i, i + BATCH)
+        const out: [string, Blob][] = [...batch]
+        for (const [key, blob] of batch) {
+          saved.add(key)
+          if (!blob.type.startsWith('image/')) continue
+          thumbs.add(key)
+          const t = await thumbnail(blob)
+          if (t) out.push([`t_${key}`, t])
+        }
+        await saveMediaBatch(id, out)
+        post({ type: 'progress', stage: `Saving photos (${saved.size}/${total})`, pct: 60 + (35 * saved.size) / total })
       }
-      await saveMediaBatch(id, out)
-      post({ type: 'progress', stage: `Saving photos (${Math.min(i + BATCH, media.length)}/${media.length})`, pct: 60 + (35 * i) / Math.max(media.length, 1) })
     }
-    const thumbs = new Set(media.filter(([, b]) => b.type.startsWith('image/')).map(([k]) => k))
-    for (const m of Object.values(tree.media)) if (m.blobKey && thumbs.has(m.blobKey)) m.thumbKey = `t_${m.blobKey}`
+    await save(media)
+    while (mentioned.length) {
+      const part = new Set<string>()
+      for (let size = 0; mentioned.length && (!part.size || size + sizes.get(mentioned[0])! <= UNPACK_BYTES); ) {
+        size += sizes.get(mentioned[0])!
+        part.add(mentioned.shift()!)
+      }
+      await save(Object.entries(unzipSync(bytes, { filter: (f) => part.has(f.name) })).map(([name, data]) => [name, toBlob(name, data)]))
+    }
+    for (const m of Object.values(tree.media)) {
+      // Drop links to media the backup did not include
+      if (m.blobKey && !saved.has(m.blobKey)) m.blobKey = undefined
+      if (m.blobKey && thumbs.has(m.blobKey)) m.thumbKey = `t_${m.blobKey}`
+    }
 
     post({ type: 'progress', stage: 'Saving tree', pct: 97 })
     await saveTree(tree, 'local')

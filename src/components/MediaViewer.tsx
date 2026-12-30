@@ -6,7 +6,7 @@ import { canOpenInTab, useLoadedTree, useMediaHtml, useMediaUrl } from '../state
 import { PersonChip, Select, cx } from './ui'
 import { MEDIA_CHOICES, choiceLabel, choiceOf, mediaLabel, type MediaChoice } from '../lib/mediakind'
 import { useFocusTrap } from './useFocusTrap'
-import { factOf, factOwnerIds } from '../lib/tree'
+import { factOf, factOwnerIds, keptIn } from '../lib/tree'
 import { CitationText } from './CitationText'
 
 export const CATEGORY_INFO: Record<Media['category'], { label: string; icon: typeof ImageIcon; blurb: string }> = {
@@ -273,7 +273,7 @@ export function MediaLightbox({ items, index, onIndex, onClose, contextOf }: { i
           {index + 1} of {items.length} · original file {m.file}
           {m.category === 'other' && (
             <div className="mt-1">
-              Not linked to anyone. Attach it in RootsMagic, or remove it if it isn’t needed. <Link to="/review" className="text-accent-strong hover:underline">Review</Link>
+              Not linked to anyone. Attach it in {keptIn(tree)}, or remove it if it isn’t needed. <Link to="/review" className="text-accent-strong hover:underline">Review</Link>
             </div>
           )}
         </div>

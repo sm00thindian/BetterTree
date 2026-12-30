@@ -1,40 +1,12 @@
 import type { Database } from 'sql.js'
 import type { Citation, Family, Media, ParentTie, Person, Place, Proof, Source, TreeData, TreeEvent, WebLink } from './model'
 import { DATE_RULES, decodeSortDate, parseRMDate, sortsAsDated } from './rmdate'
-import { inferCountry, placeKey, splitPlace } from './places'
+import { makePlace, validCoords } from './places'
 import { cleanText } from './text'
 import { minOf } from './stats'
 import { applyMediaRules } from './mediakind'
-import { VITAL_SLOT } from './tree'
-
-/**
- * Raise this when the importer keeps something from the backup that it did not before, so a stored tree can be
- * told from one that has it. 2 is the first stamp there was, and the first to keep private and proof marks,
- * so a tree with no stamp has none of them (`knowsPrivate` in privacy.ts). 3 keeps shared facts, sort dates,
- * the owner's coordinates for a place, a citation's research note and comments, and FamilySearch links. 4 keeps
- * the kind of each alternate name, a picture filed under one, the web links of people and places, and which
- * RootsMagic wrote the file.
- */
-export const IMPORT_RULES = 4
-
-// A person's id in the FamilySearch Family Tree, such as "KWCJ-RN4"
-const FAMILYSEARCH_ID = /^[A-Z0-9]{4}-[A-Z0-9]{3,4}$/
-
-/** File extension to MIME type for the media BetterTree can show. The image entries also decide what counts as a picture. */
-export const MEDIA_MIME: Record<string, string> = {
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  // JPEGs under the names Windows and some sites save them with
-  jpe: 'image/jpeg',
-  jfif: 'image/jpeg',
-  png: 'image/png',
-  gif: 'image/gif',
-  webp: 'image/webp',
-  bmp: 'image/bmp',
-  htm: 'text/html',
-  html: 'text/html',
-  pdf: 'application/pdf',
-}
+import { VITAL_SLOT, blankPerson } from './tree'
+import { FAMILYSEARCH_ID, IMPORT_RULES, mediaKind } from './importing'
 
 // Converts a RootsMagic (.rmtree, SQLite) database into TreeData.
 //
@@ -112,24 +84,7 @@ export function importRootsMagic(db: Database, sourceName: string, mediaKey: Med
   for (const r of select(db, 'PersonTable', ['PersonID', 'Sex', 'Living', 'Note'])) {
     const id = num(r.PersonID)
     const sex = num(r.Sex)
-    people[id] = {
-      id,
-      sex: sex === 0 ? 'M' : sex === 1 ? 'F' : 'U',
-      given: '',
-      surname: '',
-      prefix: '',
-      suffix: '',
-      nickname: '',
-      fullName: '(unnamed)',
-      altNames: [],
-      living: num(r.Living) === 1,
-      note: cleanText(str(r.Note)),
-      parentFamilyIds: [],
-      spouseFamilyIds: [],
-      eventIds: [],
-      mediaIds: [],
-      citationIds: [],
-    }
+    people[id] = { ...blankPerson(id, sex === 0 ? 'M' : sex === 1 ? 'F' : 'U'), living: num(r.Living) === 1, note: cleanText(str(r.Note)) }
   }
 
   const nameOwner = new Map<number, number>()
@@ -189,10 +144,10 @@ export function importRootsMagic(db: Database, sourceName: string, mediaKey: Med
     const name = cleanText(str(r.Name)).replace(/,\s*$/, '')
     const type = num(r.PlaceType)
     if (type === 0) {
-      places[id] = { id, name, parts: splitPlace(name), country: inferCountry(name), key: placeKey(name) }
+      places[id] = makePlace(id, name)
       // Stored as whole numbers, ten million to the degree. Both at zero means none were given.
       const [lat, lng] = [num(r.Latitude) / 1e7, num(r.Longitude) / 1e7]
-      if ((lat || lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) places[id].coords = [lat, lng]
+      if (validCoords(lat, lng)) places[id].coords = [lat, lng]
     } else if (type === 2) details.set(id, { name, masterId: num(r.MasterID) })
     else if (type === 1) temples.set(id, name.replace(/^[A-Z0-9]+ - /, ''))
   }
@@ -354,12 +309,11 @@ export function importRootsMagic(db: Database, sourceName: string, mediaKey: Med
     const id = num(r.MediaID)
     const file = str(r.MediaFile)
     const path = str(r.MediaPath)
-    const ext = file.split('.').pop()?.toLowerCase() ?? ''
     media[id] = {
       id,
       file,
       blobKey: file ? mediaKey(path, file) : undefined,
-      kind: MEDIA_MIME[ext]?.startsWith('image/') ? 'image' : 'document',
+      kind: mediaKind(file),
       caption: cleanText(str(r.Caption)),
       date: str(r.Date) && str(r.Date) !== '.' ? parseRMDate(str(r.Date)) : undefined,
       description: cleanText(str(r.Description)),

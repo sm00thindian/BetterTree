@@ -53,6 +53,8 @@ export interface Person {
   /** The citations of those names. Each is in `citationIds` too, and is taken out of a pack with the names. */
   privateCitationIds?: number[]
   living: boolean
+  /** Marked confidential as a whole, as a GEDCOM file can: a pack keeps only their place in the tree unless the owner includes it */
+  private?: boolean
   note: string
   parentFamilyIds: number[]
   spouseFamilyIds: number[]
@@ -78,6 +80,8 @@ export interface Family {
   childIds: number[]
   /** By child id: the tie to each parent, for a child who is not theirs by birth. A child not listed is theirs by birth. */
   ties?: Record<number, { father?: ParentTie; mother?: ParentTie }>
+  /** Marked confidential as a whole: its facts, records and pictures are left out of a pack unless the owner includes them */
+  private?: boolean
   eventIds: number[]
   citationIds: number[]
 }
@@ -216,10 +220,12 @@ export interface TreeData {
   sourceName: string
   /** Which version of the date rules (`DATE_RULES` in rmdate.ts) the stored dates were read with */
   dateRules?: number
-  /** Which version of the importer (`IMPORT_RULES` in rmimport.ts) read the backup. Unset on a tree stored before there was one. */
+  /** Which version of the importer (`IMPORT_RULES` or, for a GEDCOM file, `GEDCOM_RULES` in importing.ts) read the file. Unset on a tree stored before there was one. */
   importRules?: number
   /** The RootsMagic that wrote the backup: 12 for RootsMagic 12 */
   rootsMagic?: number
+  /** The program or site that wrote the file, when the tree came from a GEDCOM file and not from RootsMagic */
+  program?: string
   rootPersonId?: number
   people: Record<number, Person>
   families: Record<number, Family>

@@ -29,6 +29,8 @@ artifacts/
 *.rmtree
 *.rmgc
 *.ged
+*.gedcom
+*.gdz
 
 # Published (encrypted) tree packs live only on the gh-pages branch
 published/

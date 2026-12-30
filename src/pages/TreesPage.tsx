@@ -8,7 +8,8 @@ import { privateCounts } from '../lib/privacy'
 import { PrivateNotKnown } from '../components/PrivateNotKnown'
 import { formatBytes, plural } from '../lib/text'
 import { newTreeId, ownBackup, type TreeMeta } from '../lib/storage'
-import { IMPORT_RULES } from '../lib/rmimport'
+import { keptIn } from '../lib/tree'
+import { readByEarlier } from '../lib/importing'
 import { Badge, Button, ButtonLink, Card, PageHeader, ProgressBar, Select, cx } from '../components/ui'
 
 export function TreesPage() {
@@ -62,9 +63,9 @@ export function TreesPage() {
                 )}
                 <div className="text-sm text-muted">
                   {t.people.toLocaleString()} people · added {new Date(t.importedAt).toLocaleDateString()}
-                  {t.rootsMagic ? ` · from RootsMagic ${t.rootsMagic}` : ''}
+                  {t.rootsMagic ? ` · from RootsMagic ${t.rootsMagic}` : t.program ? ` · from ${t.program}` : ''}
                 </div>
-                {ownBackup(t) && (t.importRules ?? 0) < IMPORT_RULES && (
+                {ownBackup(t) && readByEarlier(t) && (
                   <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted">
                     <p className="min-w-[240px] flex-1">
                       Added before BetterTree read as much from a backup as it does now. To see the rest, add the backup again. It is listed as a second copy, which takes over your home person and what you reviewed here; places already found for the map stay found. Then remove this one.
@@ -132,11 +133,11 @@ function SharePanel({ meta }: { meta: TreeMeta }) {
   const [media, setMedia] = useState<PackMedia>('full')
   const [error, setError] = useState<string>()
   const [includePrivate, setIncludePrivate] = useState(false)
-  // What the owner marked private in RootsMagic, as "2 facts, 1 alternate name and part of 3 notes"
+  // What the owner marked private, as "2 facts, 1 alternate name and part of 3 notes"
   const privateItems = useMemo(() => {
     if (!tree) return ''
-    const { facts, names, notes } = privateCounts(tree)
-    const parts = [facts && plural(facts, 'fact'), names && plural(names, 'alternate name'), notes && `part of ${plural(notes, 'note')}`].filter((part) => part !== 0)
+    const { people, facts, names, notes } = privateCounts(tree)
+    const parts = [people && plural(people, 'person', 'people'), facts && plural(facts, 'fact'), names && plural(names, 'alternate name'), notes && `part of ${plural(notes, 'note')}`].filter((part) => part !== 0)
     return new Intl.ListFormat('en-GB').format(parts)
   }, [tree])
   if (!tree) return null
@@ -238,7 +239,7 @@ function SharePanel({ meta }: { meta: TreeMeta }) {
           <label className="mt-4 flex items-start gap-2 text-sm">
             <input type="checkbox" checked={includePrivate} onChange={(e) => setIncludePrivate(e.target.checked)} className="mt-1 accent-[var(--accent)]" />
             <span>
-              <span className="font-medium">Include what is marked private in RootsMagic</span>
+              <span className="font-medium">Include what is marked private in {keptIn(tree)}</span>
               <span className="mt-0.5 block text-xs text-muted first-letter:uppercase">
                 {privateItems} {includePrivate ? 'will be in this pack, for everyone with the passcode to see.' : 'will be left out of this pack.'}
               </span>

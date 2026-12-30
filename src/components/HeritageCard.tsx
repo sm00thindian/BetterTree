@@ -3,6 +3,7 @@ import { ChevronDown, Globe2 } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
 import { heritageBreakdown } from '../lib/stats'
 import { evidenceText, groupShares, recordEvidence } from '../lib/heritage'
+import { keptIn } from '../lib/tree'
 import { readPref, writePref } from '../lib/storage'
 import { HeritageBar } from './HeritageBar'
 import { Card, PersonChip, cx } from './ui'
@@ -44,7 +45,7 @@ export function HeritageCard({ className }: { className?: string }) {
         <p className="text-sm text-muted">
           {namedInRecords
             ? 'No groups are recorded as facts yet.'
-            : 'No groups are recorded for these ancestors. Add an Ethnicity or Tribe fact to people in RootsMagic and they will show here.'}
+            : `No groups are recorded for these ancestors. Add an Ethnicity or Tribe fact to people in ${keptIn(tree)} and they will show here.`}
         </p>
       )}
       {namedInRecords > 0 && (

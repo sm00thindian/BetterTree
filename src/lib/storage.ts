@@ -10,14 +10,16 @@ export interface TreeMeta {
   name: string
   people: number
   importedAt: string
-  /** local = imported from a RootsMagic file on this device; published = shared with a passcode, from this site or from a pack file */
+  /** local = imported from a RootsMagic or GEDCOM file on this device; published = shared with a passcode, from this site or from a pack file */
   source: 'local' | 'published'
   /** The RootsMagic that wrote the backup, and the importer that read it (`TreeData.rootsMagic` and `importRules`). Unset in an index entry written before they were kept. */
   rootsMagic?: number
+  /** For a tree from a GEDCOM file, the program or site that wrote it (`TreeData.program`) */
+  program?: string
   importRules?: number
 }
 
-/** A tree its owner added from their own RootsMagic backup: not one shared with them, and not the sample family */
+/** A tree its owner added from their own RootsMagic backup or GEDCOM file: not one shared with them, and not the sample family */
 export const ownBackup = (m: TreeMeta) => m.source === 'local' && m.id !== SAMPLE_TREE_ID
 
 const treeStore = () => createStore('bettertree-trees', 'trees')
@@ -45,6 +47,7 @@ export async function saveTree(t: TreeData & { id: string }, source: TreeMeta['s
     importedAt: t.importedAt,
     source,
     rootsMagic: t.rootsMagic,
+    program: t.program,
     importRules: t.importRules,
   }
   const index = (await listTrees()).filter((m) => m.id !== t.id)
@@ -54,7 +57,7 @@ export async function saveTree(t: TreeData & { id: string }, source: TreeMeta['s
 
 export function defaultTreeName(t: TreeData) {
   const root = t.rootPersonId ? t.people[t.rootPersonId] : undefined
-  return root?.surname ? `${root.surname} family` : t.sourceName.replace(/\.(rmbackup|rmtree)$/i, '')
+  return root?.surname ? `${root.surname} family` : t.sourceName.replace(/\.(rmbackup|rmtree|ged|gedcom|gdz|zip)$/i, '')
 }
 
 export const loadTree = (id: string) => get<TreeData>(`tree:${id}`, treeStore())
