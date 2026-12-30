@@ -1,6 +1,27 @@
 import { describe, expect, it } from 'vitest'
-import { detailFacts, heritageBreakdown, personCountry, placedCountry } from '../stats'
+import { detailFacts, heritageBreakdown, personCountry, placedCountry, trendLine } from '../stats'
 import { TreeBuilder, yearDate } from './fixtures'
+
+describe('trendLine', () => {
+  const at = (ys: number[]) => ys.map((y, x) => ({ x, y }))
+
+  it('runs from the first point to the last', () => {
+    expect(trendLine(at([1, 2, 3]))).toEqual([{ x: 0, y: 1 }, { x: 2, y: 3 }])
+    expect(trendLine(at([4, 4, 4]))).toEqual([{ x: 0, y: 4 }, { x: 2, y: 4 }])
+  })
+
+  it('stops where it would leave the values the points have', () => {
+    // The fit is y = 6.4 - 1.9x, which goes below zero before the last point
+    const [start, end] = trendLine(at([9, 2, 1, 1, 0]))
+    expect(start).toEqual({ x: 0, y: expect.closeTo(6.4) })
+    expect(end.y).toBe(0)
+    expect(end.x).toBeCloseTo(3.37, 2)
+  })
+
+  it('needs three points', () => {
+    expect(trendLine(at([1, 2]))).toEqual([])
+  })
+})
 
 // Fictional families only.
 describe('detailFacts', () => {

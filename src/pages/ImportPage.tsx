@@ -14,6 +14,38 @@ import { FileInput } from '../components/FileInput'
 import { FeedbackLink } from '../components/FeedbackLink'
 import { InstallHint } from '../components/InstallHint'
 import { useDocumentTitle } from '../components/useDocumentTitle'
+import migrationDark from '../assets/landing/migration-dark.webp'
+import migrationLight from '../assets/landing/migration-light.webp'
+import patternsDark from '../assets/landing/patterns-dark.webp'
+import patternsLight from '../assets/landing/patterns-light.webp'
+import timelineDark from '../assets/landing/timeline-dark.webp'
+import timelineLight from '../assets/landing/timeline-light.webp'
+
+/** What the app shows of a family, in pictures of the sample family */
+const SHOWCASE = [
+  {
+    title: 'Ask your family a question',
+    text: 'Did the ones who moved furthest live longest? They can’t dodge it now.',
+    dark: patternsDark,
+    light: patternsLight,
+    alt: 'A chart of lifespan against the distance each person moved, with a rising trend line',
+  },
+  {
+    title: 'Follow where they went',
+    text: 'Every move from parent to child, year by year. No forwarding address required.',
+    dark: migrationDark,
+    light: migrationLight,
+    alt: 'A map with lines from Norway, Scotland and Ireland across the Atlantic to North America',
+    credit: true,
+  },
+  {
+    title: 'See whose lives overlapped',
+    text: 'Your ancestors side by side, against the wars, epidemics and migrations they lived through. Puts your Monday in perspective.',
+    dark: timelineDark,
+    light: timelineLight,
+    alt: 'Bars showing the lifetimes of ancestors, with shaded bands for historical events',
+  },
+]
 
 /** The one thing to do next in the shared-tree card */
 const mainButton = 'inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-accent font-medium text-on-accent shadow-lg shadow-accent/20 transition hover:bg-accent-strong disabled:opacity-50'
@@ -43,7 +75,7 @@ function FileProgress({ pct }: { pct: number }) {
 
 /** Landing page: open your own RootsMagic backup locally, or unlock a tree a relative shared with its passcode. */
 export function ImportPage() {
-  const { tree, trees, refresh, unlock, openPack, switchTree } = useTree()
+  const { tree, trees, refresh, unlock, openPack, switchTree, theme } = useTree()
   const navigate = useNavigate()
   useDocumentTitle(tree ? 'Add a tree' : undefined)
   const [drag, setDrag] = useState(false)
@@ -190,10 +222,10 @@ export function ImportPage() {
         </div>
 
         <h1 className="mt-10 max-w-3xl font-display text-4xl font-semibold leading-tight tracking-tight md:mt-14 md:text-6xl">
-          Your family story, <span className="text-gradient">beautifully explored.</span>
+          Your ancestors crossed oceans. <span className="text-gradient">They shouldn’t be stuck behind a paywall.</span>
         </h1>
         <p className="mt-4 max-w-2xl text-base text-muted md:text-lg">
-          A free, private way to explore your family tree, from RootsMagic, Ancestry or any program that saves a GEDCOM file: interactive trees, migration maps, life stories set in history, and a review of your data. Open your own tree, or one a relative shared with you.
+          See where they came from, how far they moved, how long they lived, and which patterns nobody mentioned at Thanksgiving. Open a tree from RootsMagic, Ancestry or any program that saves a GEDCOM file, or one a relative shared with you. Free and private. No account, no trial, no “unlock this ancestor.”
         </p>
 
         {/* Above the cards, so a newcomer on a phone meets it before the two ways to open a real tree */}
@@ -363,6 +395,34 @@ export function ImportPage() {
             </div>
           </div>
         )}
+
+        <section aria-labelledby="showcase-title" className="mt-12">
+          <h2 id="showcase-title" className="font-display text-2xl font-semibold">Things your tree knows and hasn’t told you</h2>
+          <div className="mt-4 grid gap-4 md:grid-cols-3">
+            {SHOWCASE.map((s) => (
+              <figure key={s.title} className="card overflow-hidden">
+                <img src={theme === 'light' ? s.light : s.dark} alt={s.alt} width={880} height={550} loading="lazy" className="block h-auto w-full border-b border-line" />
+                <figcaption className="p-5">
+                  <div className="font-semibold">{s.title}</div>
+                  <p className="mt-1 text-sm text-muted">{s.text}</p>
+                  {s.credit && (
+                    <p className="mt-2 text-xs text-muted">
+                      Map ©{' '}
+                      <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="hover:underline">
+                        OpenStreetMap contributors
+                      </a>
+                    </p>
+                  )}
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+          <p className="mt-3 text-sm text-muted">The family in these pictures is made up. Yours is probably stranger.</p>
+          <div className="card mt-4 p-5">
+            <div className="font-semibold">Share it with people who don’t do genealogy</div>
+            <p className="mt-1 text-sm text-muted">You could always send the GEDCOM file. They could always not open it. Send a tree they can explore instead, locked with a passcode you choose.</p>
+          </div>
+        </section>
 
         <div className="mt-10 grid gap-4 md:grid-cols-3">
           {[

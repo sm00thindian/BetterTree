@@ -24,16 +24,14 @@ import {
   century,
   countBy,
   detailFacts,
-  linearRegression,
-  maxOf,
   mean,
   median,
-  minOf,
   namingPatterns,
   originsByGeneration,
   pearson,
   personCountry,
   personFeatures,
+  trendLine,
   type PersonFeatures,
 } from '../lib/stats'
 import { ageAtDeath, birthChildrenOf, birthDate, deathDate, deathOf } from '../lib/tree'
@@ -551,9 +549,7 @@ function Correlations() {
   )
   const pts = feats.filter((f) => f[xKey] !== undefined && f[yKey] !== undefined).map((f) => ({ x: f[xKey] as number, y: f[yKey] as number, id: f.id }))
   const r = pearson(pts.map((p) => p.x), pts.map((p) => p.y))
-  const reg = linearRegression(pts.map((p) => p.x), pts.map((p) => p.y))
-  const xs = pts.map((p) => p.x)
-  const line = pts.length > 2 ? [minOf(xs), maxOf(xs)].map((x) => ({ x, y: reg.intercept + reg.slope * x })) : []
+  const line = trendLine(pts)
   const label = (k: keyof PersonFeatures) => FEATURES.find((f) => f.key === k)!.label
   const strength = (v: number) => (!Number.isFinite(v) ? 'insufficient data' : Math.abs(v) < 0.1 ? 'no meaningful' : Math.abs(v) < 0.3 ? 'a weak' : Math.abs(v) < 0.5 ? 'a moderate' : 'a strong')
 

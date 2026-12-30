@@ -50,7 +50,7 @@ export function pearson(xs: number[], ys: number[]) {
   return sxx && syy ? sxy / Math.sqrt(sxx * syy) : NaN
 }
 
-export function linearRegression(xs: number[], ys: number[]) {
+function linearRegression(xs: number[], ys: number[]) {
   const mx = mean(xs)
   const my = mean(ys)
   let num = 0
@@ -61,6 +61,21 @@ export function linearRegression(xs: number[], ys: number[]) {
   }
   const slope = den ? num / den : 0
   return { slope, intercept: my - slope * mx }
+}
+
+/** The two ends of the trend, kept to the values the points have: carried further, it would show people with fewer than no children */
+export function trendLine(points: { x: number; y: number }[]) {
+  if (points.length < 3) return []
+  const xs = points.map((p) => p.x)
+  const ys = points.map((p) => p.y)
+  const { slope, intercept } = linearRegression(xs, ys)
+  const low = minOf(ys)
+  const high = maxOf(ys)
+  return [minOf(xs), maxOf(xs)].map((x) => {
+    const at = intercept + slope * x
+    const y = Math.min(high, Math.max(low, at))
+    return { x: y === at ? x : (y - intercept) / slope, y }
+  })
 }
 
 export function countBy<T>(items: T[], key: (t: T) => string | undefined): { name: string; value: number }[] {
