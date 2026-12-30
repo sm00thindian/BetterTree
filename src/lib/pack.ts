@@ -242,7 +242,7 @@ export async function openPackFile(
   zip: Uint8Array,
   passphrase: string,
   saveMedia: (treeId: string, entries: [string, Blob][]) => Promise<void>,
-  onProgress?: (msg: string) => void,
+  onProgress?: (msg: string, pct: number) => void,
 ): Promise<{ id: string; tree: TreeData } | undefined> {
   const ids = packIdsIn(zip)
   if (ids.length === 0) throw new NotAPackError('This file is not a BetterTree pack.')
@@ -250,14 +250,14 @@ export async function openPackFile(
   for (const id of ids) {
     const m = JSON.parse(strFromU8(pick(new Set([`${id}/manifest.json`]))[`${id}/manifest.json`])) as PackManifest
     if (m.v !== 1) throw new NotAPackError('This pack was made by a newer version of BetterTree.')
-    onProgress?.('Checking passcode')
+    onProgress?.('Checking passcode', 0)
     const key = await deriveKey(passphrase, unb64(m.salt), m.iterations)
     try {
       if (strFromU8(await decrypt(key, unb64(m.check))) !== CHECK) continue
     } catch {
       continue
     }
-    onProgress?.('Opening tree')
+    onProgress?.('Opening tree', 5)
     const treeBin = pick(new Set([`${id}/tree.bin`]))[`${id}/tree.bin`]
     if (!treeBin) throw new NotAPackError('This pack is incomplete: the tree is missing.')
     const tree = JSON.parse(strFromU8(gunzipSync(await decrypt(key, treeBin)))) as TreeData
@@ -285,8 +285,9 @@ export async function openPackFile(
         entries.push([name.slice(id.length + 1, -4), new Blob([bytes as BlobPart], { type: sniffMime(bytes) })])
       }
       await saveMedia(id, entries)
-      onProgress?.(`Opening photos ${Math.min(i, media.length)}/${media.length}`)
+      onProgress?.(`Opening photos ${Math.min(i, media.length)}/${media.length}`, 10 + (85 * i) / media.length)
     }
+    onProgress?.('Saving tree', 95)
     return { id, tree }
   }
   return undefined

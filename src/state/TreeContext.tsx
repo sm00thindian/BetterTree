@@ -6,6 +6,7 @@ import { analyzeQuality, completeness, type Issue } from '../lib/quality'
 import { geocodePlaces, geoKey, loadGeocodeCache, locatablePlaces, placesAsLookedUp, type GeoResult } from '../lib/geocode'
 import { isLikelyLiving } from '../lib/tree'
 import { decodeHtml } from '../lib/text'
+import { readFile } from '../lib/readfile'
 import { earlierCopy, fetchPublishedMedia, openPackFile, publishedIds, sameFamilyTree, unlockPublished } from '../lib/pack'
 import { applyMediaRules, choiceOf, withChoices, type MediaChoice } from '../lib/mediakind'
 import { reparseDates } from '../lib/rmdate'
@@ -37,7 +38,7 @@ interface TreeCtx {
   /** The open tree was unlocked from this site and the site no longer has it, so pictures not yet seen here cannot load */
   sharedGone: boolean
   /** Open a pack someone sent as a file. False when the passcode does not open it. */
-  openPack: (file: File, passcode: string, onProgress?: (m: string) => void) => Promise<boolean>
+  openPack: (file: File, passcode: string, onProgress?: (m: string, pct: number) => void) => Promise<boolean>
   homeId?: number
   setHomeId: (id: number) => void
   issues: Issue[]
@@ -247,18 +248,18 @@ export function TreeProvider({ children }: { children: ReactNode }) {
   )
 
   const openPack = useCallback(
-    async (file: File, passcode: string, onProgress?: (m: string) => void) => {
-      onProgress?.('Reading file')
+    async (file: File, passcode: string, onProgress?: (m: string, pct: number) => void) => {
       const touched = new Set<string>()
       try {
         const hit = await openPackFile(
-          new Uint8Array(await file.arrayBuffer()),
+          // Half the bar is for reading, which is most of the wait when the file comes from a cloud drive
+          await readFile(file, (pct) => onProgress?.('Reading file', pct / 2)),
           passcode,
           (id, entries) => {
             touched.add(id)
             return saveMediaBatch(id, entries)
           },
-          onProgress,
+          (m, pct) => onProgress?.(m, 50 + pct / 2),
         )
         if (!hit) return false
         touched.add(hit.id)

@@ -5,7 +5,8 @@ import { unzipSync } from 'fflate'
 import SparkMD5 from 'spark-md5'
 import { MEDIA_MIME, importRootsMagic } from '../lib/rmimport'
 import { deleteTree, listTrees, ownBackup, saveMediaBatch, saveTree } from '../lib/storage'
-import { earlierCopy } from '../lib/pack'
+import { earlierCopy, packIdsIn } from '../lib/pack'
+import { readFile } from '../lib/readfile'
 
 // Parses a .rmbackup (zip) or bare .rmtree (SQLite) entirely in the browser,
 // stores the normalized tree and extracted media in IndexedDB, and reports progress.
@@ -14,6 +15,8 @@ export type ImportMessage =
   | { type: 'progress'; stage: string; pct: number }
   // `earlier` is the latest copy of this same tree that was already here, when the backup has been added before
   | { type: 'done'; people: number; id: string; earlier?: string }
+  // The file is not a backup but a shared pack, which needs its passcode
+  | { type: 'pack' }
   | { type: 'error'; message: string }
 
 const post = (m: ImportMessage) => self.postMessage(m)
@@ -35,14 +38,14 @@ async function thumbnail(blob: Blob, max = 480): Promise<Blob | undefined> {
 self.onmessage = async (e: MessageEvent<{ file: File; id: string }>) => {
   const { file, id } = e.data
   try {
-    post({ type: 'progress', stage: 'Reading file', pct: 2 })
-    const bytes = new Uint8Array(await file.arrayBuffer())
+    const bytes = await readFile(file, (pct) => post({ type: 'progress', stage: 'Reading file', pct: pct * 0.25 }))
     const isZip = bytes[0] === 0x50 && bytes[1] === 0x4b
     let dbBytes: Uint8Array | undefined
     const media: [string, Blob][] = []
 
     if (isZip) {
-      post({ type: 'progress', stage: 'Unpacking backup', pct: 10 })
+      if (packIdsIn(bytes).length > 0) return post({ type: 'pack' })
+      post({ type: 'progress', stage: 'Unpacking backup', pct: 25 })
       const files = unzipSync(bytes, {
         filter: (f) => /\.rmtree$/i.test(f.name) || /^media\//i.test(f.name),
       })

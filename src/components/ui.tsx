@@ -272,3 +272,12 @@ export function ChartTooltip({ active, payload, label, unit }: { active?: boolea
     </div>
   )
 }
+
+/** How far a piece of work has come, from 0 to 100 */
+export function ProgressBar({ pct, label, className }: { pct: number; label: string; className?: string }) {
+  return (
+    <div role="progressbar" aria-label={label} aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100} className={cx('h-2 overflow-hidden rounded-full bg-surface-3', className)}>
+      <div className="h-full rounded-full bg-gradient-to-r from-accent to-teal transition-all" style={{ width: `${pct}%` }} />
+    </div>
+  )
+}
