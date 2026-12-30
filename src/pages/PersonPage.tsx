@@ -103,6 +103,8 @@ export function PersonPage() {
   }, [p, tree, geo.byPlace])
 
   // HashRouter keeps the in-page anchor in the router location, not window.location.hash
+  // (the anchors' scroll margin clears the phone header at its tallest, with the lookup of places shown in it;
+  // padding on the scrolling element instead would break the return to where a page was left)
   useEffect(() => {
     if (hash === '#issues') document.getElementById('issues')?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
   }, [id, hash])
@@ -458,7 +460,7 @@ export function PersonPage() {
             })}
           </Card>
 
-          <div id="issues" className="scroll-mt-20">
+          <div id="issues" className="scroll-mt-20 max-lg:scroll-mt-34">
             <Card title="Review findings" subtitle={myIssues.length ? `${myIssues.length} for this person` : undefined}>
               {myIssues.length ? (
                 <ul className="space-y-2">
@@ -485,7 +487,7 @@ export function PersonPage() {
             </Card>
           </div>
 
-          <div id="sources" className="scroll-mt-20">
+          <div id="sources" className="scroll-mt-20 max-lg:scroll-mt-34">
             <Card title="Sources" subtitle={`${citations.length} citation${citations.length === 1 ? '' : 's'} for this person and their events`} actions={<BookOpen size={16} className="text-muted" />}>
               {citations.length ? (
                 <ul className="scroll-thin max-h-96 space-y-3 overflow-y-auto text-sm">

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { TreeBuilder, yearDate } from './fixtures'
 import { analyzeQuality, openCounts, openSummary, placeVariants, type Issue, groupByCause } from '../quality'
 import { placeKey } from '../places'
+import { parseRMDate } from '../rmdate'
 
 const rules = (t: ReturnType<typeof analyzeQuality>) => t.map((i) => i.rule)
 /** The spelling-variant groups of a tree that holds just these places */
@@ -81,6 +82,10 @@ describe('analyzeQuality', () => {
     expect(rules(analyzeQuality(b.t, 2025))).not.toContain('event-after-death')
     b.event(1, 'Residence', yearDate(1895))
     expect(analyzeQuality(b.t, 2025).filter((i) => i.rule === 'event-after-death').map((i) => i.message)).toEqual(['Residence 1895 after death 1880'])
+  })
+  it('lists a date it could not read, and not one left blank', () => {
+    const { t } = new TreeBuilder().person(1, 'A', 'Quill', 'M', parseRMDate('.'), parseRMDate('Twhen the mill burned'))
+    expect(analyzeQuality(t).filter((i) => i.rule === 'text-date').map((i) => i.message)).toEqual(['Death: “when the mill burned”'])
   })
   it('groups place spelling variants', () => {
     expect(variantsOf(['Ste Anne, Quebec, Canada', 'Sainte-Anne, Québec, Canada', 'Other, Ohio, USA'])).toHaveLength(1)

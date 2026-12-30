@@ -3,8 +3,9 @@ import { useSearchParams } from 'react-router'
 import { CircleMarker, MapContainer, Polyline, Tooltip as LTooltip } from 'react-leaflet'
 import { ExternalLink, Loader2, MapPinned, Pause, Play, Route, X } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
+import { LocatingBar, LocatingCount } from '../components/LocatingStatus'
 import { BaseTiles, FitBounds } from '../components/MapBits'
-import { Badge, Button, Card, PageHeader, PersonChip, ProgressBar, Segmented, cx, Select } from '../components/ui'
+import { Badge, Button, Card, PageHeader, PersonChip, Segmented, cx, Select } from '../components/ui'
 import { birthDate, fatherOf, motherOf } from '../lib/tree'
 import { haversineKm, maxOf, mean, minOf } from '../lib/stats'
 import { plural } from '../lib/text'
@@ -25,7 +26,7 @@ const PERIODS: [number, string, string][] = [
 const centuryColor = (y: number) => PERIODS.find(([c]) => y < c)![1]
 
 export function MapPage() {
-  const { tree, coords, geo, startGeocoding, stopGeocoding, isHidden, displayName } = useLoadedTree()
+  const { tree, coords, geo, startGeocoding, stopGeocoding, markGeoErrorSeen, isHidden, displayName } = useLoadedTree()
   const [mode, setMode] = useState<Mode>('places')
   const [type, setType] = useState<(typeof EVENT_TYPES)[number]>('All')
   const years = useMemo(() => {
@@ -62,6 +63,11 @@ export function MapPage() {
     for (const e of events) m.set(e.placeId!, [...(m.get(e.placeId!) ?? []), e])
     return [...m.entries()].map(([placeId, evs]) => ({ placeId, evs, ll: coords[placeId]! })).sort((a, b) => b.evs.length - a.evs.length)
   }, [events, coords])
+
+  // This page says why the lookup broke off, so the others need not go on about it
+  useEffect(() => {
+    if (geo.error) markGeoErrorSeen()
+  }, [geo.error, markGeoErrorSeen])
 
   // Parent birthplace → child birthplace
   const migrations = useMemo(() => {
@@ -146,17 +152,15 @@ export function MapPage() {
               {located} of {places.length} places located
             </div>
             <div className="text-sm text-muted">
-              Places are located with OpenStreetMap’s free Nominatim service at 1 per second. Only place names are sent, and results are cached in this browser.
+              Places are located with OpenStreetMap’s free Nominatim service at 1 per second. Only place names are sent, and results are cached in this browser. You can use the other pages meanwhile, as long as this tab stays open and you don’t switch to another tree.
               {waitingOnMap > 0 && ' A place that came with coordinates stays where you put it: looking it up only adds its country and local history.'}
             </div>
-            {geo.running && (
-              <ProgressBar pct={(geo.done / Math.max(geo.total, 1)) * 100} label="Locating places" className="mt-2" />
-            )}
+            {geo.running && <LocatingBar />}
             {geo.error && <div className="mt-1 text-sm text-rose">{geo.error}</div>}
           </div>
           {geo.running ? (
             <Button onClick={stopGeocoding}>
-              <Loader2 size={15} className="animate-spin" /> Stop ({geo.done}/{geo.total})
+              <Loader2 size={15} className="animate-spin" /> Stop (<LocatingCount />)
             </Button>
           ) : (
             <Button variant="primary" onClick={startGeocoding}>

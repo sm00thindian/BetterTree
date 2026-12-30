@@ -5,6 +5,7 @@ import { useLoadedTree } from '../state/TreeContext'
 import { openCounts } from '../lib/quality'
 import { locatablePlaces } from '../lib/geocode'
 import { SAMPLE_TREE_ID } from '../lib/storage'
+import { LocatingCount } from './LocatingStatus'
 import { Button, cx } from './ui'
 
 const linkClass = 'tap inline-flex items-center gap-1 text-sm font-medium text-accent-strong hover:underline'
@@ -35,13 +36,13 @@ export function SetupChecklist() {
   const critical = openCounts(issues, reviewed).critical
   const home = homeId ? tree.people[homeId] : undefined
 
-  const steps: { key: string; done: boolean; title: string; detail: string; action: ReactNode }[] = [
+  const steps: { key: string; done: boolean; title: string; detail: ReactNode; action: ReactNode }[] = [
     {
       key: 'places',
       done: lookedUp >= places.length,
       title: 'Locate places',
       detail: geo.running
-        ? `Locating: ${geo.done} of ${geo.total} so far.`
+        ? <>Locating: <LocatingCount /> so far.</>
         : `${located} of ${places.length} located. This fills in the map, heritage, geography insights and local history.`,
       action: (
         <Link to="/map" className={linkClass}>
