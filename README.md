@@ -1,6 +1,10 @@
 # BetterTree
 
-A modern, private explorer for the family tree you already have, whether you keep it in **RootsMagic**, on **Ancestry** or in another genealogy program. Drop in the file and get interactive trees, migration maps, life stories set in historical context, cross-generation insights, and a data-quality review, with no account and no subscription.
+**Your ancestors crossed oceans. They shouldn’t be stuck behind a paywall.**
+
+BetterTree is a free, private explorer for the family tree you already have, whether you keep it in **RootsMagic**, on **Ancestry** or in another genealogy program. Drop in the file and get interactive trees, migration maps, life stories set in historical context, cross-generation insights, and a data-quality review. No account, no trial, no “unlock this ancestor.”
+
+It is also for the relatives who don’t do genealogy. You could always send them the GEDCOM file. They could always not open it. Now you can send a tree they can explore.
 
 It opens RootsMagic backups (`.rmbackup`) and **GEDCOM** files (`.ged`), the format Ancestry and nearly every other genealogy program can export. See [What each file brings](#what-each-file-brings).
 
