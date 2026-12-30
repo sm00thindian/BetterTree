@@ -4,7 +4,7 @@ import { CircleMarker, MapContainer, Polyline, Tooltip as LTooltip } from 'react
 import { ExternalLink, Loader2, MapPinned, Pause, Play, Route, X } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
 import { BaseTiles, FitBounds } from '../components/MapBits'
-import { Badge, Button, Card, PageHeader, PersonChip, Segmented, cx, Select } from '../components/ui'
+import { Badge, Button, Card, PageHeader, PersonChip, ProgressBar, Segmented, cx, Select } from '../components/ui'
 import { birthDate, fatherOf, motherOf } from '../lib/tree'
 import { haversineKm, maxOf, mean, minOf } from '../lib/stats'
 import { plural } from '../lib/text'
@@ -150,9 +150,7 @@ export function MapPage() {
               {waitingOnMap > 0 && ' A place with coordinates from RootsMagic stays where you put it: looking it up only adds its country and local history.'}
             </div>
             {geo.running && (
-              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-3">
-                <div className="h-full rounded-full bg-gradient-to-r from-accent to-teal transition-all" style={{ width: `${(geo.done / Math.max(geo.total, 1)) * 100}%` }} />
-              </div>
+              <ProgressBar pct={(geo.done / Math.max(geo.total, 1)) * 100} label="Locating places" className="mt-2" />
             )}
             {geo.error && <div className="mt-1 text-sm text-rose">{geo.error}</div>}
           </div>

@@ -9,7 +9,7 @@ import { PrivateNotKnown } from '../components/PrivateNotKnown'
 import { formatBytes, plural } from '../lib/text'
 import { newTreeId, ownBackup, type TreeMeta } from '../lib/storage'
 import { IMPORT_RULES } from '../lib/rmimport'
-import { Badge, Button, ButtonLink, Card, PageHeader, Select, cx } from '../components/ui'
+import { Badge, Button, ButtonLink, Card, PageHeader, ProgressBar, Select, cx } from '../components/ui'
 
 export function TreesPage() {
   const { trees, activeId, switchTree, removeTree, rename } = useTree()
@@ -261,9 +261,7 @@ function SharePanel({ meta }: { meta: TreeMeta }) {
         {progress && (
           <div className="mt-3">
             <div className="mb-1 text-xs text-muted">{progress.msg}…</div>
-            <div className="h-1.5 overflow-hidden rounded-full bg-surface-3">
-              <div className="h-full rounded-full bg-gradient-to-r from-accent to-teal" style={{ width: `${progress.pct}%` }} />
-            </div>
+            <ProgressBar pct={progress.pct} label="Creating the pack" />
           </div>
         )}
       </div>

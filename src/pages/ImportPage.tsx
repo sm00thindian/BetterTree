@@ -4,17 +4,41 @@ import { AlertTriangle, ArrowLeft, ArrowRight, ExternalLink, FileArchive, Globe2
 import { useTree } from '../state/TreeContext'
 import type { ImportMessage } from '../workers/import.worker'
 import { carryPrefs, newTreeId, saveTree } from '../lib/storage'
-import { NotAPackError, packIdsIn, publishedIds } from '../lib/pack'
+import { NotAPackError, publishedIds } from '../lib/pack'
 import { formatBytes } from '../lib/text'
 import { installPlatform } from '../lib/install'
 import { Logo } from '../components/Logo'
-import { Button, cx } from '../components/ui'
+import { Button, ProgressBar, cx } from '../components/ui'
+import { FileInput } from '../components/FileInput'
 import { FeedbackLink } from '../components/FeedbackLink'
 import { InstallHint } from '../components/InstallHint'
 import { useDocumentTitle } from '../components/useDocumentTitle'
 
 /** The one thing to do next in the shared-tree card */
 const mainButton = 'inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-accent font-medium text-on-accent shadow-lg shadow-accent/20 transition hover:bg-accent-strong disabled:opacity-50'
+
+function WaitingForFile() {
+  return (
+    <div role="status" className="mt-3 flex max-w-sm items-start gap-2 text-left text-sm text-muted">
+      <Loader2 size={16} className="mt-0.5 shrink-0 animate-spin text-accent-strong" />
+      <span>
+        <b className="font-medium text-ink">Waiting for your file…</b> One kept in Google Drive or iCloud is downloaded to this device first, so a big file can take a few minutes. Keep this page open.
+      </span>
+    </div>
+  )
+}
+
+function FileProgress({ pct }: { pct: number }) {
+  return (
+    <>
+      <div className="flex items-center gap-3">
+        <ProgressBar pct={pct} label="Opening the file" className="flex-1" />
+        <span className="text-sm tabular-nums text-muted">{Math.round(pct)}%</span>
+      </div>
+      <p className="mt-2 text-sm text-muted">A big file, or one kept in Google Drive or iCloud, can take a few minutes. Keep this page open.</p>
+    </>
+  )
+}
 
 /** Landing page: open your own RootsMagic backup locally, or unlock a tree a relative shared with its passcode. */
 export function ImportPage() {
@@ -26,10 +50,13 @@ export function ImportPage() {
   const [error, setError] = useState<string>()
   const [openingSample, setOpeningSample] = useState(false)
   const [code, setCode] = useState('')
-  const [unlocking, setUnlocking] = useState<string>()
+  /** `pct` is known only for a file; a tree on the site just has a stage */
+  const [unlocking, setUnlocking] = useState<{ stage: string; pct?: number }>()
   const [codeError, setCodeError] = useState<string>()
   /** A pack someone sent as a file, waiting for its passcode */
   const [packFile, setPackFile] = useState<File>()
+  /** Which card's file picker is open, or still fetching what was picked */
+  const [waiting, setWaiting] = useState<'pack' | 'backup'>()
   /** The site is known to have no shared trees, so a passcode on its own cannot open one */
   const [nonePublished, setNonePublished] = useState(false)
   /** The passcode field was used before any file was chosen, so it is not taken away again */
@@ -61,12 +88,14 @@ export function ImportPage() {
   }, [packFile])
 
   const runImport = async (file: File) => {
+    // A file dropped here ends the wait for a picker, whose message would cover what is said about this one
+    setWaiting(undefined)
     if (!/\.(rmbackup|rmtree|rmgc|zip)$/i.test(file.name)) {
       setError('Choose a RootsMagic backup (.rmbackup) or database (.rmtree) file.')
       return
     }
     // A shared pack dropped here belongs in the other card, where its passcode goes
-    if (/\.zip$/i.test(file.name) && (/^bettertree-pack-/i.test(file.name) || packIdsIn(new Uint8Array(await file.arrayBuffer())).length > 0)) {
+    if (/^bettertree-pack-.*\.zip$/i.test(file.name)) {
       choosePack(file)
       return
     }
@@ -80,6 +109,11 @@ export function ImportPage() {
         setError(m.message)
         setProgress(undefined)
         worker.terminate()
+      } else if (m.type === 'pack') {
+        // A shared pack under another name, which the worker could tell only by reading it
+        worker.terminate()
+        setProgress(undefined)
+        choosePack(file)
       } else {
         worker.terminate()
         setProgress({ stage: `Imported ${m.people.toLocaleString()} people`, pct: 100 })
@@ -123,9 +157,10 @@ export function ImportPage() {
   const submitCode = async () => {
     if (!code.trim()) return
     setCodeError(undefined)
-    setUnlocking('Checking passcode')
+    const tell = (stage: string, pct?: number) => setUnlocking({ stage, pct })
+    tell('Checking passcode')
     try {
-      const ok = packFile ? await openPack(packFile, code.trim(), setUnlocking) : await unlock(code.trim(), setUnlocking)
+      const ok = packFile ? await openPack(packFile, code.trim(), tell) : await unlock(code.trim(), tell)
       if (ok) {
         setCode('')
         setPackFile(undefined)
@@ -207,20 +242,8 @@ export function ImportPage() {
                 {codeError}
               </div>
             )}
-            <input
-              ref={packInput}
-              type="file"
-              // Phone file pickers can grey out types they don't expect, so only desktops get the filter
-              accept={desktop ? '.zip' : undefined}
-              className="hidden"
-              aria-hidden
-              tabIndex={-1}
-              onChange={(e) => {
-                const f = e.target.files?.[0]
-                if (f) choosePack(f)
-                e.target.value = ''
-              }}
-            />
+            {/* Phone file pickers can grey out types they don't expect, so only desktops get the filter */}
+            <FileInput ref={packInput} accept={desktop ? '.zip' : undefined} onWaiting={(on) => setWaiting(on ? 'pack' : undefined)} onFile={choosePack} />
             {packFile ? (
               <div className="mt-3 flex items-center gap-2 rounded-xl border border-line bg-surface-2 px-3 py-2 text-sm">
                 <FileArchive size={16} className="shrink-0 text-accent-strong" />
@@ -239,6 +262,7 @@ export function ImportPage() {
                 </button>
               )
             )}
+            {waiting === 'pack' && <WaitingForFile />}
             {fileFirst ? (
               <>
                 <button type="button" onClick={() => packInput.current?.click()} className={cx(mainButton, 'mt-5')}>
@@ -250,7 +274,7 @@ export function ImportPage() {
               <button type="submit" disabled={!!unlocking || !code.trim()} className={cx(mainButton, 'mt-4')}>
                 {unlocking ? (
                   <>
-                    <Loader2 size={18} className="animate-spin" /> {unlocking}…
+                    <Loader2 size={18} className="animate-spin" /> {unlocking.stage}…
                   </>
                 ) : (
                   <>
@@ -258,6 +282,11 @@ export function ImportPage() {
                   </>
                 )}
               </button>
+            )}
+            {unlocking?.pct !== undefined && (
+              <div className="mt-3">
+                <FileProgress pct={unlocking.pct} />
+              </div>
             )}
             <p className="mt-3 text-xs text-muted">The tree is decrypted on this device. It stays here between visits until you remove it.</p>
           </form>
@@ -279,23 +308,12 @@ export function ImportPage() {
               drag ? 'border-accent bg-accent-soft' : 'border-line bg-surface/60 hover:border-accent/60',
             )}
           >
-            <input
-              type="file"
-              // Phone file pickers can grey out extensions they don't know, so only desktops get the filter; the name is checked either way
-              accept={desktop ? '.rmbackup,.rmtree,.zip' : undefined}
-              className="hidden"
-              onChange={(e) => {
-                const f = e.target.files?.[0]
-                if (f) void runImport(f)
-                e.target.value = ''
-              }}
-            />
+            {/* Phone file pickers can grey out extensions they don't know, so only desktops get the filter; the name is checked either way */}
+            <FileInput accept={desktop ? '.rmbackup,.rmtree,.zip' : undefined} onWaiting={(on) => setWaiting(on ? 'backup' : undefined)} onFile={(f) => void runImport(f)} />
             {progress ? (
               <div className="w-full max-w-sm">
                 <div className="mb-3 text-sm font-medium">{progress.stage}…</div>
-                <div className="h-2 overflow-hidden rounded-full bg-surface-3">
-                  <div className="h-full rounded-full bg-gradient-to-r from-accent to-teal transition-all" style={{ width: `${progress.pct}%` }} />
-                </div>
+                <FileProgress pct={progress.pct} />
               </div>
             ) : (
               <>
@@ -304,7 +322,9 @@ export function ImportPage() {
                 </div>
                 <div className="mt-3 text-lg font-semibold">Open your own RootsMagic backup</div>
                 <div className="mt-1 max-w-xs text-sm text-muted">Drop a .rmbackup here or tap to choose one. It’s read on this device and never uploaded.</div>
-                {error ? (
+                {waiting === 'backup' ? (
+                  <WaitingForFile />
+                ) : error ? (
                   <div role="alert" className="mt-3 flex max-w-sm items-start gap-2 rounded-xl border border-critical/40 bg-critical/10 p-3 text-left text-sm">
                     <AlertTriangle size={16} className="mt-0.5 shrink-0 text-critical" />
                     <span>

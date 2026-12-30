@@ -389,6 +389,23 @@ test('landing: a file that is not a backup is explained inside the drop zone', a
   await expect(zone.getByRole('alert')).toContainText('Choose a RootsMagic backup')
 })
 
+test('landing: what is wrong with a dropped file shows even while a picker is awaited', async ({ page }) => {
+  await page.goto('/')
+  const zone = page.locator('label', { hasText: 'Open your own RootsMagic backup' })
+  const chooser = page.waitForEvent('filechooser')
+  await zone.click()
+  await chooser
+  await expect(zone.getByRole('status')).toContainText('Waiting for your file')
+  const dataTransfer = await page.evaluateHandle(() => {
+    const d = new DataTransfer()
+    d.items.add(new File(['hello'], 'notes.txt'))
+    return d
+  })
+  await zone.dispatchEvent('drop', { dataTransfer })
+  await expect(zone.getByRole('alert')).toContainText('Choose a RootsMagic backup')
+  await expect(zone.getByRole('status')).toHaveCount(0)
+})
+
 test('people: each row keeps its relationship on one line', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === 'phone', 'phones show cards instead of the table')
   await importFixture(page)
@@ -691,6 +708,58 @@ test('a pack sent as a file opens with its passcode, photos included', async ({ 
   await expect(v.getByRole('heading', { level: 1, name: 'Ruth Lee' })).toBeVisible()
   await expect(v.getByRole('button', { name: 'Set as home' })).toHaveCount(0)
   await visitor.close()
+})
+
+test('landing: a big file that arrives slowly shows that it is being opened', async ({ page }) => {
+  await page.route('**/trees/index.json', (route) => route.fulfill({ json: { trees: [] } }))
+  // A file that is still downloading from a cloud drive: half of it arrives, the rest only when the test says so
+  await page.addInitScript(() => {
+    const whole = Blob.prototype.stream
+    Blob.prototype.stream = function (this: Blob) {
+      const half = Math.floor(this.size / 2)
+      const part = async (b: Blob) => new Uint8Array(await new Response(whole.call(b)).arrayBuffer())
+      const [first, rest] = [this.slice(0, half), this.slice(half)]
+      return new ReadableStream({
+        async start(c) {
+          c.enqueue(await part(first))
+          await new Promise<void>((r) => window.addEventListener('rest-arrives', () => r(), { once: true }))
+          c.enqueue(await part(rest))
+          c.close()
+        },
+      }) as ReturnType<Blob['stream']>
+    }
+  })
+  await page.goto('/')
+  const card = page.locator('form', { hasText: 'Open a shared tree' })
+  const zip = zipSync({ 'a.txt': new Uint8Array(1000) }, { level: 0 })
+
+  // Between the choice and the file reaching the page, which is when a phone downloads it
+  const chooser = page.waitForEvent('filechooser')
+  await card.getByRole('button', { name: /Choose the pack file/ }).click()
+  const picker = await chooser
+  await expect(card.getByRole('status')).toContainText('Waiting for your file')
+  await page.locator('form input[type=file]').dispatchEvent('cancel')
+  await expect(card.getByRole('status')).toHaveCount(0)
+  await picker.setFiles({ name: 'bettertree-pack-x.zip', mimeType: 'application/zip', buffer: Buffer.from(zip) })
+
+  // While it is read
+  await card.getByLabel('Passcode').fill('anything at all')
+  await card.getByRole('button', { name: /Open file/ }).click()
+  await expect(card.getByText('Reading file…')).toBeVisible()
+  // Half the file is a quarter of the way: the other half of the bar is for opening it
+  await expect(card.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '25')
+  await expect(card.getByText('25%')).toBeVisible()
+  await expect(card.getByText(/can take a few minutes/)).toBeVisible()
+  await page.evaluate(() => window.dispatchEvent(new Event('rest-arrives')))
+  await expect(card.getByRole('alert')).toContainText('not a BetterTree pack')
+  await expect(card.getByRole('progressbar')).toHaveCount(0)
+
+  // A pack that lost its name, given to the backup box, is recognised by what is in it
+  await card.getByRole('button', { name: 'Remove file' }).click()
+  const pack = zipSync({ 'abc123/manifest.json': new Uint8Array([1]) })
+  await page.locator('label input[type=file]').setInputFiles({ name: 'from-aunt.zip', mimeType: 'application/zip', buffer: Buffer.from(pack) })
+  await expect(card.getByText('from-aunt.zip')).toBeVisible()
+  await expect(page.getByRole('progressbar')).toHaveCount(0)
 })
 
 test('landing: a zip that is not a pack is refused with an explanation', async ({ page }) => {
