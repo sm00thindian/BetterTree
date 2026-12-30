@@ -155,7 +155,7 @@ export function MapPage() {
               Places are located with OpenStreetMap’s free Nominatim service at 1 per second. Only place names are sent, and results are cached in this browser. You can use the other pages meanwhile, as long as this tab stays open and you don’t switch to another tree.
               {waitingOnMap > 0 && ' A place that came with coordinates stays where you put it: looking it up only adds its country and local history.'}
             </div>
-            {geo.running && <LocatingBar />}
+            {geo.running && <LocatingBar className="mt-2" />}
             {geo.error && <div className="mt-1 text-sm text-rose">{geo.error}</div>}
           </div>
           {geo.running ? (

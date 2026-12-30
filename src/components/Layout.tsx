@@ -193,7 +193,6 @@ export function Layout() {
             </div>
           ))}
         </nav>
-        {wide && <LocatingStatus className="mx-4 mb-3" />}
         <div className="space-y-1 border-t border-line p-3">
           <button
             onClick={() => setHideLiving(!hideLiving)}
@@ -232,7 +231,9 @@ export function Layout() {
           </div>
           {!wide && <LocatingStatus className="mx-1 mb-1 mt-1.5" />}
         </div>
-        <div className="mx-auto max-w-[1400px] px-4 py-6 md:px-8 md:py-8">
+        <div className="relative mx-auto max-w-[1400px] px-4 py-6 md:px-8 md:py-8">
+          {/* In the page's top padding, so nothing moves when it comes and goes */}
+          {wide && <LocatingStatus className="no-print absolute left-1/2 top-[3px] -translate-x-1/2" />}
           <SharedTreeNotice />
           <Outlet />
         </div>
