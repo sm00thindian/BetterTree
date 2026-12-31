@@ -5,8 +5,8 @@ import { createHash } from 'node:crypto'
 import { DETAILS, HOUSEHOLD, SCHEMA, SHARED } from '../src/lib/__tests__/schema'
 
 // End-to-end: import a (fictional) RootsMagic database, browse, create an
-// encrypted pack, then unlock that pack in a brand-new browser profile with the
-// passcode. The site's /trees/ folder is served from the pack via routing.
+// encrypted pack, then open that file in a brand-new browser profile with the
+// passcode.
 
 async function fixtureDb(extraSql?: string) {
   const SQL = await initSqlJs()
@@ -62,6 +62,16 @@ async function openNav(page: Page, name: string) {
   // right after a navigation the page may not have rendered yet, and the closed drawer is inert.
   if ((page.viewportSize()?.width ?? 1280) < 1024) await page.getByRole('button', { name: 'Open menu' }).click()
   await page.getByRole('navigation').getByRole('link', { name }).click()
+}
+
+/** Make a pack of the open tree in the share panel, which must be open, and hand back the file it downloads */
+async function makePack(page: Page, pass: string) {
+  await page.getByPlaceholder(/Passcode, e.g./).fill(pass)
+  await page.getByPlaceholder('Repeat passcode').fill(pass)
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Create pack' }).click()
+  const d = await download
+  return { name: d.suggestedFilename(), bytes: Buffer.concat(await (await d.createReadStream()).toArray()) }
 }
 
 test('landing: explains the RootsMagic steps and is installable', async ({ page }) => {
@@ -690,30 +700,25 @@ test('a pack sent as a file opens with its passcode, photos included', async ({ 
   await page.goto('/#/trees')
   await page.getByRole('button', { name: 'Create shareable pack' }).click()
   const pass = 'maple river tuesday lantern'
-  const makePack = async () => {
-    await page.getByPlaceholder(/Passcode, e.g./).fill(pass)
-    await page.getByPlaceholder('Repeat passcode').fill(pass)
-    const download = page.waitForEvent('download')
-    await page.getByRole('button', { name: 'Create pack' }).click()
-    const d = await download
-    return { name: d.suggestedFilename(), bytes: await (await d.createReadStream()).toArray().then((c) => Buffer.concat(c)) }
-  }
-  const full = await makePack()
+  const full = await makePack(page, pass)
   // The panel explains how to send it, and where family opens it
   const made = page.getByRole('status').filter({ hasText: 'Pack created' })
-  await expect(made).toContainText('Simplest: send the file')
+  await expect(made).toContainText('Send it to family')
   await expect(made).toContainText('Choose the pack file')
-  const fullNames = Object.keys(unzipSync(new Uint8Array(full.bytes)))
+  const fullZip = unzipSync(new Uint8Array(full.bytes))
+  const fullNames = Object.keys(fullZip)
+  // Nothing says whose tree it is outside the encryption
+  expect(new TextDecoder().decode(fullZip[fullNames.find((n) => n.endsWith('/manifest.json'))!])).not.toContain('Moss')
   expect(fullNames.some((n) => /\/m\/\d+\.bin$/.test(n))).toBe(true)
 
   // "Small previews only" leaves the full-size files out
   await page.getByLabel('Photos and documents').selectOption('previews')
-  const small = await makePack()
+  const small = await makePack(page, pass)
   const smallNames = Object.keys(unzipSync(new Uint8Array(small.bytes)))
   expect(smallNames.some((n) => /\/m\/\d+\.bin$/.test(n))).toBe(false)
   expect(smallNames.some((n) => /\/t\/\d+\.bin$/.test(n))).toBe(true)
 
-  // A relative with an empty browser, and no published trees to fall back on
+  // A relative with an empty browser
   const visitor = await browser.newContext()
   const v = await visitor.newPage()
   const requested: string[] = []
@@ -732,10 +737,10 @@ test('a pack sent as a file opens with its passcode, photos included', async ({ 
   await card.getByRole('button', { name: /Open file/ }).click()
   await expect(v.getByRole('heading', { name: /The Moss family/ })).toBeVisible({ timeout: 20_000 })
 
-  // The photo came with it, and nothing was asked of the site but which trees it has
+  // The photo came with it, and the site was asked for no tree
   await openNav(v, 'Media')
   await expect(v.locator('main button img').first()).toBeVisible()
-  expect(requested.filter((u) => !u.endsWith('/trees/index.json'))).toEqual([])
+  expect(requested).toEqual([])
 
   // It stays between visits, and is listed as shared
   await v.reload()
@@ -767,7 +772,6 @@ test('a pack sent as a file opens with its passcode, photos included', async ({ 
 })
 
 test('landing: a big file that arrives slowly shows that it is being opened', async ({ page }) => {
-  await page.route('**/trees/index.json', (route) => route.fulfill({ json: { trees: [] } }))
   // A file that is still downloading from a cloud drive: half of it arrives, the rest only when the test says so
   await page.addInitScript(() => {
     const whole = Blob.prototype.stream
@@ -857,47 +861,10 @@ test('landing: a zip that is not a pack is refused with an explanation', async (
   await page.getByLabel('Passcode').fill('anything at all')
   await card.getByRole('button', { name: /Open file/ }).click()
   await expect(card.getByRole('alert')).toContainText('not a BetterTree pack')
-  // Removing the file goes back to unlocking from the site
+  // Removing the file starts over, with nothing left of the attempt
   await card.getByRole('button', { name: 'Remove file' }).click()
-  await expect(card.getByRole('button', { name: /Unlock/ })).toBeVisible()
-})
-
-test('shareable pack unlocks with its passcode only', async ({ page, browser }) => {
-  test.slow()
-  await importFixture(page)
-  await page.goto('/#/trees')
-  await page.getByRole('button', { name: 'Create shareable pack' }).click()
-  const pass = 'maple river tuesday lantern'
-  await page.getByPlaceholder(/Passcode, e.g./).fill(pass)
-  await page.getByPlaceholder('Repeat passcode').fill(pass)
-  const download = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Create pack' }).click()
-  const zip = unzipSync(new Uint8Array(await (await (await download).createReadStream()).toArray().then((c) => Buffer.concat(c))))
-  const ids = [...new Set(Object.keys(zip).map((k) => k.split('/')[0]))]
-  expect(ids).toHaveLength(1)
-  expect(new TextDecoder().decode(zip[`${ids[0]}/manifest.json`])).not.toContain('Moss')
-
-  // A visitor with an empty browser profile
-  const visitor = await browser.newContext()
-  const v = await visitor.newPage()
-  await v.route('**/trees/**', (route) => {
-    const path = new URL(route.request().url()).pathname.split('/trees/')[1]
-    if (path === 'index.json') return route.fulfill({ json: { trees: ids } })
-    const body = zip[path]
-    return body ? route.fulfill({ body: Buffer.from(body) }) : route.fulfill({ status: 404 })
-  })
-  await v.goto('/')
-  await v.getByLabel('Passcode').fill('not the passcode')
-  await v.getByRole('button', { name: /Unlock/ }).click()
-  await expect(v.getByText('That passcode doesn’t open any tree on this site.')).toBeVisible({ timeout: 20_000 })
-  await v.getByLabel('Passcode').fill(pass)
-  await v.getByRole('button', { name: /Unlock/ }).click()
-  await expect(v.getByRole('heading', { name: /The Moss family/ })).toBeVisible({ timeout: 20_000 })
-
-  // Persists between sessions
-  await v.reload()
-  await expect(v.getByRole('heading', { name: /The Moss family/ })).toBeVisible()
-  await visitor.close()
+  await expect(card.getByRole('button', { name: /Choose the pack file/ })).toBeVisible()
+  await expect(card.getByRole('alert')).toHaveCount(0)
 })
 
 test('private and proof: the owner sees what they marked in RootsMagic, and a pack leaves the private part out', async ({ page, browser }) => {
@@ -931,24 +898,14 @@ test('private and proof: the owner sees what they marked in RootsMagic, and a pa
   await expect(include).not.toBeChecked()
   await expect(page.getByText('1 fact and 1 alternate name will be left out of this pack.')).toBeVisible()
   const pass = 'maple river tuesday lantern'
-  await page.getByPlaceholder(/Passcode, e.g./).fill(pass)
-  await page.getByPlaceholder('Repeat passcode').fill(pass)
-  const download = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Create pack' }).click()
-  const zip = unzipSync(new Uint8Array(await (await (await download).createReadStream()).toArray().then((c) => Buffer.concat(c))))
-  const ids = [...new Set(Object.keys(zip).map((k) => k.split('/')[0]))]
+  const pack = await makePack(page, pass)
 
   const visitor = await browser.newContext()
   const v = await visitor.newPage()
-  await v.route('**/trees/**', (route) => {
-    const path = new URL(route.request().url()).pathname.split('/trees/')[1]
-    if (path === 'index.json') return route.fulfill({ json: { trees: ids } })
-    const body = zip[path]
-    return body ? route.fulfill({ body: Buffer.from(body) }) : route.fulfill({ status: 404 })
-  })
   await v.goto('/')
+  await choosePack(v, pack.name, pack.bytes)
   await v.getByLabel('Passcode').fill(pass)
-  await v.getByRole('button', { name: /Unlock/ }).click()
+  await v.getByRole('button', { name: /Open file/ }).click()
   await expect(v.getByRole('heading', { name: /The Moss family/ })).toBeVisible({ timeout: 20_000 })
   await v.goto('/#/person/2')
   await expect(v.getByRole('heading', { level: 1, name: 'Ruth Lee' })).toBeVisible()
@@ -1106,72 +1063,45 @@ test('the fan chart draws a person with no country of their own where a child wa
   await expect(page.getByText(/^Striped:/)).toHaveCount(0)
 })
 
-test('a shared tree that was updated says so, and its passcode brings the current one', async ({ page, browser }) => {
+test('a tree unlocked when trees were on the site says why a picture is missing', async ({ page, browser }) => {
   test.slow()
   await importBackupWithPhoto(page)
   await page.goto('/#/trees')
   await page.getByRole('button', { name: 'Create shareable pack' }).click()
   const pass = 'maple river tuesday lantern'
-  // Each pack made from a tree is a new one with a new id, which is what publishing an update does
-  const makePack = async () => {
-    await page.getByPlaceholder(/Passcode, e.g./).fill(pass)
-    await page.getByPlaceholder('Repeat passcode').fill(pass)
-    const download = page.waitForEvent('download')
-    await page.getByRole('button', { name: 'Create pack' }).click()
-    const zip = unzipSync(new Uint8Array(await (await (await download).createReadStream()).toArray().then((c) => Buffer.concat(c))))
-    return { zip, id: Object.keys(zip)[0].split('/')[0] }
-  }
-  const first = await makePack()
-  const second = await makePack()
-  expect(second.id).not.toBe(first.id)
+  const pack = await makePack(page, pass)
 
-  // The site serves whichever pack is published at the moment
-  let live = first
   const visitor = await browser.newContext()
   const v = await visitor.newPage()
-  await v.route('**/trees/**', (route) => {
-    const path = new URL(route.request().url()).pathname.split('/trees/')[1]
-    if (path === 'index.json') return route.fulfill({ json: { trees: [live.id] } })
-    // The earlier pack's picture is never handed over, so it is one the visitor's device does not hold yet,
-    // like any picture they had not looked at before the update
-    const body = live === first && /\/[mt]\/\d+\.bin$/.test(path) ? undefined : live.zip[path]
-    return body ? route.fulfill({ body: Buffer.from(body) }) : route.fulfill({ status: 404 })
-  })
-  const notice = v.getByRole('region', { name: 'Shared tree updated' })
   await v.goto('/')
+  await choosePack(v, pack.name, pack.bytes)
   await v.getByLabel('Passcode').fill(pass)
-  await v.getByRole('button', { name: /Unlock/ }).click()
+  await v.getByRole('button', { name: /Open file/ }).click()
   await expect(v.getByRole('heading', { name: /The Moss family/ })).toBeVisible({ timeout: 20_000 })
-  await expect(notice).toHaveCount(0)
-  // The visitor makes the tree their own a little
-  await v.goto('/#/person/2')
-  await v.getByRole('button', { name: 'Set as home' }).click()
-  await expect(v.getByRole('button', { name: 'Set as home' })).toHaveCount(0)
-
-  // The owner publishes an update. The visitor's copy still opens, but its picture can no longer be fetched.
-  live = second
-  await v.reload()
-  await expect(notice).toContainText('This shared tree has been updated or taken down')
+  const notice = v.getByRole('region', { name: 'Pictures missing' })
   await openNav(v, 'Media')
-  await expect(notice).toBeVisible()
-  await expect(v.locator('main button .animate-pulse').first()).toBeVisible()
-  await expect(v.locator('main button img')).toHaveCount(0)
-
-  await notice.getByLabel('Passcode for the current tree').fill('not the passcode')
-  await notice.getByRole('button', { name: 'Get the current tree' }).click()
-  await expect(notice.getByRole('alert')).toContainText('doesn’t open any tree on this site now', { timeout: 20_000 })
-  await notice.getByLabel('Passcode for the current tree').fill(pass)
-  await notice.getByRole('button', { name: 'Get the current tree' }).click()
-
-  // The current tree takes the earlier copy's place: the picture loads, and the visitor's home person came along
-  await expect(notice).toHaveCount(0, { timeout: 20_000 })
   await expect(v.locator('main button img').first()).toBeVisible()
-  expect(await v.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('bt:home:')))).toEqual([`bt:home:${second.id}`])
-  await v.goto('/#/person/2')
-  await expect(v.getByRole('heading', { level: 1 })).toBeVisible()
-  await expect(v.getByRole('button', { name: 'Set as home' })).toHaveCount(0)
-  await v.goto('/#/trees')
-  await expect(v.getByText('Shared', { exact: true })).toHaveCount(1)
+  await expect(notice).toHaveCount(0)
+
+  // Such a tree has only the pictures its viewer had looked at
+  await v.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open('bettertree-media-v2')
+        open.onerror = () => reject(open.error)
+        open.onsuccess = () => {
+          const tx = open.result.transaction('blobs', 'readwrite')
+          tx.objectStore('blobs').clear()
+          tx.oncomplete = () => (open.result.close(), resolve())
+          tx.onerror = () => reject(tx.error)
+        }
+      }),
+  )
+  await v.reload()
+  await expect(notice).toContainText('ask the person who shared this one to send you its pack file')
+  await expect(v.locator('main button img')).toHaveCount(0)
+  await notice.getByRole('button', { name: 'Hide this notice' }).click()
+  await expect(notice).toHaveCount(0)
   await visitor.close()
 })
 
@@ -1298,37 +1228,16 @@ test('review: the place spellings are one of the checks, so they can be found ag
   await expect(page.getByText('Nothing left')).toHaveCount(0)
 })
 
-test('landing: with nothing published, the pack file comes first and a passcode is not asked for on its own', async ({ page }) => {
-  await page.route('**/trees/index.json', (route) => route.fulfill({ json: { trees: [] } }))
+test('landing: a shared tree starts with the pack file, and the passcode follows', async ({ page }) => {
   await page.goto('/')
   const card = page.locator('form', { hasText: 'Open a shared tree' })
-  await expect(card.getByText('This site has no shared trees right now')).toBeVisible()
+  await expect(card.getByText('Only have a passcode?')).toBeVisible()
   await expect(card.getByLabel('Passcode')).toHaveCount(0)
   await choosePack(page, 'bettertree-pack-x.zip', zipSync({ 'a.txt': new Uint8Array([1]) }))
   // The passcode field appears with the file, ready to type in
   await expect(card.getByLabel('Passcode')).toBeFocused()
   await card.getByRole('button', { name: 'Remove file' }).click()
   await expect(card.getByLabel('Passcode')).toHaveCount(0)
-})
-
-test('landing: a passcode already being typed is left alone when the site turns out to have no trees', async ({ page }) => {
-  let answer = () => {}
-  const asked = new Promise<void>((resolve) => (answer = resolve))
-  await page.route('**/trees/index.json', async (route) => {
-    await asked
-    await route.fulfill({ json: { trees: [] } })
-  })
-  await page.goto('/')
-  await page.getByLabel('Passcode').fill('maple')
-  const answered = page.waitForResponse('**/trees/index.json')
-  answer()
-  await answered
-  await expect(page.getByLabel('Passcode')).toHaveValue('maple')
-  await page.getByRole('button', { name: /Unlock/ }).click()
-  await expect(page.getByRole('alert')).toContainText('If you were sent a file, choose the pack file')
-  // Emptied to type it again, the field is still there
-  await page.getByLabel('Passcode').fill('')
-  await expect(page.getByLabel('Passcode')).toBeFocused()
 })
 
 test('book: it can be about anyone, chosen on the page or from their profile', async ({ page }) => {

@@ -10,7 +10,7 @@ It opens RootsMagic backups (`.rmbackup`) and **GEDCOM** files (`.ged`), the for
 
 Everything runs in your browser. The file is parsed in a Web Worker and stored in IndexedDB on your device. It is never uploaded.
 
-You can keep **several trees** on one device and switch between them. To share a tree with family, you create an **encrypted pack**. Send it to them as a file, or publish it on your own copy of the site. Either way they open it with a passcode, and it stays on their device between visits. See [Sharing with family](#sharing-with-family).
+You can keep **several trees** on one device and switch between them. To share a tree with family, you create an **encrypted pack**. You send them the file, they open it with a passcode, and it stays on their device between visits. See [Sharing with family](#sharing-with-family).
 
 ## Features
 
@@ -112,47 +112,24 @@ Off unless you turn it on. Set `VITE_GOATCOUNTER` in `.env.local` to the code of
 
 A shared tree is an **encrypted pack**: one zip file made in the app under **Trees & sharing → Create shareable pack**. The browser encrypts the tree and photos with a passcode you choose (AES-256-GCM, key from PBKDF2-SHA256 with 600,000 iterations). Without the passcode the file is random bytes. Choose four or more random words, and keep the passcode somewhere safe: it cannot be recovered or reset.
 
-There are two ways to get a pack to family.
-
-### Send the file (no setup)
-
 1. Create the pack. For a file that is easy to send, set **Photos and documents** to **Small previews only**; full-size photos can make a pack hundreds of megabytes.
 2. Send the zip with Google Drive, Dropbox, iCloud, AirDrop or similar. Send the passcode **separately**, for example by text or in person.
 3. Your relative opens the site, chooses **Choose the pack file** under “Open a shared tree”, picks the zip and enters the passcode.
 
 Nothing is uploaded to the site, and nobody needs a GitHub account. To send an updated tree, make a new pack and send that.
 
-### Publish it (family only needs a link and the passcode)
-
-This needs a copy of the site that you control, because a published tree is a set of encrypted files served alongside the app. The site above only carries its owner's family trees.
-
-1. Fork this repository on GitHub and clone your fork. Install [Node.js](https://nodejs.org/), then run `npm install`.
-2. Create a pack and publish it as described below. The first `npm run deploy` creates the `gh-pages` branch.
-3. In your fork's **Settings → Pages**, choose **Deploy from a branch** and the `gh-pages` branch. Your site is then at `https://<your-user>.github.io/<your-fork>/`.
-
-The site is a static page on GitHub Pages. It is invite-only because the tree data is encrypted with the passcode, not hidden behind a login screen.
-
-1. Create the pack as above. It downloads as `bettertree-pack-<id>.zip`.
-2. Publish it:
-   ```sh
-   npm run deploy -- ~/Downloads/bettertree-pack-<id>.zip
-   ```
-   Give it the pack zip, not your backup or GEDCOM file: those are not encrypted, and the command refuses them. This builds the site, adds the pack under `trees/<id>/`, and force-pushes a single commit to the `gh-pages` branch. Packs are kept locally in `published/` (git-ignored) and never reach `main`.
-3. Send the link and the passcode to family **separately**. Visitors enter the passcode once; the tree then stays in their browser between visits.
-
-Multiple people can each publish their own tree with their own passcode. A passcode opens only its own tree. Other commands: `npm run deploy -- --list`, `npm run deploy -- --remove <id>`, and `npm run deploy` to republish after code changes. To change a passcode, create a new pack and remove the old id.
-
 Things to know:
 - Living people are included in packs (the passcode is the protection). Visitors can still turn on *Hide living* for screen sharing.
 - What you marked private in RootsMagic is left out of a pack unless you tick the box when you create it: facts and alternate names with the Private box ticked, and the part of a note inside {braces}. You still see all of it in your own copy, marked with a lock. A tree you added before this was introduced has none of those marks stored, and the share dialog says so: add the backup again before making a new pack from it. The printable family book follows the same rule.
 - A fact you marked *Disproven* in RootsMagic is listed as disproven on the person's page and is not counted anywhere else.
-- Notes, review marks and the home person are saved per device. Visitors can’t change the published tree.
-- Anyone who has the passcode can keep a copy. Revoking access means removing the pack and publishing a new one with a new passcode. A pack sent as a file cannot be taken back.
+- Notes, review marks and the home person are saved per device. Nobody you share with can change your tree.
+- A pack cannot be taken back. Anyone who has the file and the passcode can keep a copy, and anyone who has only the file can keep guessing, which is why the passcode should be several random words.
+- Trees are never put on the site, encrypted or not.
 
 ## Privacy
 
 - When visit counting is on, and the landing page says so when it is, the site counts how often it is opened, with [GoatCounter](https://www.goatcounter.com/help/privacy): the country (in some, such as the United States, also the state or region), language, browser and system, and the name of the site that linked to it. There are no cookies. Nothing from a tree is sent, nor which pages are looked at, and browsers that ask not to be tracked are not counted.
-- Family data files (`*.rmbackup`, `*.rmtree`, `*.ged`, `*.gdz`, `artifacts/`) and packs (`published/`, `bettertree-pack-*.zip`) are git-ignored. Never commit them.
+- Family data files (`*.rmbackup`, `*.rmtree`, `*.ged`, `*.gdz`, `artifacts/`) and packs (`bettertree-pack-*.zip`) are git-ignored. Never commit them.
 - Trees live in the browser’s IndexedDB for this site. Remove one from **Trees & sharing**.
 
 ## Tech

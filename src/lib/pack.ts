@@ -3,20 +3,19 @@ import type { TreeData } from './model'
 import { withoutPrivate } from './privacy'
 import { loadTree, type TreeMeta } from './storage'
 
-// Encrypted, shareable tree packs for a static site.
+// Encrypted tree packs, for sharing a tree as a file.
 //
-// A pack is a folder `trees/<id>/` containing:
+// A pack is a zip of one folder, `<id>/`, containing:
 //   manifest.json  { v, id, salt, iterations, check }   (no names, nothing readable)
 //   tree.bin       AES-GCM( gzip( TreeData JSON ) )
 //   m/<n>.bin      AES-GCM( original media file )
 //   t/<n>.bin      AES-GCM( preview thumbnail )
-// The AES-256 key is derived from the passphrase with PBKDF2-SHA256, so the
-// files on the public site are unreadable without it. Which passphrase opens
-// which tree is discovered by trial decryption of the `check` value.
+// The AES-256 key is derived from the passphrase with PBKDF2-SHA256, so nothing
+// is readable without it. Whether a passphrase is the right one is told by
+// decrypting the `check` value.
 //
-// A pack travels as a zip of that folder. It can be published on a copy of the
-// site (`unlockPublished`) or sent to someone as a file and opened directly
-// (`openPackFile`); either way nothing is readable without the passphrase.
+// The owner sends the zip to someone, who opens it with `openPackFile`. Packs
+// are never put on the site.
 
 export interface PackManifest {
   v: 1
@@ -88,7 +87,7 @@ export interface PackInput {
 
 export type PackMedia = 'full' | 'previews' | 'none'
 
-/** Build an encrypted pack and return it as a zip the site owner can deploy. */
+/** Build an encrypted pack and return it as a zip to send. */
 export async function createPack({ id, tree, passphrase, getBlob, media: mode = 'full', includePrivate = false, onProgress }: PackInput): Promise<Blob> {
   const salt = crypto.getRandomValues(new Uint8Array(16))
   onProgress?.('Deriving key', 2)
@@ -140,25 +139,6 @@ export async function createPack({ id, tree, passphrase, getBlob, media: mode = 
   return new Blob([zipSync(files) as BlobPart], { type: 'application/zip' })
 }
 
-const siteBase = () => new URL('./trees/', document.baseURI).href
-
-/**
- * The ids of the trees published on this site now. Undefined when the site
- * cannot say (offline, or an answer that is not the list), which must never be
- * read as "nothing is published".
- */
-export async function publishedIds(): Promise<string[] | undefined> {
-  try {
-    const res = await fetch(`${siteBase()}index.json`, { cache: 'no-cache' })
-    if (res.status === 404) return []
-    if (!res.ok) return undefined
-    const { trees } = (await res.json()) as { trees?: unknown }
-    return Array.isArray(trees) ? trees.filter((id): id is string => typeof id === 'string') : undefined
-  } catch {
-    return undefined
-  }
-}
-
 /**
  * Whether two copies are the same family tree, one made after the other. Every
  * pack gets a new id, so an updated tree is told by what it is: the same
@@ -183,31 +163,6 @@ export async function earlierCopy(tree: TreeData, among: TreeMeta[]): Promise<Tr
   for (const m of among.toSorted((a, b) => b.importedAt.localeCompare(a.importedAt))) {
     const copy = await loadTree(m.id)
     if (copy && sameFamilyTree(copy, tree)) return m
-  }
-  return undefined
-}
-
-/** Try the passphrase against every published tree; return the one it opens, with the ids published now. */
-export async function unlockPublished(passphrase: string, onProgress?: (msg: string) => void) {
-  const trees = await publishedIds()
-  if (!trees) return undefined
-  for (const id of trees) {
-    const mRes = await fetch(`${siteBase()}${id}/manifest.json`, { cache: 'no-cache' })
-    if (!mRes.ok) continue
-    const m = (await mRes.json()) as PackManifest
-    onProgress?.('Checking passcode')
-    const key = await deriveKey(passphrase, unb64(m.salt), m.iterations)
-    try {
-      if (strFromU8(await decrypt(key, unb64(m.check))) !== CHECK) continue
-    } catch {
-      continue
-    }
-    onProgress?.('Downloading tree')
-    const tRes = await fetch(`${siteBase()}${id}/tree.bin`, { cache: 'no-cache' })
-    if (!tRes.ok) throw new Error('This tree could not be downloaded.')
-    const tree = JSON.parse(strFromU8(gunzipSync(await decrypt(key, new Uint8Array(await tRes.arrayBuffer()))))) as TreeData
-    tree.id = id
-    return { id, key, tree, published: trees }
   }
   return undefined
 }
@@ -291,16 +246,6 @@ export async function openPackFile(
     return { id, tree }
   }
   return undefined
-}
-
-/** Fetch and decrypt one media file of a published tree. */
-export async function fetchPublishedMedia(treeId: string, key: CryptoKey, packKey: string): Promise<Blob | undefined> {
-  const res = await fetch(`${siteBase()}${treeId}/${packKey}.bin`)
-  // Only a real "not there" is an answer. Anything else is a passing failure the caller may try again.
-  if (res.status === 404) return undefined
-  if (!res.ok) throw new Error(`Media could not be downloaded (${res.status})`)
-  const bytes = await decrypt(key, new Uint8Array(await res.arrayBuffer()))
-  return new Blob([bytes as BlobPart], { type: sniffMime(bytes) })
 }
 
 export function sniffMime(b: Uint8Array) {

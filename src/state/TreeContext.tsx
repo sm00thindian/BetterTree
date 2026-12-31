@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Media, Person, Place, TreeData } from '../lib/model'
 import { placesByContext } from '../lib/places'
-import { carryPrefs, deleteTree, listTrees, loadMedia, loadTree, loadTreeKey, readPref, renameTree, saveMedia, saveMediaBatch, saveTree, saveTreeKey, TREE_PREFS, type TreeMeta, writePref } from '../lib/storage'
+import { carryPrefs, deleteTree, listTrees, loadMedia, loadTree, readPref, renameTree, saveMediaBatch, saveTree, TREE_PREFS, type TreeMeta, writePref } from '../lib/storage'
 import { analyzeQuality, completeness, type Issue } from '../lib/quality'
 import { setLocatingProgress } from './locatingProgress'
 import { useAskBeforeLeaving } from './useAskBeforeLeaving'
@@ -9,7 +9,7 @@ import { geocodePlaces, geoKey, loadGeocodeCache, locatablePlaces, placesAsLooke
 import { isLikelyLiving } from '../lib/tree'
 import { decodeHtml } from '../lib/text'
 import { readFile } from '../lib/readfile'
-import { earlierCopy, fetchPublishedMedia, openPackFile, publishedIds, sameFamilyTree, unlockPublished } from '../lib/pack'
+import { earlierCopy, openPackFile } from '../lib/pack'
 import { applyMediaRules, choiceOf, withChoices, type MediaChoice } from '../lib/mediakind'
 import { reparseDates } from '../lib/rmdate'
 
@@ -38,10 +38,8 @@ interface TreeCtx {
   switchTree: (id: string) => void
   removeTree: (id: string) => Promise<void>
   rename: (id: string, name: string) => Promise<void>
-  /** Try a passcode against the published trees on this site. An earlier copy of the same tree that the site no longer has is replaced. */
-  unlock: (passcode: string, onProgress?: (m: string) => void) => Promise<boolean>
-  /** The open tree was unlocked from this site and the site no longer has it, so pictures not yet seen here cannot load */
-  sharedGone: boolean
+  /** A picture of the open shared tree has been asked for that is not on this device */
+  picturesGone: boolean
   /** Open a pack someone sent as a file. False when the passcode does not open it. */
   openPack: (file: File, passcode: string, onProgress?: (m: string, pct: number) => void) => Promise<boolean>
   homeId?: number
@@ -115,8 +113,8 @@ export function TreeProvider({ children }: { children: ReactNode }) {
   const [hideLiving, setHideLivingState] = useState<boolean>(() => readPref('hideLiving', false))
   const [geo, setGeo] = useState<GeoState>({ byPlace: {}, running: false })
   const abortRef = useRef<AbortController | null>(null)
-  const [sharedGone, setSharedGone] = useState(false)
-  const openedRef = useRef<string | undefined>(undefined)
+  /** The shared tree found to lack a picture */
+  const [lacksPictures, setLacksPictures] = useState<string>()
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -147,33 +145,21 @@ export function TreeProvider({ children }: { children: ReactNode }) {
       return
     }
     t.id = meta.id
-    openedRef.current = meta.id
-    setSharedGone(false)
+    setLacksPictures(undefined)
     // Dates and categories are worked out again on every open, so a tree or pack saved before a rule existed gets it too
     reparseDates(t)
     applyMediaRules(t)
     urlCache.clear()
     openableUrls.clear()
     pageBlobs.clear()
-    if (meta.source === 'published') {
-      const key = await loadTreeKey(meta.id)
-      resolveMedia = async (k) => {
-        const cached = await loadMedia(meta.id, k)
-        if (cached || !key) return cached
-        const blob = await fetchPublishedMedia(meta.id, key, k)
-        if (blob) await saveMedia(meta.id, k, blob)
-        return blob
-      }
-      // Pictures of a tree unlocked from the site are fetched as they are first seen. When the site has since
-      // replaced or removed that tree they can never arrive, so the viewer is told instead of shown blanks.
-      if (key)
-        void publishedIds().then((ids) => {
-          if (ids && openedRef.current === meta.id) setSharedGone(!ids.includes(meta.id))
-        })
-    } else {
-      resolveMedia = (k) => loadMedia(meta.id, k)
+    // A pack lists only pictures it holds. One missing from a shared tree was never fetched, back when trees were
+    // unlocked from the site and their pictures came as they were first seen, so the viewer is told.
+    resolveMedia = async (k) => {
+      const blob = await loadMedia(meta.id, k)
+      if (!blob && meta.source === 'published') setLacksPictures(meta.id)
+      return blob
     }
-    // Baked-in geocodes (published packs) + this device's geocode cache
+    // Baked-in geocodes (shared packs) + this device's geocode cache
     const cache = await loadGeocodeCache()
     const byPlace: Record<number, GeoResult | null> = {}
     const lookedUp = placesAsLookedUp(t)
@@ -235,30 +221,6 @@ export function TreeProvider({ children }: { children: ReactNode }) {
     setTrees(await listTrees())
   }, [])
 
-  const unlock = useCallback(
-    async (passcode: string, onProgress?: (m: string) => void) => {
-      const hit = await unlockPublished(passcode, onProgress)
-      if (!hit) return false
-      await saveTreeKey(hit.id, hit.key)
-      const stored = await listTrees()
-      let name = stored.find((m) => m.id === hit.id)?.name
-      // Every update of a shared tree is a new pack with a new id. An earlier copy of this same tree that the site
-      // no longer has gives way to it, and what the viewer set up there (home person, reviewed findings…) comes along.
-      for (const m of stored) {
-        if (m.id === hit.id || m.source !== 'published' || hit.published.includes(m.id) || !(await loadTreeKey(m.id))) continue
-        const earlier = await loadTree(m.id)
-        if (!earlier || !sameFamilyTree(earlier, hit.tree)) continue
-        name ??= m.name
-        carryPrefs(m.id, hit.id)
-        await forgetTree(m.id)
-      }
-      await saveTree({ ...hit.tree, id: hit.id }, 'published', name)
-      await refresh(hit.id)
-      return true
-    },
-    [refresh],
-  )
-
   const openPack = useCallback(
     async (file: File, passcode: string, onProgress?: (m: string, pct: number) => void) => {
       const touched = new Set<string>()
@@ -277,7 +239,6 @@ export function TreeProvider({ children }: { children: ReactNode }) {
         touched.add(hit.id)
         const stored = await listTrees()
         const existing = stored.find((m) => m.id === hit.id)
-        // Stored like a tree unlocked from the site, but with every photo already on this device and no key to fetch more
         await saveTree({ ...hit.tree, id: hit.id }, 'published', existing?.name)
         // An updated pack of a tree that was shared before takes over what the viewer set up on the earlier copy,
         // which stays until they remove it
@@ -457,8 +418,7 @@ export function TreeProvider({ children }: { children: ReactNode }) {
     switchTree,
     removeTree,
     rename,
-    unlock,
-    sharedGone,
+    picturesGone: !!activeId && lacksPictures === activeId,
     openPack,
     homeId,
     setHomeId,
@@ -505,7 +465,7 @@ export function useLoadedTree() {
   return { ...c, tree: c.tree }
 }
 
-/** Blob for a media key of the active tree (fetching + decrypting published media on demand). */
+/** Blob for a media key of the active tree. */
 export const getMediaBlob = (key: string) => resolveMedia(key)
 
 function urlFor(key: string) {

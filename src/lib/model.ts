@@ -140,7 +140,7 @@ export interface Place {
   country?: string
   /** Grouping key that collapses spelling variants of the same locality */
   key: string
-  /** Baked-in geocode (published packs include these so visitors needn't geocode) */
+  /** Baked-in geocode (shared packs include these so visitors needn't geocode) */
   geo?: PlaceGeo | null
   /** Latitude and longitude the owner gave the place in RootsMagic. It is shown there whatever a lookup finds (`coords` in TreeContext). */
   coords?: [number, number]
@@ -214,7 +214,7 @@ export interface Media {
 
 export interface TreeData {
   version: 1
-  /** Stable id of this tree on this device / in a published pack */
+  /** Stable id of this tree on this device / in a pack */
   id?: string
   importedAt: string
   sourceName: string
