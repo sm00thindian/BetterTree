@@ -4,7 +4,7 @@ import { AlertTriangle, ArrowLeft, ArrowRight, ExternalLink, FileArchive, Globe2
 import { useTree } from '../state/TreeContext'
 import type { ImportMessage } from '../workers/import.worker'
 import { carryPrefs, newTreeId, saveTree } from '../lib/storage'
-import { NotAPackError, publishedIds } from '../lib/pack'
+import { NotAPackError } from '../lib/pack'
 import { formatBytes } from '../lib/text'
 import { installPlatform } from '../lib/install'
 import { COUNTS_VISITS } from '../lib/visits'
@@ -73,9 +73,9 @@ function FileProgress({ pct }: { pct: number }) {
   )
 }
 
-/** Landing page: open your own RootsMagic backup locally, or unlock a tree a relative shared with its passcode. */
+/** Landing page: open your own RootsMagic backup locally, or a pack file a relative sent, with its passcode. */
 export function ImportPage() {
-  const { tree, trees, refresh, unlock, openPack, switchTree, theme } = useTree()
+  const { tree, trees, refresh, openPack, switchTree, theme } = useTree()
   const navigate = useNavigate()
   useDocumentTitle(tree ? 'Add a tree' : undefined)
   const [drag, setDrag] = useState(false)
@@ -83,37 +83,25 @@ export function ImportPage() {
   const [error, setError] = useState<string>()
   const [openingSample, setOpeningSample] = useState(false)
   const [code, setCode] = useState('')
-  /** `pct` is known only for a file; a tree on the site just has a stage */
-  const [unlocking, setUnlocking] = useState<{ stage: string; pct?: number }>()
+  const [unlocking, setUnlocking] = useState<{ stage: string; pct: number }>()
   const [codeError, setCodeError] = useState<string>()
   /** A pack someone sent as a file, waiting for its passcode */
   const [packFile, setPackFile] = useState<File>()
   /** Which card's file picker is open, or still fetching what was picked */
   const [waiting, setWaiting] = useState<'pack' | 'backup'>()
-  /** The site is known to have no shared trees, so a passcode on its own cannot open one */
-  const [nonePublished, setNonePublished] = useState(false)
-  /** The passcode field was used before any file was chosen, so it is not taken away again */
-  const [codeFirst, setCodeFirst] = useState(false)
   const packInput = useRef<HTMLInputElement>(null)
   const codeInput = useRef<HTMLInputElement>(null)
   const desktop = installPlatform(navigator.userAgent, navigator.maxTouchPoints, false) === 'none'
-
-  useEffect(() => {
-    let alive = true
-    void publishedIds().then((ids) => {
-      if (alive) setNonePublished(ids?.length === 0)
-    })
-    return () => {
-      alive = false
-    }
-  }, [])
-  // The file comes first when it is the only way in. A passcode field already in use when that is learned stays put.
-  const fileFirst = nonePublished && !packFile && !code && !codeFirst
 
   const choosePack = (file: File) => {
     setPackFile(file)
     setCodeError(undefined)
     setError(undefined)
+  }
+  const clearPack = () => {
+    setPackFile(undefined)
+    setCode('')
+    setCodeError(undefined)
   }
   // The passcode is what comes next, in a field that may only now be on the page
   useEffect(() => {
@@ -188,17 +176,16 @@ export function ImportPage() {
   }
 
   const submitCode = async () => {
-    if (!code.trim()) return
+    if (!packFile || !code.trim()) return
     setCodeError(undefined)
-    const tell = (stage: string, pct?: number) => setUnlocking({ stage, pct })
-    tell('Checking passcode')
+    const tell = (stage: string, pct: number) => setUnlocking({ stage, pct })
+    tell('Reading file', 0)
     try {
-      const ok = packFile ? await openPack(packFile, code.trim(), tell) : await unlock(code.trim(), tell)
+      const ok = await openPack(packFile, code.trim(), tell)
       if (ok) {
-        setCode('')
-        setPackFile(undefined)
+        clearPack()
         navigate('/')
-      } else setCodeError(packFile ? 'That passcode doesn’t open this file. Check it with the person who sent it.' : 'That passcode doesn’t open any tree on this site. If you were sent a file, choose the pack file too.')
+      } else setCodeError('That passcode doesn’t open this file. Check it with the person who sent it.')
     } catch (err) {
       setCodeError(err instanceof NotAPackError ? `${err.message} Ask for the bettertree-pack zip file.` : err instanceof Error ? err.message : 'Something went wrong.')
     } finally {
@@ -252,75 +239,64 @@ export function ImportPage() {
               </div>
               <div>
                 <div className="text-lg font-semibold">Open a shared tree</div>
-                <div className="text-sm text-muted">{packFile ? 'Enter the passcode for the file you were sent' : fileFirst ? 'Choose the file you were sent, then enter its passcode' : 'Enter the passcode you were invited with'}</div>
+                <div className="text-sm text-muted">{packFile ? 'Enter the passcode for the file you were sent' : 'Choose the file you were sent, then enter its passcode'}</div>
               </div>
             </div>
-            {!fileFirst && (
-              <input
-                ref={codeInput}
-                type="password"
-                autoComplete="current-password"
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                onFocus={() => {
-                  if (!packFile) setCodeFirst(true)
-                }}
-                placeholder="Passcode"
-                aria-label="Passcode"
-                className="mt-5 h-12 rounded-xl border border-line bg-surface-2 px-4 text-base"
-              />
-            )}
-            {codeError && (
-              <div role="alert" className="mt-2 text-sm text-rose">
-                {codeError}
-              </div>
-            )}
             {/* Phone file pickers can grey out types they don't expect, so only desktops get the filter */}
             <FileInput ref={packInput} accept={desktop ? '.zip' : undefined} onWaiting={(on) => setWaiting(on ? 'pack' : undefined)} onFile={choosePack} />
             {packFile ? (
-              <div className="mt-3 flex items-center gap-2 rounded-xl border border-line bg-surface-2 px-3 py-2 text-sm">
-                <FileArchive size={16} className="shrink-0 text-accent-strong" />
-                <span className="min-w-0 flex-1 truncate" title={packFile.name}>
-                  {packFile.name}
-                </span>
-                <span className="shrink-0 text-xs text-muted">{formatBytes(packFile.size)}</span>
-                <button type="button" onClick={() => setPackFile(undefined)} disabled={!!unlocking} className="tap shrink-0 rounded-lg p-1 text-muted hover:bg-surface-3 hover:text-ink" aria-label="Remove file">
-                  <X size={15} />
+              <>
+                <input
+                  ref={codeInput}
+                  type="password"
+                  autoComplete="current-password"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                  placeholder="Passcode"
+                  aria-label="Passcode"
+                  className="mt-5 h-12 rounded-xl border border-line bg-surface-2 px-4 text-base"
+                />
+                {codeError && (
+                  <div role="alert" className="mt-2 text-sm text-rose">
+                    {codeError}
+                  </div>
+                )}
+                <div className="mt-3 flex items-center gap-2 rounded-xl border border-line bg-surface-2 px-3 py-2 text-sm">
+                  <FileArchive size={16} className="shrink-0 text-accent-strong" />
+                  <span className="min-w-0 flex-1 truncate" title={packFile.name}>
+                    {packFile.name}
+                  </span>
+                  <span className="shrink-0 text-xs text-muted">{formatBytes(packFile.size)}</span>
+                  <button type="button" onClick={clearPack} disabled={!!unlocking} className="tap shrink-0 rounded-lg p-1 text-muted hover:bg-surface-3 hover:text-ink" aria-label="Remove file">
+                    <X size={15} />
+                  </button>
+                </div>
+                <button type="submit" disabled={!!unlocking || !code.trim()} className={cx(mainButton, 'mt-4')}>
+                  {unlocking ? (
+                    <>
+                      <Loader2 size={18} className="animate-spin" /> {unlocking.stage}…
+                    </>
+                  ) : (
+                    <>
+                      Open file <ArrowRight size={18} />
+                    </>
+                  )}
                 </button>
-              </div>
+                {unlocking && (
+                  <div className="mt-3">
+                    <FileProgress pct={unlocking.pct} />
+                  </div>
+                )}
+              </>
             ) : (
-              !fileFirst && (
-                <button type="button" onClick={() => packInput.current?.click()} className="tap mt-3 self-start text-sm text-accent-strong hover:underline">
-                  Sent a file instead? Choose the pack file
-                </button>
-              )
-            )}
-            {waiting === 'pack' && <WaitingForFile />}
-            {fileFirst ? (
               <>
                 <button type="button" onClick={() => packInput.current?.click()} className={cx(mainButton, 'mt-5')}>
                   <FileArchive size={18} /> Choose the pack file
                 </button>
-                <p className="mt-3 text-sm text-muted">It is a zip file whose name starts with “bettertree-pack”. Only have a passcode? This site has no shared trees right now, so ask the person who invited you for the file.</p>
+                <p className="mt-3 text-sm text-muted">It is a zip file whose name starts with “bettertree-pack”. Only have a passcode? Ask the person who gave it to you for the file.</p>
               </>
-            ) : (
-              <button type="submit" disabled={!!unlocking || !code.trim()} className={cx(mainButton, 'mt-4')}>
-                {unlocking ? (
-                  <>
-                    <Loader2 size={18} className="animate-spin" /> {unlocking.stage}…
-                  </>
-                ) : (
-                  <>
-                    {packFile ? 'Open file' : 'Unlock'} <ArrowRight size={18} />
-                  </>
-                )}
-              </button>
             )}
-            {unlocking?.pct !== undefined && (
-              <div className="mt-3">
-                <FileProgress pct={unlocking.pct} />
-              </div>
-            )}
+            {waiting === 'pack' && <WaitingForFile />}
             <p className="mt-3 text-xs text-muted">The tree is decrypted on this device. It stays here between visits until you remove it.</p>
           </form>
 
@@ -426,7 +402,7 @@ export function ImportPage() {
 
         <div className="mt-10 grid gap-4 md:grid-cols-3">
           {[
-            { icon: Lock, title: 'Private by design', text: 'Shared trees are encrypted with AES-256. The site only ever stores scrambled files.' },
+            { icon: Lock, title: 'Private by design', text: 'Your tree stays on your device. A copy you share is a file encrypted with AES-256, and the site never holds either.' },
             { icon: Globe2, title: 'Free open data', text: 'OpenStreetMap, Wikipedia and Wikidata add maps and local history. Only place names and surnames are sent.' },
             { icon: Sparkles, title: 'Review & insight', text: 'Finds impossible dates, duplicates and gaps, and shows trends across generations.' },
           ].map(({ icon: Icon, title, text }) => (

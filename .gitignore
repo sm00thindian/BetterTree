@@ -32,7 +32,7 @@ artifacts/
 *.gedcom
 *.gdz
 
-# Published (encrypted) tree packs live only on the gh-pages branch
+# Encrypted tree packs, and the folder an earlier version kept published ones in
 published/
 *.btpack.zip
 bettertree-pack-*.zip

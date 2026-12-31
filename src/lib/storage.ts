@@ -1,16 +1,17 @@
 import { createStore, del, delMany, get, getMany, keys, set, setMany } from 'idb-keyval'
 import type { TreeData } from './model'
 
-// Everything stays in the browser: one or more parsed trees, their media, keys
-// for unlocked published trees, and caches for free web services. A tree opened
-// from a pack file has all its media stored here and no key.
+// Everything stays in the browser: one or more parsed trees, their media, and
+// caches for free web services. Keys were stored for trees unlocked from the site
+// when trees were still published there. Nothing reads or writes them now; the
+// store is opened only to remove a key with its tree.
 
 export interface TreeMeta {
   id: string
   name: string
   people: number
   importedAt: string
-  /** local = imported from a RootsMagic or GEDCOM file on this device; published = shared with a passcode, from this site or from a pack file */
+  /** local = imported from a RootsMagic or GEDCOM file on this device; published = shared with a passcode, as a pack file (or from the site, when trees were published there) */
   source: 'local' | 'published'
   /** The RootsMagic that wrote the backup, and the importer that read it (`TreeData.rootsMagic` and `importRules`). Unset in an index entry written before they were kept. */
   rootsMagic?: number
@@ -80,10 +81,7 @@ const mediaId = (treeId: string, key: string) => `${treeId}/${key}`
 export const saveMediaBatch = (treeId: string, entries: [string, Blob][]) =>
   setMany(entries.map(([k, b]) => [mediaId(treeId, k), b]), mediaStore())
 export const loadMedia = (treeId: string, key: string) => get<Blob>(mediaId(treeId, key), mediaStore())
-export const saveMedia = (treeId: string, key: string, blob: Blob) => set(mediaId(treeId, key), blob, mediaStore())
 
-export const saveTreeKey = (id: string, key: CryptoKey) => set(id, key, keyStore())
-export const loadTreeKey = (id: string) => get<CryptoKey>(id, keyStore())
 
 export async function cacheGet<T>(key: string): Promise<T | undefined> {
   return get<T>(key, cacheStore())

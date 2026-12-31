@@ -217,7 +217,7 @@ function SharePanel({ meta }: { meta: TreeMeta }) {
         </div>
         <input type="password" value={p2} onChange={(e) => setP2(e.target.value)} placeholder="Repeat passcode" autoComplete="new-password" className="mt-3 h-11 w-full rounded-xl border border-line bg-surface-2 px-3" />
         {p2 && !matches && <div className="mt-1 text-xs text-rose">Passcodes don’t match.</div>}
-        <p className="mt-2 text-xs text-muted">Anyone who gets the file can try passcodes against it, so a short PIN could be guessed. Use several random words (e.g. “maple river tuesday lantern”). Each tree needs a different passcode.</p>
+        <p className="mt-2 text-xs text-muted">Anyone who gets the file can try passcodes against it, so a short PIN could be guessed. Use several random words (e.g. “maple river tuesday lantern”).</p>
         {mediaCount > 0 && (
           <label className="mt-4 block text-sm">
             <span className="font-medium">Photos and documents</span>
@@ -282,7 +282,7 @@ function SharePanel({ meta }: { meta: TreeMeta }) {
               Pack created: {done.name} ({formatBytes(done.size)})
             </div>
             <p className="mt-1 text-muted">It is in your downloads. Nothing in it can be read without the passcode.</p>
-            <h4 className="mt-3 font-medium">Simplest: send the file</h4>
+            <h4 className="mt-3 font-medium">Send it to family</h4>
             <ol className="mt-1 list-decimal space-y-1 pl-5 text-muted">
               <li>Send the zip to family, for example with Google Drive, Dropbox, iCloud or AirDrop.</li>
               <li>Send the passcode separately, for example by text or in person.</li>
@@ -293,14 +293,6 @@ function SharePanel({ meta }: { meta: TreeMeta }) {
             {done.media === 'full' && done.size > 50 * 1024 * 1024 && (
               <p className="mt-2 text-muted">This pack is large for a phone. Choosing “Small previews only” above makes a much smaller one.</p>
             )}
-            <h4 className="mt-3 font-medium">Or publish it, so family only needs a link</h4>
-            <p className="mt-1 text-muted">
-              This needs a copy of the site that you control and a one-line command. See{' '}
-              <a href="https://github.com/sm00thindian/BetterTree#sharing-with-family" target="_blank" rel="noreferrer" className="text-accent-strong hover:underline">
-                Sharing with family
-              </a>
-              . Whoever runs the site publishes with <code className="rounded bg-surface-3 px-1.5 py-0.5 text-xs text-ink">npm run deploy -- ~/Downloads/{done.name}</code>
-            </p>
           </div>
         )}
       </div>
