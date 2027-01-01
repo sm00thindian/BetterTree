@@ -61,7 +61,7 @@ export function censusSurname(t: TreeData, p: Person, schedule: CensusSchedule, 
   return marriages.sort((a, b) => a.from - b.from).at(-1)?.surname ?? p.surname
 }
 
-type CountryOf = (placeId?: number) => string | undefined
+export type CountryOf = (placeId?: number) => string | undefined
 
 const CENSUS = 'census|recensement|folketelling|folketælling|folkräkning|censo\\b|volkszählung'
 const CENSUS_WORD = new RegExp(CENSUS, 'i')

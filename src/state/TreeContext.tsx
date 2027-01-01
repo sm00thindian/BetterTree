@@ -60,6 +60,8 @@ interface TreeCtx {
   setHideLiving: (v: boolean) => void
   displayName: (p?: Person) => string
   isHidden: (p?: Person) => boolean
+  /** Whether someone hidden may not be whose relatives a page is about. The home person may, unnamed: relationships everywhere are theirs. */
+  isHiddenAsRoot: (p?: Person) => boolean
   /** True for a photo or record that shows or documents a hidden (living) person, whoever's page it is on */
   isMediaHidden: (m: Media) => boolean
   /** What this viewer has said pictures are, by media id, where that differs from the rules */
@@ -332,6 +334,7 @@ export function TreeProvider({ children }: { children: ReactNode }) {
   }, [activeId])
 
   const isHidden = useCallback((p?: Person) => !!(p && tree && hideLiving && isLikelyLiving(tree, p)), [tree, hideLiving])
+  const isHiddenAsRoot = useCallback((p?: Person) => isHidden(p) && p?.id !== homeId, [isHidden, homeId])
   const displayName = useCallback((p?: Person) => (!p ? 'Unknown' : isHidden(p) ? 'Living person' : p.fullName), [isHidden])
   const isMediaHidden = useCallback((m: Media) => !!tree && m.personIds.some((id) => isHidden(tree.people[id])), [tree, isHidden])
 
@@ -439,6 +442,7 @@ export function TreeProvider({ children }: { children: ReactNode }) {
     },
     displayName,
     isHidden,
+    isHiddenAsRoot,
     isMediaHidden,
     mediaChoices,
     setMediaChoice,

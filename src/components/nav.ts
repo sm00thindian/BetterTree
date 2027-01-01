@@ -1,4 +1,4 @@
-import { BarChart3, BookMarked, BookOpen, Clock, GitFork, Handshake, Images, LayoutDashboard, List, Map as MapIcon, Share2, ShieldCheck, Table2, Users, type LucideIcon } from 'lucide-react'
+import { BarChart3, BookMarked, BookOpen, Clock, GitFork, Handshake, Images, LayoutDashboard, List, Medal, Map as MapIcon, Share2, ShieldCheck, Table2, Users, type LucideIcon } from 'lucide-react'
 
 export interface NavItem {
   to: string
@@ -26,6 +26,7 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
       { to: '/insights', label: 'Insights', icon: BarChart3 },
       { to: '/review', label: 'Review', icon: ShieldCheck },
       { to: '/census', label: 'Census tracker', icon: Table2 },
+      { to: '/societies', label: 'Lineage societies', icon: Medal },
     ],
   },
   {
