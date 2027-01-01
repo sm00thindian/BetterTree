@@ -333,8 +333,9 @@ export function PersonPage() {
         </div>
       </div>
 
+      {/* min-w-0 on both columns: a long link title is cut short, where the column would otherwise grow to fit it */}
       <div className="grid gap-4 xl:grid-cols-[1fr_400px]">
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <Card
             title="Life story"
             subtitle={showHistory ? 'Personal and family events alongside the history they lived through' : 'Personal and family events'}
@@ -444,7 +445,7 @@ export function PersonPage() {
           {media.length > 0 && <PersonMedia media={media} />}
         </div>
 
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <Card title="Family">
             {parentGroups(tree, p.id).map((g) => (
               <FamilyGroup key={g.heading} label={g.heading} people={g.people} />
