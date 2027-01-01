@@ -1,4 +1,5 @@
 import type { Citation, Person, TreeData } from './model'
+import { ANY_NATION, fold, groupKey, IS_NATION, nationsIn, nationsOfSource, PLAIN_NATION, titleCase } from './nations'
 import { parseDetailPairs } from './text'
 import { lineParents } from './tree'
 
@@ -54,131 +55,15 @@ export function personGroups(t: TreeData, p: Person): string[] {
   return [...out.values()]
 }
 
-// Record collections that list only members of Indigenous nations: census and
-// annuity rolls, treaty schedules, enrollment and scrip records.
-const INDIGENOUS_RECORD =
-  /\b(indian (census(es)?|rolls?|agency|agencies|affairs|schools?|claims?|annuit(y|ies)|tribes?|reservations?|reserves?|bands?)|native american|first nations?|aboriginal|half[- ]?breeds?|mixed[- ]?bloods?|m[ée]tis|dawes|durant roll|guion miller|baker roll|eastern cherokee|treaty with the|annuity (pay ?)?rolls?|band (lists?|membership)|tribal (rolls?|census|enrollment)|bureau of indian)\b/i
-// Nations as records name them, across the United States and Canada. The
-// record's own word is kept: "Chippewa" stays "Chippewa". The list exists
-// because a nation's name cannot be told from a place or a surname by its shape.
-const NATION_NAMES = [
-  // Great Lakes, St. Lawrence and the Northeast
-  'chippewa|ojibwa|ojibwe|ojibway|anishinaabe|anishinabe|saulteaux|mississauga|ottawa|odawa|potawatomi|pottawatomie|pottawatomi|menominee|menomini',
-  'ho-chunk|winnebago|sac|sauk|fox|meskwaki|mesquakie|kickapoo|miami|illini|peoria|kaskaskia|piankashaw|wea|mascouten|shawnee|delaware|lenape|munsee',
-  'mahican|mohican|stockbridge|wyandot|wyandotte|wendat|huron|petun|erie|susquehannock|iroquois|haudenosaunee|mohawk|oneida|onondaga|cayuga|seneca|tuscarora',
-  "algonquin|algonkin|nipissing|atikamekw|attikamek|abenaki|penobscot|passamaquoddy|maliseet|malecite|mi'kmaq|mikmaq|micmac|innu|montagnais|naskapi|cree|oji-cree|inuit|metis|beothuk",
-  'mohegan|pequot|narragansett|wampanoag|nipmuc|shinnecock|montaukett|unkechaug|schaghticoke|nanticoke|powhatan|pamunkey|mattaponi|chickahominy|monacan|nottoway|meherrin|saponi|tutelo|lumbee|catawba|waccamaw|coharie',
-  // Southeast
-  'cherokee|creek|muscogee|muskogee|choctaw|chickasaw|seminole|miccosukee|yuchi|euchee|natchez|coushatta|koasati|houma|chitimacha|tunica|biloxi|apalachee|timucua|yamasee',
-  // Plains
-  'sioux|dakota|lakota|nakota|santee|yankton|yanktonai|sisseton|wahpeton|oglala|brule|hunkpapa|mdewakanton|assiniboine|stoney|gros ventre|mandan|hidatsa|arikara|crow|cheyenne|arapaho',
-  "pawnee|omaha|ponca|otoe|missouria|kaw|ioway|osage|quapaw|kiowa|comanche|wichita|caddo|tonkawa|blackfeet|blackfoot|siksika|piikani|kainai|sarcee|tsuut'ina",
-  // Southwest, Great Basin, Plateau and California
-  "apache|lipan|mescalero|jicarilla|chiricahua|navajo|hopi|zuni|pueblo|tewa|tiwa|keres|acoma|pima|papago|tohono o'odham|akimel o'odham|maricopa|yavapai|hualapai|havasupai|mojave|mohave|quechan|cocopah|yaqui",
-  'ute|paiute|shoshone|shoshoni|bannock|goshute|washoe|nez perce|yakama|yakima|umatilla|cayuse|walla walla|flathead|salish|kalispel|spokane|colville|okanagan|okanogan|kootenai|kootenay|ktunaxa|klamath|modoc',
-  'yurok|hupa|karuk|pomo|miwok|maidu|wintu|yokuts|chumash|luiseno|cahuilla|kumeyaay|diegueno|tongva|ohlone',
-  // Northwest Coast, the North and Alaska
-  "chinook|clatsop|tillamook|siletz|makah|quinault|quileute|lummi|puyallup|nisqually|muckleshoot|snohomish|suquamish|tulalip|swinomish|skagit|duwamish|s'klallam|clallam|tlingit|haida|tsimshian|nisga'a|gitxsan|haisla|heiltsuk",
-  "nuu-chah-nulth|nootka|kwakiutl|kwakwaka'wakw|squamish|musqueam|secwepemc|shuswap|carrier|dakelh|tahltan|gwich'in|dene|chipewyan|aleut|unangan|yup'ik|yupik|inupiat|inupiaq|athabaskan|athabascan|alutiiq|eskimo|inuvialuit",
-]
-  .join('|')
-  .split('|')
-/**
- * Names that are also a city, a state or an everyday word. In running text
- * they count only with wording that cannot mean the place: "an Omaha woman"
- * lives in Omaha, "an Omaha Indian" or "of the Omaha tribe" does not.
- */
-const PLACE_LIKE = new Set(
-  'ottawa|miami|erie|peoria|delaware|oneida|onondaga|cayuga|omaha|dakota|cheyenne|wichita|shawnee|pawnee|seminole|muskogee|creek|crow|fox|sac|sauk|stoney|carrier|pueblo|flathead|spokane|yakima|umatilla|walla walla|colville|klamath|modoc|tillamook|siletz|puyallup|snohomish|skagit|tulalip|clallam|pima|maricopa|mohave|mojave|washoe|santee|yankton|sisseton|wahpeton|biloxi|natchez|houma|mandan|chinook|squamish|shuswap|okanagan|okanogan|kootenai|kootenay|nipissing|mississauga|menominee|brule|apalachee'.split(
-    '|',
-  ),
-)
-const alternation = (names: string[]) => [...names].sort((a, b) => b.length - a.length).join('|')
-const ANY_NATION = alternation(NATION_NAMES)
-const PLAIN_NATION = alternation(NATION_NAMES.filter((n) => !PLACE_LIKE.has(n)))
-/** Run on folded text (see `fold`) */
-const NATIONS = new RegExp(`\\b(${ANY_NATION})s?\\b`, 'g')
-const IS_NATION = new RegExp(`^(${ANY_NATION})s?$`)
 
 export const NATION_NOT_NAMED = 'Indigenous, nation not named'
-
-// Names records use for one and the same nation. A person is not counted under two of them.
-const SAME_NATION = [
-  ['chippewa', 'ojibwa', 'ojibwe', 'ojibway', 'saulteaux'],
-  ['ottawa', 'odawa'],
-  ['huron', 'wendat', 'wyandot', 'wyandotte'],
-  ['iroquois', 'haudenosaunee'],
-  ['micmac', "mi'kmaq", 'mikmaq'],
-  ['maliseet', 'malecite'],
-  ['montagnais', 'innu'],
-  ['creek', 'muscogee', 'muskogee'],
-  ['winnebago', 'ho-chunk'],
-  ['sac', 'sauk'],
-  ['fox', 'meskwaki', 'mesquakie'],
-  ['delaware', 'lenape'],
-  ['mahican', 'mohican'],
-  ['blackfeet', 'blackfoot', 'siksika'],
-  ['potawatomi', 'pottawatomie', 'pottawatomi'],
-  ['menominee', 'menomini'],
-  ['algonquin', 'algonkin'],
-  ['atikamekw', 'attikamek'],
-  ['yakama', 'yakima'],
-  ['mojave', 'mohave'],
-  ['kootenai', 'kootenay', 'ktunaxa'],
-  ['okanagan', 'okanogan'],
-  ['shuswap', 'secwepemc'],
-  ['nootka', 'nuu-chah-nulth'],
-  ['kwakiutl', "kwakwaka'wakw"],
-  ["yup'ik", 'yupik'],
-  ['inupiat', 'inupiaq'],
-  ['athabaskan', 'athabascan'],
-]
-
-/** Lower case, without accents and with plain apostrophes, the same length as the text it came from so positions carry over. */
-const fold = (s: string) =>
-  s
-    .replace(/[\u00C0-\u024F]/g, (c) => c.normalize('NFD')[0])
-    .replace(/[\u2018\u2019]/g, "'")
-    .toLowerCase()
-
-const groupKey = (name: string) => {
-  const folded = fold(name.normalize('NFC'))
-  return SAME_NATION.find((set) => set.includes(folded))?.[0] ?? folded
-}
-
-/** "nez perce" → "Nez Perce", "ho-chunk" → "Ho-Chunk", "mi'kmaq" → "Mi'kmaq" */
-const titleCase = (words: string) => words.toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (_, gap: string, letter: string) => gap + letter.toUpperCase())
-
-const PLACE_BEFORE = /\b(north|south|east|west|new|fort|lake|port|mount|upper|lower)\s+$/
-const PLACE_AFTER = /^s?\s+(creek|river|lake|county|city|territory|township|falls|valley|district|springs|rapids|bay|island|mountains?|hills)\b/
-
-/** The nations a title or a fact's value names, as written, leaving out names that are part of a place: "Cheyenne River", "Lake Huron", "Crow Creek". */
-function nationsIn(text: string): string[] {
-  const nfc = text.normalize('NFC')
-  const folded = fold(nfc)
-  const names = new Map<string, string>()
-  for (const m of folded.matchAll(NATIONS)) {
-    const before = folded.slice(0, m.index)
-    if (PLACE_BEFORE.test(before) || PLACE_AFTER.test(folded.slice(m.index + m[1].length))) continue
-    // "Sugar Creek" is a stream; "the Creek", "Muscogee (Creek)" are the nation
-    if (m[1] === 'creek' && /[a-z]\s+$/.test(before) && !/\b(the|of|and|or|with|by|for)\s+$/.test(before)) continue
-    const name = titleCase(nfc.slice(m.index, m.index + m[1].length))
-    names.set(name.toLowerCase(), name)
-  }
-  return [...names.values()]
-}
-
-/** For a source title: undefined if it is not an Indigenous record, else the nations it names (possibly none). */
-export function indigenousRecordNations(title: string): string[] | undefined {
-  return INDIGENOUS_RECORD.test(title) ? nationsIn(title) : undefined
-}
 
 // What a record's own words call the person it is about. Parish registers and
 // their indexes write it after the name ("Catherine Annennontak huronne"),
 // biographies say "of Scottish descent", and transcribed census and passenger
 // records carry it as a field ("Racial or Tribal Origin: Scotch"). The group is
 // whatever the record says, for any people: nothing here is a list of
-// ethnicities, apart from the nation names above, which need one.
+// ethnicities, apart from the nation names in nations.ts, which need one.
 
 /** A group a record's wording gives someone */
 interface Said {
@@ -397,7 +282,7 @@ export interface RecordEvidence {
  * cited in (by source title), and any record whose text says what people they
  * belong to (by citation detail). Read from their own citations and their own events'.
  */
-export function personRecordEvidence(t: TreeData, p: Person, nationsOf = (sourceId: number) => (t.sources[sourceId] ? indigenousRecordNations(t.sources[sourceId].name) : undefined)): RecordEvidence | undefined {
+export function personRecordEvidence(t: TreeData, p: Person): RecordEvidence | undefined {
   const sources = new Set<number>()
   const described = new Map<string, { sourceId: number; word: string }>()
   // By group, so "Chippewa" in a title and "Ojibwe" in the text count once. The title's word is kept.
@@ -408,7 +293,8 @@ export function personRecordEvidence(t: TreeData, p: Person, nationsOf = (source
   for (const cid of [...p.citationIds, ...p.eventIds.flatMap((e) => t.events[e]?.citationIds ?? [])]) {
     const c = t.citations[cid]
     if (!c) continue
-    const nations = nationsOf(c.sourceId)
+    const source = t.sources[c.sourceId]
+    const nations = source && nationsOfSource(source)
     if (nations) {
       sources.add(c.sourceId)
       indigenous = true
@@ -449,14 +335,9 @@ export function evidenceText(t: TreeData, ev: RecordEvidence): string[] {
 
 /** Everyone cited in a record of an Indigenous nation, by person id. */
 export function recordEvidence(t: TreeData): Map<number, RecordEvidence> {
-  const bySource = new Map<number, string[] | undefined>()
-  const nationsOf = (sourceId: number) => {
-    if (!bySource.has(sourceId)) bySource.set(sourceId, t.sources[sourceId] ? indigenousRecordNations(t.sources[sourceId].name) : undefined)
-    return bySource.get(sourceId)
-  }
   const out = new Map<number, RecordEvidence>()
   for (const p of Object.values(t.people)) {
-    const ev = personRecordEvidence(t, p, nationsOf)
+    const ev = personRecordEvidence(t, p)
     if (ev) out.set(p.id, ev)
   }
   return out
