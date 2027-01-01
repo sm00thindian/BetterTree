@@ -9,6 +9,7 @@ import { Logo } from './components/Logo'
 const TreePage = lazy(() => import('./pages/TreePage').then((m) => ({ default: m.TreePage })))
 const PeoplePage = lazy(() => import('./pages/PeoplePage').then((m) => ({ default: m.PeoplePage })))
 const PersonPage = lazy(() => import('./pages/PersonPage').then((m) => ({ default: m.PersonPage })))
+const RelatedPage = lazy(() => import('./pages/RelatedPage').then((m) => ({ default: m.RelatedPage })))
 const MapPage = lazy(() => import('./pages/MapPage').then((m) => ({ default: m.MapPage })))
 const InsightsPage = lazy(() => import('./pages/InsightsPage').then((m) => ({ default: m.InsightsPage })))
 const ReviewPage = lazy(() => import('./pages/ReviewPage').then((m) => ({ default: m.ReviewPage })))
@@ -48,6 +49,7 @@ function Routed() {
           <Route path="tree/:id?" element={<TreePage />} />
           <Route path="people" element={<PeoplePage />} />
           <Route path="person/:id" element={<PersonPage />} />
+          <Route path="related" element={<RelatedPage />} />
           <Route path="map" element={<MapPage />} />
           <Route path="timeline" element={<TimelinePage />} />
           <Route path="insights" element={<InsightsPage />} />

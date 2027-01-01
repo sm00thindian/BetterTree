@@ -50,6 +50,15 @@ export function lineParents(t: TreeData, pid: number): { father?: Person; mother
   return { father: pick('father'), mother: pick('mother') }
 }
 
+/** The parent a child has beside this one: who adopted them with this parent, or the other parent their line runs through */
+export function otherParent(t: TreeData, childId: number, parentId: number): Person | undefined {
+  const links = parentLinks(t, childId)
+  const link = links.find((l) => l.parent.id === parentId)
+  if (link?.tie) return links.find((l) => l.familyId === link.familyId && l !== link)?.parent
+  const { father, mother } = lineParents(t, childId)
+  return father?.id === parentId ? mother : father
+}
+
 export function fatherOf(t: TreeData, pid: number): Person | undefined {
   return lineParents(t, pid).father
 }
@@ -342,29 +351,45 @@ function greats(n: number) {
   return n <= 0 ? '' : n === 1 ? 'great-' : `${ordinal(n)} great-`
 }
 
+/** How a relative by one marriage is worded, given what the blood relative is called */
+export const spouseOfKin = (kin: string) => `Spouse of ${kin.toLowerCase()}`
+export const kinOfSpouse = (kin: string) => `Spouse’s ${kin.toLowerCase()}`
+
+/** Sorts shared ancestors nearest first: `ga` and `gb` are how many generations each of the two people is below one */
+export const byNearest = (x: { ga: number; gb: number }, y: { ga: number; gb: number }) => x.ga + x.gb - (y.ga + y.gb) || x.ga - y.ga
+
+export interface Relation {
+  /** "2nd cousin once removed", "Spouse of great-grandfather" */
+  name: string
+  /** The two whose shared ancestry the name rests on: the pair themselves, or the spouse of one of them in their place */
+  kin?: [number, number]
+}
+
 /**
- * Describe how `targetId` is related to `fromId` ("Jane is your 2nd cousin once removed").
+ * How `targetId` is related to `fromId` ("Jane is your 2nd cousin once removed").
  * Blood relationships via the nearest common ancestor; falls back to spouse / in-law checks.
  */
-export function relationship(t: TreeData, fromId: number, targetId: number): string | undefined {
-  if (fromId === targetId) return 'Self'
+export function relationOf(t: TreeData, fromId: number, targetId: number): Relation | undefined {
+  if (fromId === targetId) return { name: 'Self' }
   const blood = bloodRelationship(t, fromId, targetId)
-  if (blood) return blood
+  if (blood) return { name: blood, kin: [fromId, targetId] }
   const household = householdRelationship(t, fromId, targetId)
-  if (household) return household
-  for (const s of spousesOf(t, fromId)) if (s.spouse?.id === targetId) return 'Spouse'
+  if (household) return { name: household }
+  for (const s of spousesOf(t, fromId)) if (s.spouse?.id === targetId) return { name: 'Spouse' }
   // Spouse of a blood relative ("Spouse of great-grandfather")
-  for (const s of spousesOf(t, targetId)) {
-    const rel = s.spouse && bloodRelationship(t, fromId, s.spouse.id)
-    if (rel) return `Spouse of ${rel.toLowerCase()}`
+  for (const { spouse } of spousesOf(t, targetId)) {
+    const rel = spouse && bloodRelationship(t, fromId, spouse.id)
+    if (rel) return { name: spouseOfKin(rel), kin: [fromId, spouse.id] }
   }
   // Blood relative of a spouse ("Spouse’s mother")
-  for (const s of spousesOf(t, fromId)) {
-    const rel = s.spouse && bloodRelationship(t, s.spouse.id, targetId)
-    if (rel) return `Spouse’s ${rel.toLowerCase()}`
+  for (const { spouse } of spousesOf(t, fromId)) {
+    const rel = spouse && bloodRelationship(t, spouse.id, targetId)
+    if (rel) return { name: kinOfSpouse(rel), kin: [spouse.id, targetId] }
   }
   return undefined
 }
+
+export const relationship = (t: TreeData, fromId: number, targetId: number): string | undefined => relationOf(t, fromId, targetId)?.name
 
 function bloodRelationship(t: TreeData, fromId: number, targetId: number): string | undefined {
   if (fromId === targetId) return 'Self'
@@ -379,33 +404,34 @@ function bloodRelationship(t: TreeData, fromId: number, targetId: number): strin
   for (const [id, ga] of a) {
     const gb = b.get(id)
     if (gb === undefined) continue
-    if (!best || ga + gb < best.ga + best.gb) best = { ga, gb }
+    if (!best || byNearest({ ga, gb }, best) < 0) best = { ga, gb }
   }
-  if (best) {
-    const { ga, gb } = best
-    if (gb === 0) {
-      // target is an ancestor of `from`
-      if (ga === 1) return gendered(target, 'Father', 'Mother', 'Parent')
-      return cap(`${greats(ga - 2)}${gendered(target, 'grandfather', 'grandmother', 'grandparent')}`)
-    }
-    if (ga === 0) {
-      if (gb === 1) return gendered(target, 'Son', 'Daughter', 'Child')
-      return cap(`${greats(gb - 2)}${gendered(target, 'grandson', 'granddaughter', 'grandchild')}`)
-    }
-    if (ga === 1 && gb === 1) return gendered(target, 'Brother', 'Sister', 'Sibling')
-    if (ga === 1) {
-      const base = gendered(target, 'nephew', 'niece', 'nibling')
-      return cap(`${gb === 2 ? '' : greats(gb - 3) + 'grand-'}${base}`)
-    }
-    if (gb === 1) {
-      const base = gendered(target, 'uncle', 'aunt', 'parent’s sibling')
-      return cap(`${ga === 2 ? '' : greats(ga - 3) + 'grand-'}${base}`)
-    }
-    const degree = Math.min(ga, gb) - 1
-    const removed = Math.abs(ga - gb)
-    return cap(`${ordinal(degree)} cousin${removed ? ` ${times(removed)} removed` : ''}`)
+  return best && kinName(target, best.ga, best.gb)
+}
+
+/** What a relative is called who is `gb` generations below an ancestor the other person is `ga` below */
+export function kinName(target: Person, ga: number, gb: number): string {
+  if (gb === 0) {
+    // target is an ancestor of `from`
+    if (ga === 1) return gendered(target, 'Father', 'Mother', 'Parent')
+    return cap(`${greats(ga - 2)}${gendered(target, 'grandfather', 'grandmother', 'grandparent')}`)
   }
-  return undefined
+  if (ga === 0) {
+    if (gb === 1) return gendered(target, 'Son', 'Daughter', 'Child')
+    return cap(`${greats(gb - 2)}${gendered(target, 'grandson', 'granddaughter', 'grandchild')}`)
+  }
+  if (ga === 1 && gb === 1) return gendered(target, 'Brother', 'Sister', 'Sibling')
+  if (ga === 1) {
+    const base = gendered(target, 'nephew', 'niece', 'nibling')
+    return cap(`${gb === 2 ? '' : greats(gb - 3) + 'grand-'}${base}`)
+  }
+  if (gb === 1) {
+    const base = gendered(target, 'uncle', 'aunt', 'parent’s sibling')
+    return cap(`${ga === 2 ? '' : greats(ga - 3) + 'grand-'}${base}`)
+  }
+  const degree = Math.min(ga, gb) - 1
+  const removed = Math.abs(ga - gb)
+  return cap(`${ordinal(degree)} cousin${removed ? ` ${times(removed)} removed` : ''}`)
 }
 
 /** Simple ranked search across names, alt names and years. */
