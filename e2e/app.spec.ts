@@ -666,7 +666,7 @@ test('a new page starts at the top and Back returns to where you were', async ({
 test('no page scrolls sideways', async ({ page }) => {
   await importFixture(page)
   const overflow = () => page.evaluate(() => document.querySelector('main')!.scrollWidth - document.querySelector('main')!.clientWidth)
-  for (const route of ['', 'tree', 'people', 'person/1', 'related', 'map', 'timeline', 'review', 'census', 'media', 'sources', 'facts', 'book', 'trees']) {
+  for (const route of ['', 'tree', 'people', 'person/1', 'related', 'map', 'timeline', 'review', 'census', 'societies', 'media', 'sources', 'facts', 'book', 'trees']) {
     await page.goto(`/#/${route}`)
     await expect(page.locator('main h1').first()).toBeVisible()
     await expect.poll(overflow, `/${route}`).toBeLessThanOrEqual(0)
@@ -1431,6 +1431,51 @@ test('map: leaving in the middle of a zoom raises no error', async ({ page }) =>
     await page.waitForTimeout(400)
   }
   expect(errors).toEqual([])
+})
+
+test('societies: service on record, leads kept apart, and the line of proof', async ({ page }) => {
+  const people = [
+    [1, 'Nell /Ashdown/', 'F', '1950 1', ''],
+    [2, 'Roy /Ashdown/', 'M', '1915 1', '1 DEAT\n2 DATE 1990'],
+    [3, 'Hugh /Ashdown/', 'M', '1870', '1 DEAT\n2 DATE 1940'],
+    [4, 'Silas /Ashdown/', 'M', '1810', '1 DEAT\n2 DATE 1880'],
+    [5, 'Jonas /Ashdown/', 'M', '1752', '1 DEAT\n2 DATE 1830\n1 EVEN Private, militia\n2 TYPE Military\n2 DATE 1777\n2 PLAC Albany, New York, USA\n2 SOUR @S1@'],
+    [6, 'Abel /Ashdown/', 'M', '1725', '1 DEAT\n2 DATE 1799\n1 RESI\n2 DATE 1774\n2 PLAC Albany, New York, USA'],
+  ] as const
+  const ged = [
+    '0 HEAD', '1 CHAR UTF-8',
+    ...people.flatMap(([id, name, sex, born, rest]) => [`0 @I${id}@ INDI`, `1 NAME ${name}`, `1 SEX ${sex}`, '1 BIRT', `2 DATE ${born.split(' ')[0]}`, ...(born.includes(' ') ? ['2 SOUR @S2@'] : []), ...(rest ? [rest] : []), ...(id < 6 ? [`1 FAMC @F${id}@`] : []), ...(id > 1 ? [`1 FAMS @F${id - 1}@`] : [])]),
+    ...[1, 2, 3, 4, 5].flatMap((f) => [`0 @F${f}@ FAM`, `1 HUSB @I${f + 1}@`, `1 CHIL @I${f}@`]),
+    '0 @S1@ SOUR', '1 TITL Compiled Revolutionary War Military Service Records', '0 @S2@ SOUR', '1 TITL County birth register', '0 TRLR',
+  ].join('\n')
+  await page.goto('/')
+  await page.locator('label input[type=file]').setInputFiles({ name: 'ashdown.ged', mimeType: 'text/plain', buffer: Buffer.from(ged) })
+  await page.waitForURL(/#\/$/)
+  await openNav(page, 'Lineage societies')
+  const war = page.locator('section', { has: page.getByRole('heading', { name: 'American Revolution, 1775 to 1783' }) })
+  await expect(war.getByRole('link', { name: 'Jonas Ashdown' })).toBeVisible()
+  await expect(war.getByText('Private, militia')).toBeVisible()
+  // Someone who was only alive then waits in a closed list
+  await expect(war.getByRole('link', { name: 'Abel Ashdown' })).toBeHidden()
+  await war.getByText('Worth researching (1)').click()
+  await expect(war.getByRole('link', { name: 'Abel Ashdown' })).toBeVisible()
+  await war.getByRole('button', { name: 'Line of proof' }).first().click()
+  const line = war.getByRole('list', { name: 'Line of proof' })
+  await expect(line.locator('> li')).toHaveCount(5)
+  await expect(line.locator('> li').first()).toContainText('County birth register')
+  await expect(line.locator('> li').last()).toContainText('No source')
+  await expect(war.getByText(/2 of 13 births, marriages and deaths/)).toBeVisible()
+  const download = page.waitForEvent('download')
+  await war.getByRole('button', { name: 'Export CSV' }).click()
+  expect((await download).suggestedFilename()).toBe('line-of-proof.csv')
+  // Back from a profile finds the line still open
+  await line.getByRole('link', { name: 'Hugh Ashdown' }).click()
+  await page.goBack()
+  await expect(line).toBeVisible()
+  // The same proof is offered on a direct line between two people
+  await page.goto('/#/related?a=1&b=5')
+  await page.getByText('How well is this line proved?').click()
+  await expect(page.getByRole('list', { name: 'Line of proof' }).locator('> li')).toHaveCount(5)
 })
 
 test('related: the line between two people, chosen on the page or from a profile', async ({ page }) => {

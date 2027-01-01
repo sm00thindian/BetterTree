@@ -3,10 +3,11 @@ import { Link } from 'react-router'
 import { ArrowDownUp } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
 import { PersonPicker } from '../components/PersonPicker'
+import { ProofLine } from '../components/ProofLine'
 import { liveSearchParams, useUrlFilters } from '../components/urlState'
 import { Avatar, Badge, Button, Card, Empty, PageHeader, cx } from '../components/ui'
 import type { Person } from '../lib/model'
-import { connect, type BloodLine, type ChainStep } from '../lib/kinship'
+import { connect, directPath, type BloodLine, type ChainStep } from '../lib/kinship'
 import { childWord, lifespanLabel, parentLinks } from '../lib/tree'
 
 /** Ways of being related offered at once; a tree where cousins often married can hold dozens */
@@ -14,12 +15,12 @@ const WAYS = 6
 
 /** The line between any two people: what each is to the other, and everyone in between. */
 export function RelatedPage() {
-  const { tree, homeId, displayName, isHidden } = useLoadedTree()
+  const { tree, homeId, displayName, isHidden, isHiddenAsRoot } = useLoadedTree()
   const { params, setParams } = useUrlFilters()
   const a = tree.people[Number(params.get('a') ?? homeId)]
   const b = tree.people[Number(params.get('b'))]
-  // Someone hidden is not described. The home person may be one end, unnamed, as relationships elsewhere are theirs.
-  const hidden = isHidden(b) || (isHidden(a) && a.id !== homeId)
+  // Someone hidden is not described, though the home person may be the first of the two
+  const hidden = isHidden(b) || isHiddenAsRoot(a)
   const ways = useMemo(() => (a && b && a !== b && !hidden ? connect(tree, a.id, b.id).slice(0, WAYS) : []), [tree, a, b, hidden])
 
   const choose = (side: 'a' | 'b', id: number) => {
@@ -30,6 +31,7 @@ export function RelatedPage() {
   const chosen = Math.min(Number(params.get('way')) || 0, Math.max(ways.length - 1, 0))
   const way = ways[chosen]
   const line = way?.line
+  const direct = useMemo(() => line && directPath(line), [line])
   // Worded for a person's sex, so it is not said of someone hidden
   const back = isHidden(a) ? undefined : way?.back
 
@@ -95,6 +97,14 @@ export function RelatedPage() {
           )}
 
           <div className="mt-6">{way.chain ? <Chain steps={way.chain} /> : line && <Branches line={line} />}</div>
+          {direct && (
+            <details className="mt-6 border-t border-line pt-4">
+              <summary className="tap cursor-pointer text-sm font-semibold">How well is this line proved?</summary>
+              <div className="mt-3">
+                <ProofLine path={direct} />
+              </div>
+            </details>
+          )}
         </Card>
       )}
     </>

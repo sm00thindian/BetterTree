@@ -140,6 +140,12 @@ function asChain(t: TreeData, people: Person[]): ChainStep[] {
 /** A line read from the first person up to a shared ancestor and down to the second */
 const along = ({ left, right, shared }: BloodLine) => [...left.toReversed(), shared[0], ...right]
 
+/** The people of a direct line from the descendant up to the ancestor; undefined when the line has two sides */
+export function directPath(line: BloodLine): Person[] | undefined {
+  if (line.left.length && line.right.length) return undefined
+  return line.left.length ? along(line) : along(line).toReversed()
+}
+
 /** Every way found in which two people are connected, nearest first. Empty when nothing in the tree joins them. */
 export function connect(t: TreeData, a: number, b: number): Way[] {
   const rel = relationOf(t, a, b)
