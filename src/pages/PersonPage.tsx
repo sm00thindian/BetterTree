@@ -29,6 +29,7 @@ import {
 import { CATEGORY_LABEL, historyFor } from '../data/history'
 import { researchLinks } from '../lib/external'
 import { CitationText } from '../components/CitationText'
+import { NationRecords } from '../components/NationRecords'
 import { WebLinks } from '../components/WebLinks'
 import { RULES } from '../lib/quality'
 import { surnameSummary, type WikiSummary } from '../lib/wiki'
@@ -427,6 +428,8 @@ export function PersonPage() {
               </ul>
             </Card>
           )}
+
+          <NationRecords person={p} />
 
           <Card title="Places in this life" subtitle="Where recorded events happened">
             <LifeMap person={p} />

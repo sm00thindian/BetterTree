@@ -4,7 +4,7 @@ import { Link } from 'react-router'
 import type { Person } from '../lib/model'
 import { useLoadedTree } from '../state/TreeContext'
 import { householdFacts } from '../lib/census'
-import { factOrder, factOwners } from '../lib/tree'
+import { factOrder } from '../lib/tree'
 import { BaseTiles, FitBounds } from './MapBits'
 
 /** Small map of one person's located events, connected chronologically. */
@@ -13,7 +13,7 @@ export function LifeMap({ person }: { person: Person }) {
   const points = useMemo(() => {
     // Their own facts, and a census or residence that someone in the household shared with them
     // (not one that belongs to someone hidden as living: it says where they were too)
-    const shared = householdFacts(tree, person).filter((e) => !factOwners(tree, e).some(isHidden))
+    const shared = householdFacts(tree, person, isHidden)
     return [...person.eventIds.map((id) => tree.events[id]), ...shared]
       .filter((e) => e.placeId && coords[e.placeId])
       .sort((a, b) => (factOrder(a) ?? 9999) - (factOrder(b) ?? 9999))
