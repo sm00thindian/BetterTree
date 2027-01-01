@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { TreeBuilder, yearDate } from './fixtures'
-import { describedAs, evidenceText, groupShares, heritageConnections, INDIGENOUS, indigenousLand, indigenousRecordNations, NATION_NOT_NAMED, personGroups, personRecordEvidence, recordedHeritage, recordEvidence } from '../heritage'
+import { describedAs, evidenceText, groupShares, heritageConnections, INDIGENOUS, indigenousLand, NATION_NOT_NAMED, personGroups, personRecordEvidence, recordedHeritage, recordEvidence } from '../heritage'
+import { indigenousRecordNations } from '../nations'
 import { historyFor } from '../../data/history'
 
 // Fictional families only.
@@ -65,6 +66,124 @@ describe('Indigenous records', () => {
   it('does not mistake other records for Indigenous ones', () => {
     for (const t of ['Indiana, U.S., Marriages, 1810-2001', 'British Indian Army Lists', '1900 United States Federal Census', 'Ottawa, Ontario, City Directories', 'Creek County Deeds'])
       expect(indigenousRecordNations(t), t).toBeUndefined()
+  })
+
+  it.each([
+    ['Armstrong Roll of Choctaws, 1831', ['Choctaw']],
+    ['Cooper Roll of Choctaws, 1855', ['Choctaw']],
+    ['Choctaw by Blood enrollment cards', ['Choctaw']],
+    ['Chickasaw by Blood, Final Rolls', ['Chickasaw']],
+    ['Final Roll of Creeks by Blood', ['Creek']],
+    ['1818 Chickasaw Roll', ['Chickasaw']],
+    ['Mississippi Choctaw Identified Rolls', ['Choctaw']],
+    ['Choctaw Emigration Rolls, 1831-1857', ['Choctaw']],
+    ['Chickasaw Muster Rolls, 1837-1839', ['Chickasaw']],
+    ['Choctaw Removal Records', ['Choctaw']],
+    ['1885 Choctaw Nation Census', ['Choctaw']],
+    ['Chickasaw Nation Census, 1890', ['Chickasaw']],
+    ['Cherokee Nation, Tahlequah District, 1880 Census', ['Cherokee']],
+    ['Census of the Osage Tribe, 1878', ['Osage']],
+    ['Seminole Nation Roll, 1897', ['Seminole']],
+    ['Creek Nation, Old Settler Roll', ['Creek']],
+    ['Roll of the Muscogee (Creek) Nation', ['Muscogee', 'Creek']],
+    ['Annuity Roll of the Miami Indians', ['Miami']],
+    ['Sac and Fox Nation Annuity Roll', ['Sac', 'Fox']],
+    ['Cherokee Nation Drennen Roll, 1851', ['Cherokee']],
+    ['Menominee Tribe enrollment records', ['Menominee']],
+    ['Henderson Roll, 1835', []],
+    ['Commission to the Five Civilized Tribes, Enrollment Jackets', []],
+    ['Index to the Final Rolls of Citizens and Freedmen of the Five Civilized Tribes', []],
+    ['Dawes Rolls: Indians, Freedmen and Intermarried Whites', []],
+    ['Roll of Choctaw, Chickasaw and Creek', ['Choctaw', 'Chickasaw', 'Creek']],
+    // The nations had counties and towns of their own
+    ['Choctaw Nation, Atoka County, 1885 Census', ['Choctaw']],
+    ['Creek Nation, Coweta Town, 1895 Roll', ['Creek']],
+    ['1885 Choctaw Nation Census, transcribed 1984', ['Choctaw']],
+    // Taken by Indian agents, in federal census years too
+    ['Census of the Menominee Tribe, 1915', ['Menominee']],
+    ['Census of the Osage Indians, 1910', ['Osage']],
+    ['Henderson Rolls, 1835', []],
+    ['Dawes Rolls: Cherokees, Delawares, Freedmen', ['Cherokee', 'Delaware']],
+    // The nation after the record, and other ways of writing the breaks
+    ['Enrollment Cards, Choctaw Nation', ['Choctaw']],
+    ['Census, Choctaw Nation, 1885', ['Choctaw']],
+    ['Choctaw Nation (1885) Census', ['Choctaw']],
+    ['Choctaw Nation – 1885 Census', ['Choctaw']],
+    ['Choctaw Enrollment Jackets', ['Choctaw']],
+    ['Enrollment of Choctaw Newborn, Act of 1905', ['Choctaw']],
+    // "U.S." as the place, not the census taker
+    ['Oklahoma, U.S., Choctaw Nation Census, 1885', ['Choctaw']],
+    ['Poarch Creek Indians Roll', ['Creek']],
+    ['Census of the Upper Creek Nation, 1832', ['Creek']],
+  ])('reads a roll or census known by its nation: %s', (title, nations) => {
+    expect(indigenousRecordNations(title)).toEqual(nations)
+  })
+
+  it.each([
+    'Marriages in Chickasaw County, Mississippi',
+    'Choctaw County, Alabama, Deeds',
+    'Cherokee County Tax Rolls',
+    'Cherokee County, Georgia, Voter Rolls',
+    'Seneca, New York, Tax Roll',
+    'Roll of Honor, Seneca County',
+    'Delaware Militia Muster Rolls',
+    'Muster Roll of the Cherokee Rifles',
+    'Miami Voter Rolls',
+    'Omaha Enrollment Records',
+    'Mohawk, New York, State Census, 1855',
+    'Cherokee, Georgia, 1850 Census',
+    'Choctaw Methodist Church Membership Roll',
+    // Everyone living there was counted, settlers too
+    '1900 Census, Choctaw Nation, Indian Territory',
+    'Choctaw Nation, 1900 U.S. Federal Census',
+    'Chickasaw Nation, Indian Territory, 1910 Census',
+    'Oklahoma, Indian and Pioneer Historical Collection',
+    // Citizens of the nation, listed apart from those by blood
+    'Choctaw Freedmen Rolls',
+    'Dawes Rolls, Chickasaw Freedmen',
+    'Cherokee Intermarried White Roll',
+    // What a family claimed, not what was accepted
+    'Applications for Identification as Mississippi Choctaw',
+    'Applications for Enrollment of Choctaw Newborn, Act of 1905',
+    'Applications for Enrollment of the Commission to the Five Civilized Tribes',
+    'Choctaw Nation Intermarried Citizens Roll',
+    'Dawes Rolls, Intermarried Whites and Freedmen',
+    'Dawes Rolls, Intermarried Citizens and Freedmen',
+    // Soldiers who fought the nation, or were posted at a fort named for it
+    'Muster Rolls of the Seminole Indian War',
+    'Seminole Indian Wars, Muster Rolls',
+    'Cherokee War Muster Rolls',
+    'Fort Apache Muster Rolls',
+    // Places
+    'Mohawk Valley Muster Rolls',
+    'Muster Rolls of the Mohawk Valley',
+    'Cherokee Strip Homesteaders Roll',
+    'Muster Roll of Seneca, New York',
+    'Tax Rolls of Cherokee, Georgia',
+    'Honor Roll of Seneca, New York',
+    'Churchill Roll of Honour',
+    // Others who lived there
+    'Roll of Teachers in the Choctaw Nation',
+    'Census of Whites in the Cherokee Nation, 1890',
+    'Choctaw Nation, Indian Territory, Twelfth Census',
+    'Choctaw Nation, 1907 Census',
+    '1880 U.S. Census, Cherokee Nation',
+    'Roll of Whites, Choctaw Nation',
+    'Cherokee Nation Slave Rolls',
+    'Cherokee Nation Census (Slave Schedule)',
+    // Clubs and schools named for a nation
+    'Choctaw Lodge Membership Roll',
+    'Roll of Comanche Chapter, DAR',
+    'Roll of Confederate Veterans, Cherokee Camp',
+    'Catawba College Student Roll',
+    'Cherokee Co., Georgia, Muster Rolls',
+    'Cherokee (Iowa) Muster Rolls',
+    'Muster Rolls: Seminole Indian Wars',
+    // About the nations, not a record of them
+    'A History of the Five Civilized Tribes',
+    'Five Civilized Tribes, 1900 Federal Census',
+  ])('does not read a nation into: %s', (title) => {
+    expect(indigenousRecordNations(title)).toBeUndefined()
   })
 
   it('finds people cited directly or through their own events', () => {
