@@ -1,0 +1,2 @@
+function e(e){let t=e=>e==null?`""`:`"${(typeof e==`string`?/^[=+\-@\t\r]/.test(e)?`'${e}`:e:String(e)).replace(/"/g,`""`)}"`;return`\uFEFF${e.map(e=>e.map(t).join(`,`)).join(`\r
+`)}\r\n`}function t(t,n){let r=URL.createObjectURL(new Blob([e(n)],{type:`text/csv;charset=utf-8`})),i=document.createElement(`a`);i.href=r,i.download=t,i.click(),setTimeout(()=>URL.revokeObjectURL(r),1e4)}export{t};
