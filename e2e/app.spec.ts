@@ -678,6 +678,21 @@ test('no page scrolls sideways', async ({ page }) => {
   }
 })
 
+test('a name too long for the screen is cut short, and does not widen the page', async ({ page }) => {
+  const long = 'Bartholomew Alexander Montgomery Fitzwilliam Cornelius Augustus Theodore Maximilian Ferdinand'
+  const ged = ['0 HEAD', '1 CHAR UTF-8', '0 @I1@ INDI', '1 NAME Nell /Ashdown/', '1 SEX F', '1 BIRT', '2 DATE 1850', '1 FAMS @F1@', '0 @I2@ INDI', `1 NAME ${long} /Ashdown/`, '1 SEX M', '1 BIRT', '2 DATE 1848', '1 FAMS @F1@', '0 @F1@ FAM', '1 HUSB @I2@', '1 WIFE @I1@', '0 TRLR'].join('\n')
+  await page.goto('/')
+  await page.locator('label input[type=file]').setInputFiles({ name: 'ashdown.ged', mimeType: 'text/plain', buffer: Buffer.from(ged) })
+  await page.waitForURL(/#\/$/)
+  await page.goto('/#/person/1')
+  await expect(page.getByRole('heading', { name: 'Nell Ashdown' })).toBeVisible()
+  // A phone, a small tablet, a tablet and a computer
+  for (const width of [390, 600, 820, 1280]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect.poll(() => page.evaluate(() => document.querySelector('main')!.scrollWidth - document.querySelector('main')!.clientWidth), `${width} wide`).toBeLessThanOrEqual(0)
+  }
+})
+
 test('the tree switcher closes on Escape and on a click outside', async ({ page }) => {
   await importFixture(page)
   const menuButton = page.getByRole('button', { name: 'Open menu' })
