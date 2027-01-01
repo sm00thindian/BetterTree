@@ -1,5 +1,6 @@
 import type { Citation, Person, TreeData } from './model'
-import { ANY_NATION, fold, groupKey, IS_NATION, nationsIn, nationsOfSource, PLAIN_NATION, titleCase } from './nations'
+import { householdFacts } from './census'
+import { ANY_NATION, fold, groupKey, IS_NATION, nationsIn, recordOfSource, PLAIN_NATION, titleCase, type NationRecord } from './nations'
 import { parseDetailPairs } from './text'
 import { lineParents } from './tree'
 
@@ -277,6 +278,9 @@ export interface RecordEvidence {
   indigenous: boolean
 }
 
+/** What a person and their own facts are cited to */
+const ownCitationIds = (t: TreeData, p: Person) => [...p.citationIds, ...p.eventIds.flatMap((e) => t.events[e]?.citationIds ?? [])]
+
 /**
  * What records say of a person: the Indigenous record collections they are
  * cited in (by source title), and any record whose text says what people they
@@ -290,15 +294,15 @@ export function personRecordEvidence(t: TreeData, p: Person): RecordEvidence | u
   const worded = new Map<string, string>()
   const other = new Map<string, string>()
   let indigenous = false
-  for (const cid of [...p.citationIds, ...p.eventIds.flatMap((e) => t.events[e]?.citationIds ?? [])]) {
+  for (const cid of ownCitationIds(t, p)) {
     const c = t.citations[cid]
     if (!c) continue
     const source = t.sources[c.sourceId]
-    const nations = source && nationsOfSource(source)
-    if (nations) {
+    const record = source && recordOfSource(source)
+    if (record?.counts) {
       sources.add(c.sourceId)
       indigenous = true
-      for (const n of nations) if (!titled.has(groupKey(n))) titled.set(groupKey(n), n)
+      for (const n of record.nations) if (!titled.has(groupKey(n))) titled.set(groupKey(n), n)
     }
     for (const d of saidOf(citedDescriptions(c), p)) {
       described.set(`${c.sourceId}|${d.word.toLowerCase()}`, { sourceId: c.sourceId, word: d.word })
@@ -313,6 +317,21 @@ export function personRecordEvidence(t: TreeData, p: Person): RecordEvidence | u
   // One record naming the nation settles it for the others that only say Indigenous
   const groups = [...(nations.length ? nations : indigenous ? [NATION_NOT_NAMED] : []), ...[...other].filter(([key]) => !titled.has(key) && !worded.has(key)).map(([, name]) => name)]
   return { sourceIds: [...sources], described: [...described.values()], groups, indigenous }
+}
+
+/**
+ * The Indigenous records a person is cited in, those that do not count as evidence (`NationRecord.counts`) included.
+ * A household's census or residence shared with them is listed too, unless someone it belongs to is `hidden`. It is not
+ * evidence of who they were (`personRecordEvidence`), since one household could hold people of more than one nation.
+ */
+export function nationRecordsOf(t: TreeData, p: Person, hidden: (p: Person) => boolean = () => false): (NationRecord & { sourceId: number; title: string })[] {
+  const shared = householdFacts(t, p, hidden).flatMap((e) => e.citationIds)
+  const ids = new Set([...ownCitationIds(t, p), ...shared].flatMap((c) => t.citations[c]?.sourceId ?? []))
+  return [...ids].flatMap((id) => {
+    const source = t.sources[id]
+    const record = source && recordOfSource(source)
+    return record ? [{ ...record, sourceId: source.id, title: source.name }] : []
+  })
 }
 
 /** Why records count a person, in sentences: "Named in …", "Described as “huronne” in …". */

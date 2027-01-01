@@ -1433,6 +1433,31 @@ test('map: leaving in the middle of a zoom raises no error', async ({ page }) =>
   expect(errors).toEqual([])
 })
 
+test('records of Indigenous nations: what each shows, the line of proof and the nations today', async ({ page }) => {
+  const ged = [
+    '0 HEAD', '1 CHAR UTF-8',
+    '0 @I1@ INDI', '1 NAME Nell /Ashdown/', '1 SEX F', '1 BIRT', '2 DATE 1930', '1 FAMC @F1@',
+    '0 @I2@ INDI', '1 NAME Roy /Ashdown/', '1 SEX M', '1 BIRT', '2 DATE 1895', '1 DEAT', '2 DATE 1970', '1 FAMS @F1@', '1 SOUR @S1@', '1 SOUR @S2@', '1 SOUR @S3@',
+    '0 @F1@ FAM', '1 HUSB @I2@', '1 CHIL @I1@',
+    '0 @S1@ SOUR', '1 TITL Choctaw by Blood enrollment cards', '0 @S2@ SOUR', '1 TITL Applications for Identification as Mississippi Choctaw', '0 @S3@ SOUR', '1 TITL Marriages in Choctaw County', '0 TRLR',
+  ].join('\n')
+  await page.goto('/')
+  await page.locator('label input[type=file]').setInputFiles({ name: 'ashdown.ged', mimeType: 'text/plain', buffer: Buffer.from(ged) })
+  await page.waitForURL(/#\/$/)
+  await page.goto('/#/person/2')
+  const card = page.locator('section', { has: page.getByRole('heading', { name: 'Records of Indigenous nations' }) })
+  await expect(card.getByText('By blood', { exact: true })).toBeVisible()
+  await expect(card.getByText('Shows what the family claimed.')).toBeVisible()
+  await expect(card.getByText('Marriages in Choctaw County')).toHaveCount(0)
+  await expect(card.getByRole('link', { name: 'Choctaw Nation of Oklahoma' })).toHaveAttribute('href', /choctawnation\.com/)
+  await expect(card.getByRole('link', { name: 'Mississippi Band of Choctaw Indians' })).toBeVisible()
+  await card.getByText('Line of proof to the home person').click()
+  await expect(card.getByRole('list', { name: 'Line of proof' }).locator('> li')).toHaveCount(2)
+  await page.goto('/#/person/1')
+  await expect(page.getByRole('heading', { name: 'Nell Ashdown' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Records of Indigenous nations' })).toHaveCount(0)
+})
+
 test('societies: service on record, leads kept apart, and the line of proof', async ({ page }) => {
   const people = [
     [1, 'Nell /Ashdown/', 'F', '1950 1', ''],

@@ -1,6 +1,6 @@
 import type { Citation, Person, TreeData, TreeEvent } from './model'
 import { earliest, latest } from './rmdate'
-import { birthChildrenOf, birthDate, birthYear, datedAfterDeath, deathDate, deathYear, sharedFactsOf, spousesOf } from './tree'
+import { birthChildrenOf, birthDate, birthYear, datedAfterDeath, deathDate, deathYear, factOwners, sharedFactsOf, spousesOf } from './tree'
 
 // Which censuses each person should be in, and which the tree already has: the
 // grid a researcher otherwise keeps by hand. A census counts as found from what
@@ -103,8 +103,12 @@ export function eventsOf(t: TreeData, p: Person): TreeEvent[] {
   return [...ids.flatMap((id) => (t.events[id] ? [t.events[id]] : [])), ...householdFacts(t, p)]
 }
 
-/** The censuses and residences other people shared with a person: where their household was, by someone else's fact */
-export const householdFacts = (t: TreeData, p: Person): TreeEvent[] => sharedFactsOf(t, p).flatMap(({ fact }) => (livedThere(fact.type) ? [fact] : []))
+/**
+ * The censuses and residences other people shared with a person: where their household was, by someone else's fact.
+ * To show them, pass `hidden`: one that belongs to someone hidden as living is left out.
+ */
+export const householdFacts = (t: TreeData, p: Person, hidden?: (p: Person) => boolean): TreeEvent[] =>
+  sharedFactsOf(t, p).flatMap(({ fact }) => (livedThere(fact.type) && !(hidden && factOwners(t, fact).some(hidden)) ? [fact] : []))
 
 // A citation is read once however many people of a household it is cited for. Kept by the citation itself, so a
 // tree that is replaced takes its readings with it.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { TreeBuilder, yearDate } from './fixtures'
-import { describedAs, evidenceText, groupShares, heritageConnections, INDIGENOUS, indigenousLand, NATION_NOT_NAMED, personGroups, personRecordEvidence, recordedHeritage, recordEvidence } from '../heritage'
-import { indigenousRecordNations } from '../nations'
+import { describedAs, evidenceText, groupShares, heritageConnections, INDIGENOUS, indigenousLand, NATION_NOT_NAMED, nationRecordsOf, personGroups, personRecordEvidence, recordedHeritage, recordEvidence } from '../heritage'
+import { indigenousRecordNations, nationSites, readRecordTitle } from '../nations'
 import { historyFor } from '../../data/history'
 
 // Fictional families only.
@@ -142,6 +142,9 @@ describe('Indigenous records', () => {
     'Choctaw Freedmen Rolls',
     'Dawes Rolls, Chickasaw Freedmen',
     'Cherokee Intermarried White Roll',
+    'Choctaw Nation Citizens by Intermarriage, Enrollment Cards',
+    'Choctaw Citizens by Marriage Roll',
+    'Dawes Rolls, Citizens by Intermarriage',
     // What a family claimed, not what was accepted
     'Applications for Identification as Mississippi Choctaw',
     'Applications for Enrollment of Choctaw Newborn, Act of 1905',
@@ -184,6 +187,76 @@ describe('Indigenous records', () => {
     'Five Civilized Tribes, 1900 Federal Census',
   ])('does not read a nation into: %s', (title) => {
     expect(indigenousRecordNations(title)).toBeUndefined()
+  })
+
+  it.each([
+    ['Choctaw by Blood enrollment cards', { nations: ['Choctaw'], kind: 'blood', counts: true }],
+    ['Armstrong Roll of Choctaws, 1831', { nations: ['Choctaw'], kind: undefined, counts: true }],
+    ['Choctaw Freedmen Rolls', { nations: ['Choctaw'], kind: 'freedmen', counts: false }],
+    ['Dawes Rolls, Chickasaw Freedmen', { nations: ['Chickasaw'], kind: 'freedmen', counts: false }],
+    ['Applications for Enrollment of Cherokee Freedmen', { nations: ['Cherokee'], kind: 'freedmen', counts: false }],
+    ['Index to the Final Rolls of Citizens and Freedmen of the Five Civilized Tribes', { nations: [], kind: 'mixed', counts: true }],
+    ['Applications for Identification as Mississippi Choctaw', { nations: ['Choctaw'], kind: 'application', counts: false }],
+    ['Guion Miller Applications, 1906', { nations: [], kind: 'application', counts: true }],
+    ['Cherokee Intermarried White Roll', undefined],
+    ['Cherokee Nation Slave Rolls', undefined],
+    ['Cherokee County Freedmen Marriages', undefined],
+    ['Cherokee County Marriage Applications', undefined],
+    ['Omaha Freedmen Society Minutes', undefined],
+    ['Creek Freedmen Roll', { nations: ['Creek'], kind: 'freedmen', counts: false }],
+    ['Seminole Freedmen Enrollment Cards', { nations: ['Seminole'], kind: 'freedmen', counts: false }],
+    ['Cherokee Freedmen Applications', { nations: ['Cherokee'], kind: 'freedmen', counts: false }],
+    ['Applications for Enrollment of Seminole Newborn, Act of 1905', { nations: ['Seminole'], kind: 'application', counts: false }],
+    ['Applications for Identification as Mississippi Choctaw, microfilm M1301', { nations: ['Choctaw'], kind: 'application', counts: false }],
+    ['Creek Enrollment Applications', { nations: ['Creek'], kind: 'application', counts: false }],
+    // Others on the same roll, so it does not say which of them someone was
+    ['Dawes Rolls, Intermarried Whites and Freedmen', { nations: [], kind: undefined, counts: false }],
+    ['Choctaw by Blood and Intermarried Whites, Enrollment Cards', { nations: ['Choctaw'], kind: 'mixed', counts: true }],
+    ['Choctaw by Blood and Intermarriage, Enrollment Cards', { nations: ['Choctaw'], kind: 'mixed', counts: true }],
+    ['Cherokee Freedmen Tax Roll', undefined],
+    // Applications to something else, in a place or a club with a nation's name
+    ['Omaha, Nebraska, Citizenship Applications', undefined],
+    ['Delaware Citizenship Applications', undefined],
+    ['Delaware Freedmen Applications', undefined],
+    ["Freedmen's Bank Applications, Natchez, Mississippi", undefined],
+    ['Membership Applications, Cherokee Chapter, DAR', undefined],
+    ['Choctaw Methodist Church Membership Applications', undefined],
+  ])('tells who a record lists: %s', (title, read) => {
+    expect(readRecordTitle(title)).toEqual(read)
+  })
+
+  it('links to every government it knows of a nation, and to all five for a record that does not say which', () => {
+    const names = (...titles: string[]) => nationSites(titles.map((title) => ({ title, nations: readRecordTitle(title)!.nations }))).map((s) => s.name)
+    expect(names('1831 Choctaw Roll')).toEqual(['Choctaw Nation of Oklahoma', 'Mississippi Band of Choctaw Indians', 'Jena Band of Choctaw Indians'])
+    expect(names('1900 Ojibwe Roll')).toEqual(names('1900 Chippewa Roll'))
+    expect(names('Roll of the Muscogee (Creek) Nation')).toEqual(['Muscogee (Creek) Nation'])
+    expect(names('Dawes Census Cards for Five Civilized Tribes')).toHaveLength(5)
+    expect(names('Dawes Rolls, Chickasaw')).toEqual(['Chickasaw Nation'])
+    expect(names('Menominee Tribe Roll')).toEqual([])
+    // Known by who took them, and all of the Cherokee
+    for (const title of ['Guion Miller Applications, 1906', 'Baker Roll, 1924', 'Drennen Rolls']) expect(names(title)).toEqual(names('1835 Cherokee Roll'))
+    // Another record's nation does not say which of the five it was, unless it is one of them
+    expect(names('Census of the Menominee Tribe, 1910', 'Dawes Census Cards for Five Civilized Tribes')).toHaveLength(5)
+    expect(names('1818 Chickasaw Roll', 'Dawes Census Cards for Five Civilized Tribes')).toEqual(['Chickasaw Nation'])
+  })
+
+  it('lists a Freedmen roll among the records of a person, and not as evidence', () => {
+    const b = family()
+    cite(b, 4, 'Choctaw Freedmen Rolls')
+    expect(nationRecordsOf(b.t, b.t.people[4])).toMatchObject([{ sourceId: 1, kind: 'freedmen' }])
+    expect(personRecordEvidence(b.t, b.t.people[4])).toBeUndefined()
+    expect(nationRecordsOf(b.t, b.t.people[5])).toEqual([])
+  })
+
+  it('lists the record of a household census for everyone it is shared with, and not for a hidden household', () => {
+    const b = family()
+    cite(b, 1, 'U.S., Indian Census Rolls, 1885-1940')
+    const [census, naming] = [b.event(4, 'Census', yearDate(1935)), b.event(4, 'Naming', yearDate(1936))]
+    for (const e of [census, naming]) b.t.events[e].citationIds.push(1)
+    b.share(census, 5, 'Wife').share(naming, 3, 'Witness')
+    expect(nationRecordsOf(b.t, b.t.people[5])).toMatchObject([{ sourceId: 1 }])
+    expect(nationRecordsOf(b.t, b.t.people[3])).toEqual([])
+    expect(nationRecordsOf(b.t, b.t.people[5], (p) => p.id === 4)).toEqual([])
   })
 
   it('finds people cited directly or through their own events', () => {

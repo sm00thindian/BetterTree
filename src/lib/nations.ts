@@ -3,10 +3,14 @@ import type { Source } from './model'
 // The names of Indigenous nations, and how to tell from a source's title that
 // it is a record of one. Nothing here reads a person: see heritage.ts.
 
+/** Who took the rolls of the Cherokee that go by the taker's name, so a title seldom says whose they are */
+const CHEROKEE_TAKERS = 'baker|henderson|mullay|siler|chapman|drennen|swetland|hester|churchill'
 // Record collections that list only members of Indigenous nations: census and
 // annuity rolls, treaty schedules, enrollment and scrip records.
-const INDIGENOUS_RECORD =
-  /\b(indian (census(es)?|rolls?|agency|agencies|affairs|schools?|claims?|annuit(y|ies)|tribes?|reservations?|reserves?|bands?)|native american|first nations?|aboriginal|half[- ]?breeds?|mixed[- ]?bloods?|m[ée]tis|dawes|guion miller|(durant|baker|henderson|mullay|siler|chapman|drennen|swetland|hester|churchill) rolls?(?! (of honou?r|call)\b)|eastern cherokee|treaty with the|annuity (pay ?)?rolls?|band (lists?|membership)|tribal (rolls?|census|enrollment)|bureau of indian)\b/i
+const INDIGENOUS_RECORD = new RegExp(
+  `\\b(indian (census(es)?|rolls?|agency|agencies|affairs|schools?|claims?|annuit(y|ies)|tribes?|reservations?|reserves?|bands?)|native american|first nations?|aboriginal|half[- ]?breeds?|mixed[- ]?bloods?|m[ée]tis|dawes|guion miller|(durant|${CHEROKEE_TAKERS}) rolls?(?! (of honou?r|call)\\b)|eastern cherokee|treaty with the|annuity (pay ?)?rolls?|band (lists?|membership)|tribal (rolls?|census|enrollment)|bureau of indian)\\b`,
+  'i',
+)
 // Nations as records name them, across the United States and Canada. The
 // record's own word is kept: "Chippewa" stays "Chippewa". The list exists
 // because a nation's name cannot be told from a place or a surname by its shape.
@@ -173,7 +177,11 @@ const PEOPLE_CENSUS = new RegExp(`\\bcensus ${OF}(${ANY_NATION})s?\\s+(tribes?|i
 /** The federal census counted everyone living in a nation's territory, most of them settlers by 1900. The nations' own censuses are from other years. */
 const FEDERAL_CENSUS = /\b(federal|(united states|u\.? ?s\.?),? (\d{4} )?(decennial )?census|population schedules?|(twelfth|thirteenth|fourteenth|fifteenth|sixteenth) census|1860|19[0-5]0|1907)(?!\w)/
 /** Rolls of people who were citizens, or lived there, or were held as slaves there, but were not listed as of the nation by blood */
-const NOT_BY_BLOOD = /\b(freedm[ae]n|freedwom[ae]n|intermarried|intruders?|slaves?|enslaved|whites)\b/
+const FREEDMEN_WORDS = 'freedm[ae]n|freedwom[ae]n'
+const OTHERS_WORDS = 'intermarried|intruders?|slaves?|enslaved|whites|(by|and) intermarriage|by marriage'
+const FREEDMEN = new RegExp(`\\b(${FREEDMEN_WORDS})\\b`)
+const NOT_FREEDMEN = new RegExp(`\\b(${OTHERS_WORDS})\\b`)
+const NOT_BY_BLOOD = new RegExp(`\\b(${FREEDMEN_WORDS}|${OTHERS_WORDS})\\b`)
 /** Wording for those people that would otherwise read as the nation's own: "Intermarried Citizens", "Intermarried Whites and Freedmen" */
 const OTHERS = /\b(((intermarried|white|adopted)( (whites?|citizens|persons))?|intruders?|citizens by (inter)?marriage)(,? (and|&) freedm[ae]n)?|freedm[ae]n citizens)\b/g
 /** "Cherokees, Delawares, Freedmen": the nations first, then the others on the same roll */
@@ -181,7 +189,7 @@ const NATIONS_TOO = new RegExp(`\\b(${ANY_NATION})s(,| and| &)[\\s,]*(freedm[ae]
 /** The Five Tribes' own records, not a history of them */
 const FIVE_TRIBES = /\bfive (civilized )?tribes\b/
 const FIVE_TRIBES_RECORD = /\b(commission|superintenden(t|cy)|agency|enroll?(ment|ed)|rolls?|census|citizens(hip)?|allotments?|annuity|cards?|jackets?|packets?)\b/
-/** An application is what a family claimed, and most were turned down, so a nation's name on one is not enough. A collection known by its own name (Dawes, Guion Miller) is read before this. */
+/** An application is what a family claimed, and most were turned down, so a nation's name on one is not enough. */
 const APPLICATION = /\bapplications?\b/
 /** One way of writing the breaks in a title: "Choctaw Nation (1885) Census" and "Choctaw Nation – 1885 Census" read as if with commas. A nation in brackets is part of the name: "Muscogee (Creek) Nation". */
 const BRACKETED_NATION = new RegExp(`\\(((${ANY_NATION})s?)\\)`, 'g')
@@ -189,27 +197,120 @@ const plainPunctuation = (folded: string) => folded.replace(/\s+/g, ' ').replace
 /** A roll that lists those by blood as well */
 const BY_BLOOD_TOO = /\b(by blood|citizens)\b|(\band|&) freedm[ae]n\b|\bindians?(,|;| and\b| &)/
 
-/**
- * For a source title: undefined if it is not an Indigenous record, else the nations it names (possibly none).
- * A roll of a nation's Freedmen alone says nothing either way of descent from the nation, so it is not read as one.
- */
-export function indigenousRecordNations(title: string): string[] | undefined {
-  const folded = fold(title.normalize('NFC'))
-  if (NOT_BY_BLOOD.test(folded) && !BY_BLOOD_TOO.test(folded.replace(OTHERS, ' ')) && !NATIONS_TOO.test(folded)) return undefined
-  if (INDIGENOUS_RECORD.test(title)) return nationsIn(title)
-  if (APPLICATION.test(folded)) return undefined
+/** Who a record lists, where its title says */
+export type RecordKind = 'blood' | 'mixed' | 'freedmen' | 'application'
+export interface NationRecord {
+  /** As the title spells them, possibly none */
+  nations: string[]
+  kind?: RecordKind
+  /** Whether being in it is a sign of belonging to the nation */
+  counts: boolean
+}
+
+const ENROLLING = /\b(enroll?ments?|citizenship|identification|allotments?|membership)\b/
+/** A nation's own Freedmen. Creek and Seminole are places too, but not with this word after them. */
+const NATION_FREEDMEN = new RegExp(`\\b(${PLAIN_NATION}|creek|seminole)s?( nation| tribe)? (freedm[ae]n|freedwom[ae]n)\\b`)
+const A_ROLL = new RegExp(`\\b(${ROLLS})\\b`)
+/** A nation that people applied to, and not a town or a club with its name: "Enrollment of Creek Newborn", "Identification as Mississippi Choctaw" */
+const NATION_APPLIED_TO = new RegExp(
+  [
+    `\\b(${PLAIN}|${NATION_PEOPLE}\\b${NOT_UNIT})`,
+    `\\b(enroll?ment|citizenship|identification|allotment|membership) (as|of|in) (the )?([a-z]+ )?(${PLAIN_NATION})s?\\b${NOT_UNIT}`,
+    `\\b(${ANY_NATION})s? (by blood|newborns?|minors?)\\b`,
+    `\\b(creek|seminole)s? (enroll?ment|citizenship|allotment)\\b`,
+  ].join('|'),
+)
+const CLUB_OR_UNIT = new RegExp(`\\b(${OTHER_ROLL}|${CLUB})\\b`)
+
+/** Whether a title is a nation's own record, whoever it lists */
+function isNationRecord(title: string, folded: string): boolean {
+  if (INDIGENOUS_RECORD.test(title)) return true
   const text = plainPunctuation(folded)
-  if (NATION_ROLL.test(text.replace(NOT_A_ROLL, ' '))) return nationsIn(title)
+  if (NATION_ROLL.test(text.replace(NOT_A_ROLL, ' '))) return true
   // Where the title is a federal census's, only a census of the people themselves counts
-  const census = FEDERAL_CENSUS.test(folded) ? PEOPLE_CENSUS.test(text) : NATION_CENSUS.test(text) || (FIVE_TRIBES.test(text) && FIVE_TRIBES_RECORD.test(text))
-  return census ? nationsIn(title) : undefined
+  return FEDERAL_CENSUS.test(folded) ? PEOPLE_CENSUS.test(text) : NATION_CENSUS.test(text) || (FIVE_TRIBES.test(text) && FIVE_TRIBES_RECORD.test(text))
+}
+
+/** Whether applications, as a title calls them, are to belong to a nation it names */
+function isNationApplication(folded: string): boolean {
+  const text = plainPunctuation(folded).replace(NOT_A_ROLL, ' ')
+  return ENROLLING.test(folded) && NATION_APPLIED_TO.test(text) && !CLUB_OR_UNIT.test(text)
+}
+
+/**
+ * What a source title says of an Indigenous record, undefined if it is not one. A roll of a nation's Freedmen alone
+ * says nothing either way of descent from the nation, and an application is only what a family claimed, so neither
+ * counts. A roll of intermarried citizens, intruders or slaves alone is not listed at all.
+ */
+export function readRecordTitle(title: string): NationRecord | undefined {
+  const folded = fold(title.normalize('NFC'))
+  const nations = nationsIn(title)
+  const application = APPLICATION.test(folded)
+  const freedmen = FREEDMEN.test(folded)
+  const own = isNationRecord(title, folded)
+  const appliedTo = application && nations.length > 0 && isNationApplication(folded)
+  if (NOT_BY_BLOOD.test(folded) && !BY_BLOOD_TOO.test(folded.replace(OTHERS, ' ')) && !NATIONS_TOO.test(folded)) {
+    const ofNation = nations.length > 0 && NATION_FREEDMEN.test(folded) && (application || A_ROLL.test(folded.replace(NOT_A_ROLL, ' ')))
+    if (!freedmen || !(own || appliedTo || ofNation)) return undefined
+    // "Intermarried Whites and Freedmen" does not say which of them someone was
+    return { nations, kind: NOT_FREEDMEN.test(folded) ? undefined : 'freedmen', counts: false }
+  }
+  if (application) {
+    // A collection known by its own name (Dawes, Guion Miller) counts, applications or not
+    const known = INDIGENOUS_RECORD.test(title)
+    return own || appliedTo ? { nations, kind: 'application', counts: known } : undefined
+  }
+  if (!own) return undefined
+  const byBlood = /\bby blood\b/.test(folded)
+  const mixed = NOT_BY_BLOOD.test(folded) || (byBlood && NOT_FREEDMEN.test(folded))
+  return { nations, kind: mixed ? 'mixed' : byBlood ? 'blood' : undefined, counts: true }
+}
+
+/** For a source title: undefined if being in it is no sign of belonging to a nation, else the nations it names (possibly none). */
+export function indigenousRecordNations(title: string): string[] | undefined {
+  const read = readRecordTitle(title)
+  return read?.counts ? read.nations : undefined
 }
 
 // Kept by the source itself, since one record is often cited for a great many people
-const READ = new WeakMap<Source, { nations?: string[] }>()
-/** `indigenousRecordNations` for a source, read once */
-export function nationsOfSource(source: Source): string[] | undefined {
+const READ = new WeakMap<Source, { record?: NationRecord }>()
+/** `readRecordTitle` for a source, read once */
+export function recordOfSource(source: Source): NationRecord | undefined {
   let read = READ.get(source)
-  if (!read) READ.set(source, (read = { nations: indigenousRecordNations(source.name) }))
-  return read.nations
+  if (!read) READ.set(source, (read = { record: readRecordTitle(source.name) }))
+  return read.record
+}
+
+export interface NationSite {
+  name: string
+  url: string
+}
+
+// Governments of today, by `groupKey`, each with its own page on citizenship where one was found (December 2026).
+// A name in a record can belong to several, and the list is never all of them: say "include" beside it. Link to a
+// nation's own site only, and do not repeat its rules here, since they are its to change.
+const CHOCTAW = { name: 'Choctaw Nation of Oklahoma', url: 'https://www.choctawnation.com/about/tribal-membership/tribal-membership-eligibility/' }
+const CHICKASAW = { name: 'Chickasaw Nation', url: 'https://www.chickasaw.net/Our-Nation/Government/Tribal-Government-Services/Chickasaw-Citizenship.aspx' }
+const CHEROKEE = { name: 'Cherokee Nation', url: 'https://www.cherokee.gov/departments/tribal-registration/' }
+const MUSCOGEE = { name: 'Muscogee (Creek) Nation', url: 'https://www.muscogeenation.com/citizenship/' }
+const SEMINOLE = { name: 'Seminole Nation of Oklahoma', url: 'https://www.sno-nsn.gov/' }
+const SITES: Record<string, NationSite[]> = {
+  choctaw: [CHOCTAW, { name: 'Mississippi Band of Choctaw Indians', url: 'https://www.choctaw.org/' }, { name: 'Jena Band of Choctaw Indians', url: 'https://www.jenachoctaw.org/' }],
+  chickasaw: [CHICKASAW],
+  cherokee: [CHEROKEE, { name: 'Eastern Band of Cherokee Indians', url: 'https://www.ebci.gov/enrollment/' }, { name: 'United Keetoowah Band of Cherokee Indians', url: 'https://www.ukb-nsn.gov/' }],
+  creek: [MUSCOGEE],
+  seminole: [SEMINOLE],
+  chippewa: [{ name: 'Sault Ste. Marie Tribe of Chippewa Indians', url: 'https://www.saulttribe.com/membership-services/tribal-enrollment' }],
+}
+/** Every tribe the United States recognizes, with its own site */
+export const TRIBES_DIRECTORY: NationSite = { name: 'All tribes recognized by the United States', url: 'https://www.bia.gov/service/tribal-leaders-directory' }
+
+const CHEROKEE_ROLL = new RegExp(`\\b(guion miller|(${CHEROKEE_TAKERS}) rolls?)\\b`, 'i')
+const FIVE_SITES: NationSite[] = [CHOCTAW, CHICKASAW, CHEROKEE, MUSCOGEE, SEMINOLE]
+
+/** The sites of nations that records name. A record of the Five Tribes that does not say which is followed to all five, unless another names one of them. */
+export function nationSites(records: { title: string; nations: string[] }[]): NationSite[] {
+  const named = records.flatMap((r) => [...r.nations, ...(CHEROKEE_ROLL.test(r.title) ? ['Cherokee'] : [])]).flatMap((n) => SITES[groupKey(n)] ?? [])
+  const five = !named.some((s) => FIVE_SITES.includes(s)) && records.some((r) => !r.nations.length && (/\bdawes\b/i.test(r.title) || FIVE_TRIBES.test(fold(r.title))))
+  return [...new Set(five ? [...named, ...FIVE_SITES] : named)]
 }
