@@ -22,16 +22,20 @@ const MORE = 200
  */
 export function useUrlFilters() {
   const [params, setParams] = useSearchParams()
-  const setParam = (key: string, value: string) => {
+  /** Changes several at once: two calls in a row would each start from the same address, and the second would undo the first */
+  const setMany = (values: Record<string, string>) => {
     const next = liveSearchParams()
-    if (value) next.set(key, value)
-    else next.delete(key)
+    for (const [key, value] of Object.entries(values)) {
+      if (value) next.set(key, value)
+      else next.delete(key)
+    }
     // A different filter starts the list from the top again
-    if (key !== 'limit') next.delete('limit')
+    if (!('limit' in values)) next.delete('limit')
     setParams(next, { replace: true })
   }
+  const setParam = (key: string, value: string) => setMany({ [key]: value })
   const limit = Math.max(PAGE, Number(params.get('limit')) || PAGE)
-  return { params, setParam, limit, showMore: () => setParam('limit', String(limit + MORE)) }
+  return { params, setParam, setParams: setMany, limit, showMore: () => setParam('limit', String(limit + MORE)) }
 }
 
 /**

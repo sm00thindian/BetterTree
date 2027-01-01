@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
-import { ArrowLeft, BookMarked, BookOpen, CheckCircle2, ChevronDown, Circle, ExternalLink, GitFork, Globe2, Home, Landmark, Loader2, Lock, MapPin, ScrollText, Sparkles } from 'lucide-react'
+import { ArrowLeft, BookMarked, BookOpen, CheckCircle2, ChevronDown, Circle, ExternalLink, GitFork, Globe2, Handshake, Home, Landmark, Loader2, Lock, MapPin, ScrollText, Sparkles } from 'lucide-react'
 import { useLoadedTree } from '../state/TreeContext'
 import { MediaLightbox, MediaTile, describeMedia } from '../components/MediaViewer'
 import type { Citation, Media, Person, Proof, TreeEvent } from '../lib/model'
@@ -273,7 +273,15 @@ export function PersonPage() {
           <Avatar person={p} size={64} className="sm:hidden" />
           <div className="min-w-0 flex-1 basis-[14rem]">
             <div className="flex flex-wrap items-center gap-2">
-              {rel && <Badge tone="accent">{rel}</Badge>}
+              {homeId && homeId !== p.id ? (
+                <Link to={`/related?a=${homeId}&b=${p.id}`} className="tap inline-flex items-center rounded-full hover:underline" title="See the line between the home person and this one">
+                  <Badge tone="accent">
+                    {rel ? `${rel} · see how` : 'How are we related?'} <Handshake size={12} aria-hidden />
+                  </Badge>
+                </Link>
+              ) : (
+                rel && <Badge tone="accent">{rel}</Badge>
+              )}
               {isLikelyLiving(tree, p) && <Badge tone="teal">Possibly living</Badge>}
               <Badge>#{p.id}</Badge>
             </div>

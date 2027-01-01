@@ -9,10 +9,10 @@ import { cx } from './ui'
 const SHOWN = 8
 
 /**
- * A field that names the chosen person and becomes a search when it is used. Focus
+ * A field that names the chosen person, if there is one yet, and becomes a search when it is used. Focus
  * stays in the field; the arrow keys move through matches and Enter chooses one.
  */
-export function PersonPicker({ value, onChange, label }: { value: Person; onChange: (id: number) => void; label: string }) {
+export function PersonPicker({ value, onChange, label }: { value?: Person; onChange: (id: number) => void; label: string }) {
   const { tree, displayName, isHidden } = useLoadedTree()
   const listId = useId()
   const input = useRef<HTMLInputElement>(null)
@@ -35,7 +35,7 @@ export function PersonPicker({ value, onChange, label }: { value: Person; onChan
         <Search size={15} className="shrink-0 text-muted" />
         <input
           ref={input}
-          value={q ?? displayName(value)}
+          value={q ?? (value ? displayName(value) : '')}
           onFocus={() => {
             setQ('')
             setActive(0)

@@ -666,7 +666,7 @@ test('a new page starts at the top and Back returns to where you were', async ({
 test('no page scrolls sideways', async ({ page }) => {
   await importFixture(page)
   const overflow = () => page.evaluate(() => document.querySelector('main')!.scrollWidth - document.querySelector('main')!.clientWidth)
-  for (const route of ['', 'tree', 'people', 'person/1', 'map', 'timeline', 'review', 'census', 'media', 'sources', 'facts', 'book', 'trees']) {
+  for (const route of ['', 'tree', 'people', 'person/1', 'related', 'map', 'timeline', 'review', 'census', 'media', 'sources', 'facts', 'book', 'trees']) {
     await page.goto(`/#/${route}`)
     await expect(page.locator('main h1').first()).toBeVisible()
     await expect.poll(overflow, `/${route}`).toBeLessThanOrEqual(0)
@@ -1431,4 +1431,31 @@ test('map: leaving in the middle of a zoom raises no error', async ({ page }) =>
     await page.waitForTimeout(400)
   }
   expect(errors).toEqual([])
+})
+
+test('related: the line between two people, chosen on the page or from a profile', async ({ page }) => {
+  await openSample(page)
+  await openNav(page, 'How are we related?')
+  await expect(page.getByText(/Choose a second person to see how they are related to/)).toBeVisible()
+  const first = page.getByRole('combobox', { name: 'First person' })
+  const second = page.getByRole('combobox', { name: 'Second person' })
+  const home = await first.inputValue()
+  // Someone from a profile: the page opens on the home person and them
+  await page.goto('/#/person/4')
+  await page.locator('main').getByRole('link', { name: 'Grandfather · see how' }).click()
+  await expect(first).toHaveValue(home)
+  const other = await second.inputValue()
+  expect(other).not.toBe(home)
+  const main = page.locator('main')
+  await expect(main.getByText(`To ${home}, ${other} is`)).toBeVisible()
+  await expect(main.getByRole('listitem').last()).toContainText(other)
+  // Swapped, the other one comes first
+  await page.getByRole('button', { name: 'Swap' }).click()
+  await expect(main.getByText(`To ${other}, ${home} is`)).toBeVisible()
+  await expect(first).toHaveValue(other)
+  // The address holds the pair, and Back from a profile returns to it
+  await main.getByRole('listitem').last().getByRole('link').click()
+  await expect(page.getByRole('heading', { level: 1, name: home })).toBeVisible()
+  await page.goBack()
+  await expect(second).toHaveValue(home)
 })
